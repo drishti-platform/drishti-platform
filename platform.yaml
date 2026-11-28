@@ -28,6 +28,19 @@ repos:
     repo: drishti-elements
     build_dir: "-"
     install: false
+  engine:
+    # Drishti Engine (engine-api, engine-host): Drishti's own build and Drishti Risk's need it installed first. optional: a release that names
+    # no ref for it (every release before i8) neither clones nor builds it.
+    repo: drishti-engine
+    build_dir: java
+    install: true
+    optional: true
+  risk:
+    # Drishti Risk: the market-risk and ccr engine JARs the Drishti build places in lib/engines (drishti.risk.home = the folder beside drishti/).
+    repo: drishti-risk
+    build_dir: java
+    install: true
+    optional: true
   drishti:
     repo: drishti
     build_dir: ""
@@ -42,6 +55,8 @@ releases:
     rachana: v1.1.1
     lake: v0.9.2
     elements: v3.3.2-ide3
+    engine: develop
+    risk: develop
     drishti: develop
   i7n:
     status: released

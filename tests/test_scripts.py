@@ -71,8 +71,10 @@ def test_real_platform_yaml_is_consistent():
     cfg = pl.load()
     assert cfg["url_base"].startswith("https://")
     for rel, refs in cfg["releases"].items():
-        for name in cfg["repos"]:
-            assert name in refs, (rel, name)
+        for name, spec in cfg["repos"].items():
+            assert name in refs or spec.get("optional"), (rel, name)      # engine and risk (optional) exist from i8
+    assert "risk" in cfg["releases"]["i8"] and "engine" in cfg["releases"]["i8"]
+    assert "risk" not in pl.refs_for(cfg, "i7n", False) and pl.refs_for(cfg, "i8", False)["risk"]
     assert pl.repo_url(cfg, "tools") == cfg["url_base"] + "/drishti-tools.git"
 
 

@@ -20,7 +20,9 @@
       <parent>/drishti-tools/       tools      1st (everything else uses it)
       <parent>/drishti-rachana/     Rachana    2nd (needs tools)
       <parent>/drishti-lake/        Lake       3rd (needs tools)
-      <parent>/drishti/             Drishti    last (needs all three; vendors Elements' bundles, which have no Java build)
+      <parent>/drishti-engine/      Engine     4th (i8 on; needs tools)
+      <parent>/drishti-risk/        Risk       5th (i8 on; needs the engine; its two engine JARs go into drishti/lib/engines)
+      <parent>/drishti/             Drishti    last (needs all of them; vendors Elements' bundles, which have no Java build)
 
   In the parent folder:
       mvn                                    the default: clean install, every product in order (installs into your ~/.m2)
@@ -110,6 +112,26 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-lake/java</workingDirectory>
                             <executable>${project.basedir}/drishti-lake/java/${mvnw}</executable>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>3a-engine</id>
+                        <phase>validate</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/drishti-engine/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-engine/java/${mvnw}</executable>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>3b-risk</id>
+                        <phase>validate</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/drishti-risk/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-risk/java/${mvnw}</executable>
                             <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>

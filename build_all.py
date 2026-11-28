@@ -30,7 +30,7 @@ def is_bundle(folder: Path) -> bool:
         cfg = pl.load(folder / "platform.yaml")
     except Exception:
         return False
-    return all((folder / spec["repo"]).is_dir() for spec in cfg["repos"].values())
+    return all((folder / spec["repo"]).is_dir() for spec in cfg["repos"].values() if not spec.get("optional"))
 
 
 def current_ref(folder: Path) -> str:
@@ -75,6 +75,8 @@ def plan(cfg: dict, parent: Path, skip_tests: bool, repo_local: Path | None) -> 
         if spec["build_dir"] == "-":
             continue
         folder = parent / spec["repo"]
+        if spec.get("optional") and not folder.is_dir():          # engine and risk exist from i8: an older release's folders have neither
+            continue
         build_dir = folder / spec["build_dir"] if spec["build_dir"] else folder
         steps.append((name, build_dir, maven_command(build_dir, "install" if spec["install"] else "verify", skip_tests, repo_local)))
     return steps
