@@ -159,31 +159,49 @@ def manifest(release: str, target: str, files: dict[str, tuple[bytes, int]], whe
 
 INSTALL = """# Drishti {release} binary package ({target})
 
-Install from this package on a Linux host: no Maven, no compiler, no source build and no internet. The steps with every setting are in
-`drishti/docs/guides/OPERATIONS_GUIDE.md`, "Production deployment (Linux)".
+Install from this package on a Linux host: no Maven, no compiler, no source build and no internet. Every setting is in
+`drishti/docs/guides/OPERATIONS_GUIDE.md`, "Production deployment (Linux)" (sections 2, 3 and 11); this page is the short form.
 
 What it holds: `drishti/` (the install folder, DRISHTI_HOME), `wheels/` (the pinned Python libraries, offline), `MANIFEST.json` (versions and
 hashes), `SHA256SUMS`, `verify_package.py`.
 
+## The layout
+
+```text
+/opt/drishti/releases/{release}/          this package, unpacked: one folder per release, root-owned, never written by the service user
+/opt/drishti/python/{release}/            this release's own Python, made by you from the base Python {python}
+/opt/drishti/releases/{release}/python -> /opt/drishti/python/{release}
+/opt/drishti/current  -> releases/{release}   the running release: the only link an upgrade changes
+/opt/drishti/previous -> releases/<old>       what a rollback switches back to
+/etc/drishti/                             the site folder (drishti.site.dir): prod.ini, secrets, release.env and every Admin change
+/srv/drishti/data/                        the data folder: everything Drishti writes (never inside a release)
+```
+
 ## Install (root)
 
 ```bash
-PY=/opt/python3.13/bin/python3.13                       # the dedicated Python {python}, see the guide
-sudo mkdir -p /opt/drishti && sudo tar -xzf drishti-{release}-{target}.tar.gz -C /opt/drishti      # one folder per release, never over another
-cd /opt/drishti/drishti-{release}-{target}
-$PY verify_package.py                                   # every file against SHA256SUMS: "package verified"
+BASE=/opt/python3.13/bin/python3.13 ; REL={release} ; R=/opt/drishti/releases/$REL ; PY=/opt/drishti/python/$REL/bin/python3.13
+sha256sum -c drishti-$REL-{target}.tar.gz.sha256
+sudo mkdir -p $R && sudo tar -xzf drishti-$REL-{target}.tar.gz -C $R --strip-components=1     # beside the others, never over one
+cd $R && sudo $BASE verify_package.py                                                          # every file against SHA256SUMS: "package verified"
+sudo $BASE -m venv /opt/drishti/python/$REL && sudo ln -s /opt/drishti/python/$REL $R/python  # this release's own Python
 sudo $PY -m pip install --no-index --find-links wheels -r wheels/requirements.txt
 sudo $PY -m pip install --no-index --find-links wheels -r wheels/python.lock
-sudo $PY drishti/tools/drishti.py setup --settings /etc/drishti/prod.ini     # checks everything: "Drishti is ready."
-sudo chown -R root:root . && sudo chmod -R go-w .
+sudo ln -sfn releases/$REL /opt/drishti/current                                                # make it the running release
+sudo $PY /opt/drishti/current/drishti/tools/drishti.py setup --settings /etc/drishti/prod.ini --wheels /opt/drishti/current/wheels   # "Drishti is ready."
+sudo chown -R root:root $R && sudo chmod -R go-w $R
 ```
 
-Then the settings and secrets of the guide (sections 4 to 6), the units from `drishti/deploy/systemd/prod/`, and `systemctl enable --now`.
+Then the settings, secrets and data folder of the guide (sections 2 and 4), the units from `drishti/deploy/systemd/prod/`, and
+`systemctl enable --now`. The production profile refuses an unsafe start and says why.
 
 ## Upgrade and rollback
 
-Unpack the new package beside the old one, run the same checks, carry over `drishti/lib/ext`, stop both services, point `release.env` at
-the new folder, start. Rollback is the reverse: the old folder is untouched. The site's settings and data are outside the release.
+Unpack the new package into its own `releases/<v>` folder beside the old one, verify it, carry over `drishti/lib/ext`, then ask what it needs:
+`drishti.py --settings /etc/drishti/prod.ini upgrade check /opt/drishti/releases/<v>` (read only: whether the Python pins changed and what to
+install into a new Python, and whether the site folder is set). Stop both services, point `current` at the new release (`ln -sfn`), keep the
+old one as `previous`, start. Rollback is the same switch back: the old release and its Python are untouched. The site folder and the data
+folder are outside every release and are never replaced. Section 11 of the guide has every step.
 """
 
 VERIFY = '''# Verify a Drishti binary package against its SHA256SUMS. Python standard library only.
