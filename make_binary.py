@@ -4,7 +4,7 @@
 source build on that host.
 
 It holds, under one folder drishti-<release>-<target>/:
-    drishti/     the install folder (DRISHTI_HOME): the server exec jar (lib/), the module packages (modules/*.dmod, first-party.yaml),
+    drishti/     the install folder (DRISHTI_HOME): the server exec jar and the Drishti Risk engine JARs (lib/, lib/engines/), the module packages (modules/*.dmod, first-party.yaml),
                  the console (Python app files), the operator tools (tools/drishti.py ...), config templates, systemd unit templates
                  (deploy/), the help documents (docs/), licences
     wheels/      the pinned Python libraries (the wheel pack of make_wheels.py: wheels, requirements.txt, python.lock, SHA256SUMS)
@@ -86,6 +86,11 @@ def collect(drishti: Path) -> dict[str, tuple[bytes, int]]:
     for name in ("lake-wheel.pin", "README.md"):
         if (drishti / "lib" / name).is_file():
             add(drishti / "lib" / name, "lib/" + name)
+    engines = sorted((drishti / "lib" / "engines").glob("*.jar"))   # the Drishti Risk engine JARs (market-risk, ccr): without them the server refuses VaR
+    if not engines:
+        raise BinaryError(f"{drishti}/lib/engines holds no engine JARs (the Drishti Risk market-risk and ccr engines): build the platform first (build_all.py --skip-tests)")
+    for p in engines:
+        add(p, "lib/engines/" + p.name)
     out["lib/ext/README.txt"] = (b"Your own jars (JDBC drivers, connector plugins) go here. Copy them from the previous release on an upgrade.\n", 0o644)
     dmods = sorted((drishti / "modules").glob("*.dmod"))
     if not dmods or not (drishti / "modules" / "first-party.yaml").is_file():

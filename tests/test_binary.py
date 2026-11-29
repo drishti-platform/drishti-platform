@@ -31,6 +31,7 @@ def built(tmp_path):
     with zipfile.ZipFile(d / "lib" / "drishti-server-9.9.9-exec.jar", "w") as z:
         z.writestr("META-INF/build-info.properties", "build.version=9.9.9\nbuild.time=2026-01-01\n")
     (d / "lib" / "drishti-server-exec.jar").write_bytes(b"alias, never shipped")
+    _w(d / "lib" / "engines" / "drishti-market-risk-0.1.0.jar", "engine")
     _w(d / "lib" / "lake-wheel.pin", "ref=v0.9.1\nversion=0.9.1\nsha256=ab\n")
     _w(d / "modules" / "banking-1.0.0.dmod", "dmod")
     _w(d / "modules" / "first-party.yaml", "modules: []")
@@ -75,7 +76,7 @@ def _members(path):
 def test_contents_and_exclusions(built, wheels, tmp_path):
     names = set(_members(_build(built, wheels, tmp_path / "o")))
     top = "drishti-rel-linux-x64/"
-    for must in ("drishti/lib/drishti-server-9.9.9-exec.jar", "drishti/lib/lake-wheel.pin", "drishti/lib/ext/README.txt",
+    for must in ("drishti/lib/drishti-server-9.9.9-exec.jar", "drishti/lib/lake-wheel.pin", "drishti/lib/engines/drishti-market-risk-0.1.0.jar", "drishti/lib/ext/README.txt",
                  "drishti/lib/wheels/drishti_lake-0.9.1-py3-none-any.whl", "drishti/modules/banking-1.0.0.dmod", "drishti/modules/first-party.yaml",
                  "drishti/config/app.yaml", "drishti/tools/drishti.py", "drishti/tools/bench/trades.py", "drishti/tools/dev/bicompute_unit.py", "drishti/drishti-console/run_drishti_web.py",
                  "drishti/deploy/systemd/drishti-server.service", "drishti/docs/guides/G.md", "drishti/LICENSE",
@@ -138,8 +139,11 @@ def test_refusals(built, wheels, tmp_path):
         make_binary.assemble("rel", "linux-x64", built, {"requirements.txt": b""}, tmp_path / "o", {}, None)
     with pytest.raises(pl.PlatformError, match="Linux"):
         make_binary.assemble("rel", "windows-x64", built, wheels, tmp_path / "o", {}, None)
+    (built / "lib" / "engines" / "drishti-market-risk-0.1.0.jar").unlink()
+    with pytest.raises(pl.PlatformError, match="no engine JARs"):
+        _build(built, wheels, tmp_path / "o")
     (built / "modules" / "banking-1.0.0.dmod").unlink()
-    with pytest.raises(pl.PlatformError, match="no module packages"):
+    with pytest.raises(pl.PlatformError, match="(no module packages|no engine JARs)"):
         _build(built, wheels, tmp_path / "o")
 
 
