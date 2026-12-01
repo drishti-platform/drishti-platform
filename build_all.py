@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""Build and install every platform repository in order (tools, Rachana, Lake), then build Drishti. Uses each repository's mvnw / mvnw.cmd.
+"""Build and install every platform repository in order (tools, Rachana, Lake, Drishti Engine, Drishti Risk), then build Drishti. Uses each repository's mvnw / mvnw.cmd.
 
 python build_all.py --release i7b [--parent <folder>] [--repo-local] [--skip-tests] [--dry-run]
 python build_all.py [--skip-tests]            (no option, run from an unzipped source bundle: the same as --bundle .)
@@ -30,7 +30,7 @@ def is_bundle(folder: Path) -> bool:
         cfg = pl.load(folder / "platform.yaml")
     except Exception:
         return False
-    return all((folder / spec["repo"]).is_dir() for spec in cfg["repos"].values())
+    return all((folder / spec["repo"]).is_dir() for spec in cfg["repos"].values() if "since" not in spec)   # a repository added later may be absent (an older release)
 
 
 def current_ref(folder: Path) -> str:
@@ -69,10 +69,14 @@ def maven_env(build_dir: Path, environ: dict | None = None) -> dict:
     return env
 
 
-def plan(cfg: dict, parent: Path, skip_tests: bool, repo_local: Path | None) -> list[tuple[str, Path, list[str]]]:
+def plan(cfg: dict, parent: Path, skip_tests: bool, repo_local: Path | None, names: list[str] | None = None) -> list[tuple[str, Path, list[str]]]:
+    """The builds in install order. names = the repositories of the release (default: those whose folder exists, so a bundle of an older
+    release leaves out a repository added later)."""
     steps = []
     for name, spec in cfg["repos"].items():
-        if spec["build_dir"] == "-":
+        if spec["build_dir"] == "-" or (names is not None and name not in names):
+            continue
+        if names is None and "since" in spec and not (parent / spec["repo"]).is_dir():
             continue
         folder = parent / spec["repo"]
         build_dir = folder / spec["build_dir"] if spec["build_dir"] else folder
@@ -101,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     if not a.bundle and not a.release and is_bundle(pl.HERE):     # run from an unzipped source bundle: build what is beside this file
         a.bundle = pl.HERE
+    names = None
     try:
         if a.bundle:
             parent = a.bundle.resolve()
@@ -108,9 +113,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             parent = a.parent.resolve()
             cfg = pl.load()
-            check_refs(cfg, parent, pl.refs_for(cfg, a.release, False))
+            refs = pl.refs_for(cfg, a.release, False)
+            check_refs(cfg, parent, refs)
+            names = list(refs)
         local = parent / ".m2-drishti" if a.repo_local else None
-        steps = plan(cfg, parent, a.skip_tests, local)
+        steps = plan(cfg, parent, a.skip_tests, local, names)
         for name, build_dir, cmd in steps:
             print(f"== {name}: {' '.join(cmd)}   (in {build_dir})")
             if a.dry_run:

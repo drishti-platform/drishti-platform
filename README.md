@@ -8,31 +8,32 @@
 <i>Your data is a treasury;</i> <b>Drishti is its sentinel.</b></p>
 
 <p align="center">
-  <a href="COMPATIBILITY.md"><img alt="platform release" src="https://img.shields.io/badge/platform-i7n-1f6feb"></a>
+  <a href="COMPATIBILITY.md"><img alt="platform release" src="https://img.shields.io/badge/versions-COMPATIBILITY.md-1f6feb"></a>
   <img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange">
   <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-3776ab">
   <img alt="Windows | Linux | macOS" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux%20%7C%20macOS-555">
   <img alt="licence" src="https://img.shields.io/badge/licence-proprietary-lightgrey">
 </p>
 
-**Live, explainable analytics on the data you already have.** Drishti connects to data where it lives (Delta and Iceberg lakes,
-files, databases, streams) and keeps it in one lake. It aggregates on demand for any scope, from everything down to a hand-picked
-handful of rows, and explains every figure: where it came from, how it was calculated and why it moved. Screens, reports and
-dashboards are described, not coded, in one grammar, and served to many users at once with roles, masks, four eyes and an audit trail,
-on one machine or a cluster. Drishti never invents a number: it shows what its sources supply and says exactly what is missing.
+**A platform for any domain, not a banking product.** Drishti connects to data where it lives (Delta and Iceberg lakes, files,
+databases, streams), keeps it in one lake, aggregates on demand for any scope and explains every figure: where it came from, how it
+was calculated and why it moved. Screens, reports and dashboards are described, not coded, in one grammar, and served to many users
+at once with roles, masks, four eyes and an audit trail, on one machine or a cluster. Drishti never invents a number: it shows what
+its sources supply and says exactly what is missing.
+
+**A field comes as a module.** Everything specific to a field (its data shapes, measures, screens and rules) is a module on the
+same kernel. **Banking risk is the first module, never the definition of the platform**; trading systems, reference data, market data,
+external data, news and events and genomics are modules too, and a new field is a new module, not a new product.
 
 **Visual analytics and GenUI from the same parts.** Screens are written in **Rachana**'s Sutra language and painted by **Elements**,
-plain JavaScript libraries for a grid with a pivot, charts, maps, forms and live tables. Together they give BI-style dashboards and
-reports, and they make GenUI safe: an AI assistant writes a Sutra through MCP tools, Rachana checks and compiles it, Elements draws it,
-with no generated code to trust. The same parts work outside Drishti: Rachana and Elements in your own Flask or FastAPI application,
-Lake as a Delta and Iceberg library in Java or Python, Tools as shared Java utilities.
-
-Everything specific to a field comes as a **module**: its data shapes, measures, screens and rules. Banking risk, capital markets,
-economic data and genomics are modules today; a new field is a new module, not a new product.
+plain JavaScript libraries for a grid with a pivot, charts, maps, forms and live tables. An AI assistant can write a Sutra through MCP
+tools, Rachana checks and compiles it, Elements draws it, with no generated code to trust. The same parts work outside Drishti:
+Rachana and Elements in your own Flask or FastAPI application, Lake as a Delta and Iceberg library in Java or Python, Tools as shared
+Java utilities, Engine as the contract any compute engine implements.
 
 ## Sample uses
 
-**Banking risk.** Trades and positions arrive from the trading systems a bank already runs (Endur, Calypso, Murex and others, each
+**Banking risk (the first module).** Trades and positions arrive from the trading systems a bank already runs (Endur, Calypso, Murex and others, each
 through its own source module) into one lake. Drishti computes VaR and expected shortfall by historical simulation for any scope, from
 the whole bank down to an ad-hoc set of trades, plus exposure and a pre-deal check of a trade against its limits. Every figure opens to
 its contributors, its scenarios and how it was calculated, and a playground lets a user rebuild it step by step in a spreadsheet.
@@ -41,10 +42,27 @@ its contributors, its scenarios and how it was calculated, and a playground lets
 domain of its own. It reads VCF files into variants, samples, genes and cohorts, and its screens include a GWAS Manhattan plot, gene
 lollipops, an oncoprint across a cohort and a protein-engineering workbench, all written as Sutras on Elements. Its data is synthetic.
 
-Other modules work the same way: capital markets, and economic and public-sector data from sources such as the World Bank and FRED.
+Other modules work the same way: market data, trading systems, and economic and public-sector data from sources such as the World Bank and FRED.
 
-The platform is **five products, each useful on its own**, released separately and built in one order. This repository is their
+The platform is **seven products, each useful on its own**, released separately and built in one order. This repository is their
 index: what each one is, which versions go together, and the scripts that fetch and build them all. No product code lives here.
+
+<!-- platform:current:begin (generated by make_compatibility.py from platform.yaml: edit that file) -->
+**Current release: i9a** (2026-12-01). Versions that go together:
+
+| Product | Version | Tag |
+|---|---|---|
+| [drishti-tools](https://github.com/drishti-platform/drishti-tools) | 1.1.0 | `v1.1.0-ide3` |
+| [drishti-rachana](https://github.com/drishti-platform/drishti-rachana) | 1.1.2 | `v1.1.2` |
+| [drishti-lake](https://github.com/drishti-platform/drishti-lake) | 0.9.2 | `v0.9.2` |
+| [drishti-elements](https://github.com/drishti-platform/drishti-elements) | 3.3.2 | `v3.3.2-ide3` |
+| [drishti-engine](https://github.com/drishti-platform/drishti-engine) | 0.1.0 | `v0.1.0` |
+| [drishti-risk](https://github.com/drishti-platform/drishti-risk) | 0.2.0 | `v0.2.0` |
+| [drishti](https://github.com/drishti-platform/drishti) | 2.9.11.i_9a | `v2.9.11.i_9a` |
+<!-- platform:current:end -->
+
+Every earlier release, and the rules for combining versions: [COMPATIBILITY.md](COMPATIBILITY.md). The machine-readable source of both
+is [platform.yaml](platform.yaml).
 
 > **Getting the code.** GitHub's green **Code → Download ZIP** on this page gives **only this index** (the scripts and this
 > README), not the products. For **everything in one download**, open **[Releases](https://github.com/drishti-platform/drishti-platform/releases)**
@@ -85,6 +103,18 @@ guards, <code>lake maintain</code>, data contracts, fully Databricks Delta compl
 Java utilities for the Drishti family. Settings, networking, concurrency, time, one xlsx writer, codecs, CSV, files, a test kit and a BOM, so every
 product fixes a bug in one place.</td>
 </tr>
+<tr>
+<td align="center"><b>Drishti Engine</b></td>
+<td><b><a href="https://github.com/drishti-platform/drishti-engine">Drishti Engine</a></b>: <b>engines by contract, proven with a JDK only.</b> A small
+JDK-only API an engine implements, a kit that proves an engine keeps it, and the delivery a host shares: one class loader per engine JAR,
+discovery, and the compatibility rule in words. A host loads an engine from its lib folder; no engine is compiled into a host.</td>
+</tr>
+<tr>
+<td align="center"><b>Drishti Risk</b></td>
+<td><b><a href="https://github.com/drishti-platform/drishti-risk">Drishti Risk</a></b>: <b>market and counterparty risk as engines, one JAR for any host.</b>
+Historical and parametric VaR, expected shortfall, backtesting, FRTB-SA, SIMM and exposure, each figure explained and with its formula
+workbook. Drishti asks its <code>market-risk</code> and <code>ccr</code> engines by default; the JARs are built from this repository into Drishti's <code>lib/engines</code>.</td>
+</tr>
 </table>
 
 ## How they fit
@@ -93,15 +123,23 @@ product fixes a bug in one place.</td>
 flowchart LR
   T[Drishti Tools] --> R[Drishti Rachana]
   T --> L[Drishti Lake]
+  T --> N[Drishti Engine]
+  R --> N
+  N --> K[Drishti Risk]
+  L --> K
   E[Drishti Elements] -. vendored .-> R
   R --> D[Drishti]
   L --> D
+  N --> D
+  K -. engine JARs .-> D
   E -. vendored .-> D
 ```
 
-Rachana and Lake build on Tools; Drishti builds on Rachana and Lake and vendors Elements' bundles (Elements has no Java build). The
-versions that belong together are in [COMPATIBILITY.md](COMPATIBILITY.md); the machine-readable source is
-[platform.yaml](platform.yaml).
+Rachana, Lake and Engine build on Tools; Risk builds on Engine, Lake and Tools; Drishti builds on Rachana, Lake and Engine, bundles
+Risk's two engine JARs and vendors Elements' bundles (Elements has no Java build).
+
+**drishti-engines** (first-party engines such as the Python engine) is not part of the platform release: it has no release tag, its
+`main` is work in progress, and no Drishti release pins it, so `platform.yaml` does not list it.
 
 ## Principles
 
@@ -118,7 +156,7 @@ wheel pack for your computer. Unzip the source into `drishti-platform\` and the 
 
 ```
 cd drishti-platform
-py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Drishti, in order
+py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Engine, Risk, Drishti, in order
 cd drishti\drishti-console
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r requirements.txt
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r ..\config\compute\locks\python.lock
@@ -150,13 +188,13 @@ From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's la
 
 ## Install order and layout
 
-Tools, then Rachana, then Lake, then Drishti: each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
+Tools, then Rachana, then Lake, then Engine, then Risk, then Drishti: each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
 there. All repositories sit side by side in one parent folder:
 
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti/
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti-risk/  drishti/
 ```
 
 ## The scripts in this repository
@@ -169,7 +207,8 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 | `build_all.py [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
 | `make_bundle.py --release <name>` | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders) |
 | `make_wheels.py --release <name> --target <os>` | the offline wheel pack: every wheel the console and the server's Python work need on that system, Python 3.13 |
-| `make_start_here.py [--check]` | writes the three START_HERE pages from one template |
+| `make_start_here.py [--check]` | writes the three START_HERE pages from one template (the PDFs are made from them with Drishti's `tools/docs/md_to_pdf.py`) |
+| `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
 
 `pom.xml` is the same build for Maven and IntelliJ (`mvn -DskipTests` in the parent folder). Tests: `python3 -m pytest tests`.
 VS Code: open `drishti-platform.code-workspace`.

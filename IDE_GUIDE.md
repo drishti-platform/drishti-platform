@@ -31,9 +31,9 @@ ones. IntelliJ IDEA may list PyCharm groups, under **Unknown** when it has no Py
 1. **File → Open** the top `pom.xml`, **Open as Project**, **Trust Project**.
 2. **File → Project Structure → Project → SDK**: the JDK 21.
 3. Group **IntelliJ-platform-build** → **platform-clean-install** (Linux and macOS: **platform-clean-install (Linux, macOS)**) → **Run**.
-   *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\` and twelve `.dmod` packages in `drishti\modules\`.
+   *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\`, Drishti Risk's two engine JARs in `drishti\lib\engines\` and the `.dmod` packages in `drishti\modules\`.
 
-It builds and installs tools, Rachana, Lake and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
+It builds and installs tools, Rachana, Lake, Engine, Risk and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
 (a company proxy's root is accepted) and runs Rachana's small Python step with `py`. **Command line, same result:**
 `py -3.13 build_all.py --skip-tests` in `drishti-platform`.
 

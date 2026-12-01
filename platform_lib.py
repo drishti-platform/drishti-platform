@@ -90,6 +90,7 @@ def refs_for(cfg: dict, release: str | None, develop: bool) -> dict:
     if release not in cfg["releases"]:
         raise PlatformError(f"unknown release '{release}'; known: " + ", ".join(cfg["releases"]))
     rel = cfg["releases"][release]
+    names = [n for n in names if n in rel or "since" not in cfg["repos"][n]]   # a repository added later has no ref in an older release
     missing = [n for n in names if n not in rel]
     if missing:
         raise PlatformError(f"release '{release}' names no tag for: {', '.join(missing)}")

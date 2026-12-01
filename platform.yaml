@@ -11,6 +11,8 @@ url_base: https://github.com/drishti-platform
 
 # Repositories in INSTALL ORDER. dir = the folder name under the parent folder; build_dir = where mvnw lives ("" = repository root;
 # "-" = nothing to build); install = jars go into ~/.m2 (or the --repo-local repository) so the next repository finds them.
+# since = the first release that includes the repository: an older release row names no ref for it and the scripts leave it out.
+# drishti-engines (the first-party platform engines) is NOT listed: it has no release tag and no Drishti release pins it.
 repos:
   tools:
     repo: drishti-tools
@@ -28,16 +30,52 @@ repos:
     repo: drishti-elements
     build_dir: "-"
     install: false
+  engine:
+    repo: drishti-engine
+    build_dir: java
+    install: true
+    since: i8
+  risk:
+    repo: drishti-risk
+    build_dir: java
+    install: true
+    since: i8
   drishti:
     repo: drishti
     build_dir: ""
     install: false
 
-# Per release: the tag (or branch) of each repository. "main" and "develop" are branches. A release marked pending names the tags
+# Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
+# 0.1.0-SNAPSHOT and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,
+# the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i9a:
+    status: released
+    date: 2026-12-01
+    note: "Drishti Risk answers: VaR, exposure and SIMM default to the Drishti Risk engines 0.2.0; Drishti Engine 0.1.0 is the first tagged engine contract"
+    tools: v1.1.0-ide3
+    rachana: v1.1.2
+    lake: v0.9.2
+    elements: v3.3.2-ide3
+    engine: v0.1.0
+    risk: v0.2.0
+    drishti: v2.9.11.i_9a
+  i8:
+    status: released
+    date: 2026-11-29
+    note: "the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, develop)"
+    tools: v1.1.0-ide3
+    rachana: v1.1.2
+    lake: v0.9.2
+    elements: v3.3.2-ide3
+    engine: develop
+    risk: v0.1.0
+    drishti: v2.9.11.i_8
   i7n:
     status: released
+    date: 2026-11-25
+    note: "documentation: guides and tutorials reorganised; the last i7 release"
     tools: v1.1.0-ide3
     rachana: v1.0.1-ide4
     lake: v0.9.1-ide3
@@ -45,6 +83,8 @@ releases:
     drishti: v2.9.11.i_7n
   i7m:
     status: released
+    date: 2026-11-25
+    note: "documentation: offline Help for the product docs, planned material to plans; no product change"
     tools: v1.1.0-ide3
     rachana: v1.0.1-ide4
     lake: v0.9.1-ide3
@@ -52,6 +92,8 @@ releases:
     drishti: v2.9.11.i_7m
   i7l:
     status: released
+    date: 2026-11-25
+    note: "documentation across the platform; no product change"
     tools: v1.1.0-ide3
     rachana: v1.0.1-ide4
     lake: v0.9.1-ide3
@@ -59,6 +101,8 @@ releases:
     drishti: v2.9.11.i_7l
   i7k:
     status: released
+    date: 2026-11-24
+    note: "documentation consolidated and generated; Windows test and product fixes; platform-first description"
     tools: v1.1.0-ide2
     rachana: v1.0.1-ide3
     lake: v0.9.1-ide2
@@ -66,6 +110,8 @@ releases:
     drishti: v2.9.11.i_7k
   i7j:
     status: released
+    date: 2026-11-24
+    note: "launchers --list / --run; documentation"
     tools: v1.1.0-ide2
     rachana: v1.0.1-ide2
     lake: v0.9.1-ide2
@@ -73,6 +119,8 @@ releases:
     drishti: v2.9.11.i_7j
   i7i:
     status: released
+    date: 2026-11-24
+    note: "launcher groups; no code change"
     tools: v1.1.0-ide1
     rachana: v1.0.1-ide1
     lake: v0.9.1-ide1
@@ -80,6 +128,7 @@ releases:
     drishti: v2.9.11.i_7i
   i7b:
     status: released
+    date: 2026-11-22
     tools: v1.1.0
     rachana: v1.0.1
     lake: v0.9.1

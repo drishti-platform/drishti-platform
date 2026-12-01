@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 """Logic of the scripts against a fake repository set (local git repositories; no network, no Maven)."""
+import re
 import subprocess
 import sys
 import zipfile
@@ -70,9 +71,9 @@ def test_parse_yaml_nested_and_scalars():
 def test_real_platform_yaml_is_consistent():
     cfg = pl.load()
     assert cfg["url_base"].startswith("https://")
-    for rel, refs in cfg["releases"].items():
-        for name in cfg["repos"]:
-            assert name in refs, (rel, name)
+    for rel in cfg["releases"]:
+        refs = pl.refs_for(cfg, rel, False)         # raises when a release lacks a ref a repository needs (a repository with `since` may be absent)
+        assert {"tools", "rachana", "lake", "elements", "drishti"} <= set(refs), rel
     assert pl.repo_url(cfg, "tools") == cfg["url_base"] + "/drishti-tools.git"
 
 
@@ -339,3 +340,44 @@ def test_the_zip_keeps_a_products_own_hidden_files():
     assert keep("drishti/.mvn/wrapper/maven-wrapper.properties") and keep("drishti/.java-version")
     assert keep("drishti/run-configs/Drishti run server.run.xml")
     assert not keep("drishti/.idea/workspace.xml") and not keep("drishti/.gitignore") and not keep("drishti/.github/workflows/fast.yml")
+
+
+def test_a_repository_added_later_is_left_out_of_older_releases():
+    """`since` marks a repository added in a later release: an older release row names no ref for it and the scripts skip it."""
+    cfg = {"repos": {"a": {"repo": "ra"}, "b": {"repo": "rb", "since": "i8"}}, "releases": {"i8": {"a": "v1", "b": "v2"}, "i7": {"a": "v1"}}}
+    assert pl.refs_for(cfg, "i8", False) == {"a": "v1", "b": "v2"}
+    assert pl.refs_for(cfg, "i7", False) == {"a": "v1"}
+    del cfg["releases"]["i7"]["a"]
+    with pytest.raises(pl.PlatformError):
+        pl.refs_for(cfg, "i7", False)
+
+
+def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_path):
+    cfg = pl.load()
+    for spec in cfg["repos"].values():
+        if spec["build_dir"] != "-":
+            d = tmp_path / spec["repo"] / spec["build_dir"]
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "mvnw").write_text("")
+            (d / "mvnw.cmd").write_text("")
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "risk", "drishti"]
+    names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
+    assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
+    old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
+    assert old == ["tools", "rachana", "lake", "drishti"]
+    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.0" and pl.refs_for(cfg, "latest", False)["risk"] == "v0.2.0"
+
+
+def test_compatibility_and_readme_are_what_platform_yaml_generates():
+    """COMPATIBILITY.md's table and README.md's current-release block come from platform.yaml (make_compatibility.py), never by hand."""
+    import make_compatibility
+    assert make_compatibility.main(["--check"]) == 0
+    assert make_compatibility.version("v1.1.0-ide3") == "1.1.0" and make_compatibility.version("develop") == "develop"
+
+
+def test_the_platform_pom_builds_the_same_repositories_in_the_same_order():
+    cfg = pl.load()
+    pom = (Path(pl.HERE) / "pom.xml").read_text(encoding="utf-8")
+    folders = [re.search(r"<workingDirectory>\$\{project.basedir\}/([^<]+)</workingDirectory>", b).group(1).split("/")[0]
+               for b in pom.split("<execution>")[1:]]
+    assert folders == [cfg["repos"][n]["repo"] for n in cfg["repos"] if cfg["repos"][n]["build_dir"] != "-"]
