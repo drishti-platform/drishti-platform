@@ -381,3 +381,9 @@ def test_the_platform_pom_builds_the_same_repositories_in_the_same_order():
     folders = [re.search(r"<workingDirectory>\$\{project.basedir\}/([^<]+)</workingDirectory>", b).group(1).split("/")[0]
                for b in pom.split("<execution>")[1:]]
     assert folders == [cfg["repos"][n]["repo"] for n in cfg["repos"] if cfg["repos"][n]["build_dir"] != "-"]
+
+
+def test_an_untagged_part_is_pinned_by_its_commit():
+    import platform_lib as pl
+    assert pl.is_commit("a7fc6db345f3") and pl.is_commit("a" * 40)
+    assert not pl.is_commit("v0.1.0") and not pl.is_commit("develop") and not pl.is_commit("abc")

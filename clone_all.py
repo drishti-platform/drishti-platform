@@ -38,6 +38,8 @@ def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool) -> 
     if ref in ("main", "develop") or ref.startswith("wip/"):
         git(["checkout", ref], cwd=folder, dry=dry)
         git(["pull", "--ff-only", "origin", ref], cwd=folder, dry=dry)
+    elif pl.is_commit(ref):     # an untagged release part, pinned by its commit (platform.yaml says why)
+        git(["checkout", "--detach", ref], cwd=folder, dry=dry)
     else:
         git(["checkout", "--detach", f"refs/tags/{ref}"], cwd=folder, dry=dry)
     return folder

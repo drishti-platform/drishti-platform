@@ -64,12 +64,12 @@ releases:
   i8:
     status: released
     date: 2026-11-29
-    note: "the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, develop)"
+    note: "the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, pinned by the develop commit of the release day)"
     tools: v1.1.0-ide3
     rachana: v1.1.2
     lake: v0.9.2
     elements: v3.3.2-ide3
-    engine: develop
+    engine: a7fc6db345f3
     risk: v0.1.0
     drishti: v2.9.11.i_8
   i7n:

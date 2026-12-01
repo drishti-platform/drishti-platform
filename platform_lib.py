@@ -3,6 +3,7 @@
 """Shared by clone_all.py, build_all.py, make_bundle.py and make_wheels.py: reads platform.yaml (a subset of YAML, standard library only)."""
 from __future__ import annotations
 
+import re
 import hashlib
 import io
 import subprocess
@@ -77,6 +78,11 @@ def resolve_release(cfg: dict, release: str | None) -> str | None:
         if rel.get("status") == "released":
             return name
     raise PlatformError("no release in platform.yaml is marked released")
+
+
+def is_commit(ref: str) -> bool:
+    """A commit id (7 to 40 hex characters): an untagged release part pinned by its commit."""
+    return re.fullmatch(r"[0-9a-f]{7,40}", ref) is not None
 
 
 def refs_for(cfg: dict, release: str | None, develop: bool) -> dict:

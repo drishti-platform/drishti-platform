@@ -9,7 +9,7 @@ part of that release.
 | Platform release | Tools | Rachana | Lake | Elements | Engine | Risk | Drishti | Status |
 |---|---|---|---|---|---|---|---|---|
 | i9a | 1.1.0 (`v1.1.0-ide3`) | 1.1.2 (`v1.1.2`) | 0.9.2 (`v0.9.2`) | 3.3.2 (`v3.3.2-ide3`) | 0.1.0 (`v0.1.0`) | 0.2.0 (`v0.2.0`) | `v2.9.11.i_9a` | released 2026-12-01 (Drishti Risk answers: VaR, exposure and SIMM default to the Drishti Risk engines 0.2.0; Drishti Engine 0.1.0 is the first tagged engine contract) |
-| i8 | 1.1.0 (`v1.1.0-ide3`) | 1.1.2 (`v1.1.2`) | 0.9.2 (`v0.9.2`) | 3.3.2 (`v3.3.2-ide3`) | `develop` | 0.1.0 (`v0.1.0`) | `v2.9.11.i_8` | released 2026-11-29 (the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, develop)) |
+| i8 | 1.1.0 (`v1.1.0-ide3`) | 1.1.2 (`v1.1.2`) | 0.9.2 (`v0.9.2`) | 3.3.2 (`v3.3.2-ide3`) | `a7fc6db345f3` | 0.1.0 (`v0.1.0`) | `v2.9.11.i_8` | released 2026-11-29 (the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, pinned by the develop commit of the release day)) |
 | i7n | 1.1.0 (`v1.1.0-ide3`) | 1.0.1 (`v1.0.1-ide4`) | 0.9.1 (`v0.9.1-ide3`) | 3.3.2 (`v3.3.2-ide3`) | n/a | n/a | `v2.9.11.i_7n` | released 2026-11-25 (documentation: guides and tutorials reorganised; the last i7 release) |
 | i7m | 1.1.0 (`v1.1.0-ide3`) | 1.0.1 (`v1.0.1-ide4`) | 0.9.1 (`v0.9.1-ide3`) | 3.3.2 (`v3.3.2-ide3`) | n/a | n/a | `v2.9.11.i_7m` | released 2026-11-25 (documentation: offline Help for the product docs, planned material to plans; no product change) |
 | i7l | 1.1.0 (`v1.1.0-ide3`) | 1.0.1 (`v1.0.1-ide4`) | 0.9.1 (`v0.9.1-ide3`) | 3.3.2 (`v3.3.2-ide3`) | n/a | n/a | `v2.9.11.i_7l` | released 2026-11-25 (documentation across the platform; no product change) |
