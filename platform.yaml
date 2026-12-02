@@ -52,11 +52,11 @@ repos:
 releases:
   i9b:
     status: candidate
-    note: "released, i9b candidate: Lake 0.9.3, Elements 3.4.0 and Rachana 1.2.0 are released and pinned by Drishti i9b/develop; Drishti, Drishti Engine (0.1.1) and Drishti Risk (0.2.1) are branches until the i9b tags"
+    note: "released, i9b candidate: Lake 0.9.3, Elements 3.5.1 and Rachana 1.3.0 are released; Drishti i9b/develop pins Rachana 1.3.0 (Elements 3.5.1 follows with the Homes merge); Drishti, Drishti Engine (0.1.1) and Drishti Risk (0.2.1) are branches until the i9b tags"
     tools: v1.1.0-ide3
-    rachana: v1.2.0
+    rachana: v1.3.0
     lake: v0.9.3
-    elements: v3.4.0
+    elements: v3.5.1
     engine: i9b/integration
     risk: i9b/s1-build-reservation
     drishti: i9b/develop
