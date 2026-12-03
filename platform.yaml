@@ -58,12 +58,12 @@ repos:
 releases:
   i9c:
     status: pending
-    note: "Drishti i9c: the five platform engines (drishti-engines v0.1.0, the first tag, cut at the gate) hosted beside Risk's two; Engine 0.1.2.1, Risk 0.2.2"
+    note: "Drishti i9c: the five platform engines (drishti-engines v0.1.0, the first tag) hosted beside Risk's two; Engine 0.1.3, Risk 0.2.2"
     tools: v1.1.0-ide3
     rachana: v1.3.0
     lake: v0.9.3
     elements: v3.5.1
-    engine: v0.1.2.1
+    engine: v0.1.3
     engines: v0.1.0
     risk: v0.2.2
     drishti: develop
