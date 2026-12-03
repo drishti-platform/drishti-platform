@@ -365,7 +365,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
     assert old == ["tools", "rachana", "lake", "drishti"]
-    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.0" and pl.refs_for(cfg, "latest", False)["risk"] == "v0.2.0"
+    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.1" and pl.refs_for(cfg, "latest", False)["risk"] == "v0.2.1"
 
 
 def test_compatibility_and_readme_are_what_platform_yaml_generates():
