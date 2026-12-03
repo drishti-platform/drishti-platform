@@ -138,8 +138,8 @@ flowchart LR
 Rachana, Lake and Engine build on Tools; Risk builds on Engine, Lake and Tools; Drishti builds on Rachana, Lake and Engine, bundles
 Risk's two engine JARs and vendors Elements' bundles (Elements has no Java build).
 
-**drishti-engines** (first-party engines such as the Python engine) is not part of the platform release: it has no release tag, its
-`main` is work in progress, and no Drishti release pins it, so `platform.yaml` does not list it.
+**drishti-engines** (the five first-party platform engines: capacity, indicators, genomics-workbench, query and python) builds on Engine; its JARs
+go into Drishti's `lib/engines` beside Risk's two. It is listed from i9c (`platform.yaml`, pending until its first tag `v0.1.0`).
 
 ## Principles
 
@@ -156,7 +156,7 @@ wheel pack for your computer. Unzip the source into `drishti-platform\` and the 
 
 ```
 cd drishti-platform
-py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Engine, Risk, Drishti, in order
+py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Engine, Engines, Risk, Drishti, in order
 cd drishti\drishti-console
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r requirements.txt
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r ..\config\compute\locks\python.lock
@@ -188,13 +188,13 @@ From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's la
 
 ## Install order and layout
 
-Tools, then Rachana, then Lake, then Engine, then Risk, then Drishti: each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
+Tools, then Rachana, then Lake, then Engine, then Engines, then Risk, then Drishti: each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
 there. All repositories sit side by side in one parent folder:
 
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti-risk/  drishti/
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti-engines/  drishti-risk/  drishti/
 ```
 
 ## The scripts in this repository

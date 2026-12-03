@@ -21,8 +21,9 @@
       <parent>/drishti-rachana/     Rachana    2nd (needs tools)
       <parent>/drishti-lake/        Lake       3rd (needs tools)
       <parent>/drishti-engine/      Engine     4th (the engine contract; needs tools and Rachana)
-      <parent>/drishti-risk/        Risk       5th (needs tools, Lake and Engine; builds the two engine JARs Drishti bundles)
-      <parent>/drishti/             Drishti    last (needs all five; vendors Elements' bundles, which have no Java build)
+      <parent>/drishti-engines/     Engines    5th (the five platform engines; needs tools and Engine; builds the engine JARs Drishti bundles)
+      <parent>/drishti-risk/        Risk       6th (needs tools, Lake and Engine; builds the two engine JARs Drishti bundles)
+      <parent>/drishti/             Drishti    last (needs all six; vendors Elements' bundles, which have no Java build)
 
   In the parent folder:
       mvn                                    the default: clean install, every product in order (installs into your ~/.m2)
@@ -126,7 +127,17 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>5-risk</id>
+                        <id>5-engines</id>
+                        <phase>validate</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/drishti-engines/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-engines/java/${mvnw}</executable>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>6-risk</id>
                         <phase>validate</phase>
                         <goals><goal>exec</goal></goals>
                         <configuration>
@@ -136,7 +147,7 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>6-drishti</id>
+                        <id>7-drishti</id>
                         <phase>validate</phase>
                         <goals><goal>exec</goal></goals>
                         <configuration>

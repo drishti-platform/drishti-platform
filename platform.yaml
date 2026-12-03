@@ -12,7 +12,8 @@ url_base: https://github.com/drishti-platform
 # Repositories in INSTALL ORDER. dir = the folder name under the parent folder; build_dir = where mvnw lives ("" = repository root;
 # "-" = nothing to build); install = jars go into ~/.m2 (or the --repo-local repository) so the next repository finds them.
 # since = the first release that includes the repository: an older release row names no ref for it and the scripts leave it out.
-# drishti-engines (the first-party platform engines) is NOT listed: it has no release tag and no Drishti release pins it.
+# engines = drishti-engines (the first-party platform engines: capacity, indicators, genomics-workbench, query, python); java/pom.xml builds
+# the python modules too (../python). Drishti places its JARs in lib/engines (drishti.engines.home, default ../drishti-engines).
 repos:
   tools:
     repo: drishti-tools
@@ -35,6 +36,11 @@ repos:
     build_dir: java
     install: true
     since: i8
+  engines:
+    repo: drishti-engines
+    build_dir: java
+    install: true
+    since: i9c
   risk:
     repo: drishti-risk
     build_dir: java
@@ -50,6 +56,17 @@ repos:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i9c:
+    status: pending
+    note: "Drishti i9c: the five platform engines (drishti-engines v0.1.0, the first tag, cut at the gate) hosted beside Risk's two; Engine 0.1.2.1, Risk 0.2.2"
+    tools: v1.1.0-ide3
+    rachana: v1.3.0
+    lake: v0.9.3
+    elements: v3.5.1
+    engine: v0.1.2.1
+    engines: v0.1.0
+    risk: v0.2.2
+    drishti: develop
   i9b:
     status: released
     date: 2026-12-02

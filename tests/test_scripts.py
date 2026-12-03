@@ -360,9 +360,11 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
             d.mkdir(parents=True, exist_ok=True)
             (d / "mvnw").write_text("")
             (d / "mvnw.cmd").write_text("")
-    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "risk", "drishti"]
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "engines", "risk", "drishti"]
     names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
+    names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9c", False)))]
+    assert names == ["tools", "rachana", "lake", "engine", "engines", "risk", "drishti"]    # the pending release: Engines between Engine and Risk
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
     assert old == ["tools", "rachana", "lake", "drishti"]
     assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.1" and pl.refs_for(cfg, "latest", False)["risk"] == "v0.2.1"
