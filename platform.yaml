@@ -50,6 +50,17 @@ repos:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i9c:
+    status: released
+    date: 2026-12-04
+    note: "Drishti i9c: Rachana 1.4.2, Drishti Engine 0.1.3, Drishti Risk 0.2.3 and the five platform engines of drishti-engines 0.1.0 (lib/engines); Lake 0.9.3 and Elements 3.5.1 unchanged; ship with Drishti v2.9.11.i_9c"
+    tools: v1.1.0-ide3
+    rachana: v1.4.2
+    lake: v0.9.3
+    elements: v3.5.1
+    engine: v0.1.3
+    risk: v0.2.3
+    drishti: v2.9.11.i_9c
   i9b:
     status: released
     date: 2026-12-02
