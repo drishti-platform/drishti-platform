@@ -79,6 +79,7 @@ release; the repository [drishti-rachana-libraries](https://github.com/drishti-p
 | [drishti-engine](https://github.com/drishti-platform/drishti-engine) | 0.1.3 | `v0.1.3` |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | 0.2.3 | `v0.2.3` |
 | [drishti](https://github.com/drishti-platform/drishti) | 2.9.11.i_9d | `v2.9.11.i_9d` |
+| [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | 1.1.0 | `v1.1.0` |
 <!-- platform:current:end -->
 
 Every earlier release, and the rules for combining versions: [COMPATIBILITY.md](COMPATIBILITY.md). The machine-readable source of both
