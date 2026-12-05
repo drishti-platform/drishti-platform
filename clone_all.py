@@ -4,6 +4,7 @@
 
 python clone_all.py --release i7b [--parent <folder>] [--dry-run]
 python clone_all.py --develop
+python clone_all.py --application drishti.genomics [--app-release 0.1.0]    the framework release the application runs on, and its repository at its tag
 Python 3.10+, git on the PATH. Works on Windows and Linux.
 """
 from __future__ import annotations
@@ -26,13 +27,14 @@ def git(args: list[str], cwd: Path | None = None, dry: bool = False) -> None:
         raise pl.PlatformError(f"git {' '.join(args)} failed (exit {result.returncode})")
 
 
-def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool) -> Path:
-    folder = parent / cfg["repos"][name]["repo"]
+def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool, repo: str | None = None, url: str | None = None) -> Path:
+    """One repository at a ref; an application's repository passes its own folder name and URL (it is not in ``repos:``)."""
+    folder = parent / (repo or cfg["repos"][name]["repo"])
     print(f"{name}: {ref}")
     if not (folder / ".git").exists():
         if folder.exists() and any(folder.iterdir()):
             raise pl.PlatformError(f"{folder} exists and is not a git repository")
-        git(["clone", pl.repo_url(cfg, name), str(folder)], dry=dry)
+        git(["clone", url or pl.repo_url(cfg, name), str(folder)], dry=dry)
     else:
         git(["fetch", "--tags", "--prune", "origin"], cwd=folder, dry=dry)
     if ref in ("main", "develop") or ref.startswith("wip/"):
@@ -66,16 +68,21 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release", help="a release name from platform.yaml")
     p.add_argument("--develop", action="store_true", help="every repository at develop")
+    p.add_argument("--application", help="an application id from platform.yaml (drishti.genomics): its framework release and its repository at its tag")
+    p.add_argument("--app-release", help="the application's release (default: the newest released)")
     p.add_argument("--parent", type=Path, default=pl.default_parent(), help="parent folder (default: the folder above this repository)")
     p.add_argument("--dry-run", action="store_true", help="print the git commands only")
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
-        refs = pl.refs_for(cfg, a.release, a.develop)
+        app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
+        refs = pl.refs_for(cfg, app["framework"] if app else a.release, a.develop and not app)
         if not a.dry_run:
             a.parent.mkdir(parents=True, exist_ok=True)
         for name, ref in refs.items():
             clone_or_update(cfg, name, ref, a.parent, a.dry_run)
+        if app:
+            clone_or_update(cfg, app["id"], app["module"], a.parent, a.dry_run, repo=app["repo"], url=pl.app_url(cfg, app))
         place_pom(a.parent, a.dry_run)
     except pl.PlatformError as e:
         return pl.fail(e)

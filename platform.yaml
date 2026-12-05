@@ -156,3 +156,21 @@ releases:
     lake: v0.9.1
     elements: v3.3.2
     drishti: v2.9.11.i_7b
+
+# Domain applications (docs: drishti-domain-applications.md). An application = a framework release (a row of "releases" above) + the tag of
+# its own repository (the module and its distribution file) + that distribution. Its repository is NOT in "repos": a framework install has
+# none. Dependencies run one way: the application needs the framework, the framework never names the application.
+# clone_all.py --application <id> clones the framework release and the application's repository at its tag;
+# make_bundle.py --application <id> writes <id>-<release>-source.zip (every repository at its tag, application.yaml naming the pins).
+# A release marked pending names a framework release or tag that does not exist yet; make_bundle.py refuses it until it does.
+applications:
+  drishti.genomics:
+    repo: drishti-genomics
+    title: Drishti Genomics
+    distribution: distribution/drishti.genomics.yaml
+    releases:
+      0.1.0:
+        status: pending
+        note: "the first application release: genomics extracted from the framework (i9e phase 1)"
+        framework: i9e
+        module: v0.1.0

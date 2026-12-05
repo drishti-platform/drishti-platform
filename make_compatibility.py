@@ -57,6 +57,15 @@ def current(cfg: dict) -> str:
     return "\n".join(lines)
 
 
+def applications(cfg: dict) -> str:
+    """The applications' table: which framework release and which tag of the application's repository make each application release."""
+    rows = ["| Application | Release | Framework release | Application tag | Distribution | Status |", "|---|---|---|---|---|---|"]
+    for aid, spec in cfg.get("applications", {}).items():
+        for rname, rel in spec.get("releases", {}).items():
+            rows.append(f"| {spec.get('title', aid)} (`{aid}`) | {rname} | {rel['framework']} | `{rel['module']}` | `{spec['repo']}/{spec['distribution']}` | {rel.get('status', '?')} |")
+    return "\n".join(rows) if len(rows) > 2 else "No application is released yet."
+
+
 def splice(text: str, key: str, body: str) -> str:
     b, e = BEGIN.format(key), END.format(key)
     if b not in text or e not in text:
@@ -71,12 +80,14 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
-        wanted = {"COMPATIBILITY.md": ("table", table(cfg)), "README.md": ("current", current(cfg))}
+        wanted = {"COMPATIBILITY.md": [("table", table(cfg)), ("applications", applications(cfg))], "README.md": [("current", current(cfg))]}
         stale = []
-        for name, (key, body) in wanted.items():
+        for name, parts in wanted.items():
             f = pl.HERE / name
             old = f.read_text(encoding="utf-8")
-            new = splice(old, key, body)
+            new = old
+            for key, body in parts:
+                new = splice(new, key, body)
             if new != old:
                 stale.append(name)
                 if not a.check:

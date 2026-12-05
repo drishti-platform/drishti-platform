@@ -103,6 +103,33 @@ def refs_for(cfg: dict, release: str | None, develop: bool) -> dict:
     return {n: rel[n] for n in names}
 
 
+def app_for(cfg: dict, app: str, release: str | None) -> dict:
+    """One release of a domain application (platform.yaml ``applications:``): its repository, its distribution file, its module tag, and the
+    platform release (the framework) it runs on. An application = framework tag + module tag + distribution. ``latest`` or no name is the
+    newest released one; a repository of an application is never in ``repos:`` (a framework install has none)."""
+    apps = cfg.get("applications", {})
+    if app not in apps:
+        raise PlatformError(f"unknown application '{app}'; known: " + (", ".join(apps) or "none"))
+    spec = apps[app]
+    rels = spec.get("releases", {})
+    if release in (None, "latest"):
+        release = next((n for n, r in rels.items() if r.get("status") == "released"), None)
+        if release is None:
+            raise PlatformError(f"application '{app}' has no released release; give --app-release (known: " + ", ".join(rels) + ")")
+    if release not in rels:
+        raise PlatformError(f"application '{app}' has no release '{release}'; known: " + ", ".join(rels))
+    rel = rels[release]
+    for need in ("framework", "module"):
+        if need not in rel:
+            raise PlatformError(f"application '{app}' release '{release}' names no {need}")
+    return {"id": app, "repo": spec["repo"], "title": spec.get("title", app), "distribution": spec["distribution"], "release": release,
+            "status": rel.get("status", "?"), "framework": rel["framework"], "module": rel["module"]}
+
+
+def app_url(cfg: dict, app: dict) -> str:
+    return f"{cfg['url_base'].rstrip('/')}/{app['repo']}.git"
+
+
 def default_parent() -> Path:
     return HERE.parent
 

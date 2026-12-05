@@ -387,3 +387,93 @@ def test_an_untagged_part_is_pinned_by_its_commit():
     import platform_lib as pl
     assert pl.is_commit("a7fc6db345f3") and pl.is_commit("a" * 40)
     assert not pl.is_commit("v0.1.0") and not pl.is_commit("develop") and not pl.is_commit("abc")
+
+
+# ------------------------------------------------------------------------------------------------ domain applications
+
+APP_YAML = """applications:
+  demo.app:
+    repo: r-app
+    title: Demo App
+    distribution: distribution/demo.app.yaml
+    releases:
+      0.1.0:
+        status: released
+        framework: rel
+        module: v1
+      0.2.0:
+        status: pending
+        framework: nope
+        module: v9
+"""
+
+
+@pytest.fixture
+def fake_app(fake):
+    tmp, cfg = fake
+    origin = tmp / "origin" / "r-app.git"
+    (origin / "distribution").mkdir(parents=True)
+    (origin / "distribution" / "demo.app.yaml").write_text("distribution: demo.app\n")
+    (origin / "module.yaml").write_text("id: demo\n")
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=origin, check=True)
+    git(origin, "add", ".")
+    git(origin, "commit", "-q", "-m", "x")
+    git(origin, "tag", "v1")
+    cfg.update(pl.parse_yaml(APP_YAML))
+    return tmp, cfg
+
+
+def test_an_application_is_a_framework_release_plus_its_own_tag(fake_app):
+    _, cfg = fake_app
+    app = pl.app_for(cfg, "demo.app", None)                   # latest = the newest released one, never the pending one
+    assert (app["release"], app["framework"], app["module"], app["repo"]) == ("0.1.0", "rel", "v1", "r-app")
+    assert "r-app" not in cfg["repos"], "an application's repository is not in repos: a framework install has none"
+    assert pl.app_url(cfg, app).endswith("/r-app.git")
+    with pytest.raises(pl.PlatformError, match="unknown application"):
+        pl.app_for(cfg, "nope", None)
+    with pytest.raises(pl.PlatformError, match="no release"):
+        pl.app_for(cfg, "demo.app", "9.9.9")
+
+
+def test_clone_application_brings_the_framework_release_and_the_application_repository(fake_app, monkeypatch):
+    tmp, cfg = fake_app
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    parent = tmp / "parent"
+    assert clone_all.main(["--application", "demo.app", "--parent", str(parent)]) == 0
+    assert (parent / "r-one" / "f.txt").is_file() and (parent / "r-app" / "module.yaml").is_file()
+    assert build_all.current_ref(parent / "r-app") == "v1"
+
+
+def test_application_bundle_holds_the_framework_release_the_application_and_the_pins(fake_app, monkeypatch):
+    tmp, cfg = fake_app
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    parent = tmp / "parent"
+    clone_all.main(["--application", "demo.app", "--parent", str(parent)])
+    target = make_bundle.build(cfg, None, parent, tmp / "out", pl.app_for(cfg, "demo.app", None))
+    assert target.name == "demo.app-0.1.0-source.zip"
+    with zipfile.ZipFile(target) as z:
+        names = set(z.namelist())
+        assert {"r-one/f.txt", "r-top/f.txt", "r-app/module.yaml", "r-app/distribution/demo.app.yaml", "application.yaml", "SHA-256SUMS"} <= names
+        pins = z.read("application.yaml").decode()
+        assert "application: demo.app" in pins and "r-app: v1" in pins and "framework: rel" in pins and "distribution: r-app/distribution/demo.app.yaml" in pins
+        assert "r-app/module.yaml" in z.read("SHA-256SUMS").decode()
+
+
+def test_application_bundle_refuses_a_pending_release_whose_tags_do_not_exist(fake_app, monkeypatch):
+    tmp, cfg = fake_app
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    parent = tmp / "parent"
+    clone_all.main(["--application", "demo.app", "--parent", str(parent)])
+    with pytest.raises(pl.PlatformError):
+        make_bundle.build(cfg, None, parent, tmp / "out", pl.app_for(cfg, "demo.app", "0.2.0"))
+    assert make_bundle.main(["--release", "rel", "--application", "demo.app"]) == 2      # one or the other, never both
+
+
+def test_the_real_platform_yaml_names_each_application_release_consistently():
+    cfg = pl.load()
+    for aid, spec in cfg.get("applications", {}).items():
+        assert aid not in cfg["repos"] and spec["repo"] not in {r["repo"] for r in cfg["repos"].values()}, "an application is not a framework repository"
+        for rname, rel in spec["releases"].items():
+            assert {"status", "framework", "module"} <= set(rel), (aid, rname)
+            if rel["status"] == "released":
+                assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)

@@ -4,6 +4,9 @@
 platform_lib.py, platform.yaml, COMPATIBILITY.md and SHA-256SUMS.
 
 python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
+python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
+    one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
+    module tag, and application.yaml naming each pin. Writes <application>-<release>-source.zip.
 Needs the repositories cloned in the parent folder (clone_all.py). A branch ref (main) is archived at its current commit.
 """
 from __future__ import annotations
@@ -40,9 +43,20 @@ def lake_wheel(cfg: dict, refs: dict, parent: Path) -> tuple[str, bytes] | None:
         return f"{cfg['repos']['drishti']['repo']}/lib/wheels/{wheel.name}", wheel.read_bytes()
 
 
-def build(cfg: dict, release: str, parent: Path, out_dir: Path) -> Path:
-    refs = pl.refs_for(cfg, release, False)
-    target = out_dir / f"drishti-platform-{release}-source.zip"
+def application_pins(cfg: dict, app: dict, refs: dict) -> str:
+    """application.yaml: the one statement of what the application is: framework release, the tag of every framework repository, the module's
+    tag and its distribution file (plain YAML; the bundle's reader needs nothing else)."""
+    lines = [f"application: {app['id']}", f"title: {app['title']}", f"release: {app['release']}", f"framework: {app['framework']}",
+             "repositories:"]
+    lines += [f"  {cfg['repos'][n]['repo']}: {ref}" for n, ref in refs.items()]
+    lines += [f"  {app['repo']}: {app['module']}", f"distribution: {app['repo']}/{app['distribution']}"]
+    return "\n".join(lines) + "\n"
+
+
+def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict | None = None) -> Path:
+    """The framework bundle of ``release``, or, with ``app`` (pl.app_for), of the application's framework release plus its repository."""
+    refs = pl.refs_for(cfg, app["framework"] if app else release, False)
+    target = out_dir / (f"{app['id']}-{app['release']}-source.zip" if app else f"drishti-platform-{release}-source.zip")
     sums: list[tuple[str, str]] = []
     out_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
@@ -63,6 +77,15 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path) -> Path:
                     if not m.isfile() or not keep_member(m.name):
                         continue
                     put(prefix + m.name, tar.extractfile(m).read(), m.mode)
+        if app:                                                               # the application's repository at its module tag, and the pins
+            folder = parent / app["repo"]
+            if not folder.is_dir():
+                raise pl.PlatformError(f"{folder} not found: run clone_all.py --application {app['id']} first")
+            with tarfile.open(fileobj=io.BytesIO(archive(folder, app["module"]))) as tar:
+                for m in tar.getmembers():
+                    if m.isfile() and keep_member(m.name):
+                        put(app["repo"] + "/" + m.name, tar.extractfile(m).read(), m.mode)
+            put("application.yaml", application_pins(cfg, app, refs).encode("utf-8"))
         for f in TOP_FILES:
             put(f, (pl.HERE / f).read_bytes())
         for f in sorted((pl.HERE / "parent-run-configs").glob("*.run.xml")):   # the IntelliJ launchers, beside the pom
@@ -76,12 +99,18 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--release", required=True)
+    p.add_argument("--release")
+    p.add_argument("--application", help="an application id from platform.yaml, such as drishti.genomics")
+    p.add_argument("--app-release", help="the application's release (default: the newest released)")
     p.add_argument("--parent", type=Path, default=pl.default_parent())
     p.add_argument("--out", type=Path, default=Path.cwd())
     a = p.parse_args(argv)
     try:
-        target = build(pl.load(), pl.resolve_release(pl.load(), a.release), a.parent.resolve(), a.out.resolve())
+        cfg = pl.load()
+        if bool(a.application) == bool(a.release):
+            raise pl.PlatformError("give --release <name> or --application <id>, not both and not neither")
+        app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
+        target = build(cfg, None if app else pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), app)
     except pl.PlatformError as e:
         return pl.fail(e)
     print(f"{target} ({target.stat().st_size} bytes)")
