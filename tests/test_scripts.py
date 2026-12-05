@@ -501,6 +501,6 @@ def test_the_real_platform_yaml_names_each_application_release_consistently():
         for rname, rel in spec["releases"].items():
             assert {"status", "framework", "module"} <= set(rel), (aid, rname)
             assert set(rel.get("requires", {})) <= set(cfg["repos"]), (aid, rname)
-        assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
             if rel["status"] == "released":
                 assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)
+        assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
