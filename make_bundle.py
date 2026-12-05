@@ -6,7 +6,7 @@ platform_lib.py, platform.yaml, COMPATIBILITY.md and SHA-256SUMS.
 python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
 python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
     one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
-    module tag, and application.yaml naming each pin. Writes <application>-<release>-source.zip.
+    module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application>-<release>-source.zip.
 Needs the repositories cloned in the parent folder (clone_all.py). A branch ref (main) is archived at its current commit.
 """
 from __future__ import annotations
@@ -49,7 +49,10 @@ def application_pins(cfg: dict, app: dict, refs: dict) -> str:
     lines = [f"application: {app['id']}", f"title: {app['title']}", f"release: {app['release']}", f"framework: {app['framework']}",
              "repositories:"]
     lines += [f"  {cfg['repos'][n]['repo']}: {ref}" for n, ref in refs.items()]
+    lines += [f"  {cfg['repos'][n]['repo']}: {ref}" for n, ref in app["requires"].items()]    # pinned by the application itself, not by the framework release
     lines += [f"  {app['repo']}: {app['module']}", f"distribution: {app['repo']}/{app['distribution']}"]
+    if len(app["distributions"]) > 1:
+        lines += ["distributions:"] + [f"  - {app['repo']}/{d}" for d in app["distributions"]]
     return "\n".join(lines) + "\n"
 
 
@@ -67,7 +70,7 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
             z.writestr(info, data)
             sums.append((hashlib.sha256(data).hexdigest(), name))
 
-        for name, ref in refs.items():
+        for name, ref in {**refs, **(app["requires"] if app else {})}.items():
             folder = parent / cfg["repos"][name]["repo"]
             if not folder.is_dir():
                 raise pl.PlatformError(f"{folder} not found: run clone_all.py first")

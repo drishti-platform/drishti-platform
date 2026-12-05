@@ -59,10 +59,12 @@ def current(cfg: dict) -> str:
 
 def applications(cfg: dict) -> str:
     """The applications' table: which framework release and which tag of the application's repository make each application release."""
-    rows = ["| Application | Release | Framework release | Application tag | Distribution | Status |", "|---|---|---|---|---|---|"]
+    rows = ["| Application | Release | Framework release | Application tag | Also pinned | Distribution | Status |", "|---|---|---|---|---|---|---|"]
     for aid, spec in cfg.get("applications", {}).items():
         for rname, rel in spec.get("releases", {}).items():
-            rows.append(f"| {spec.get('title', aid)} (`{aid}`) | {rname} | {rel['framework']} | `{rel['module']}` | `{spec['repo']}/{spec['distribution']}` | {rel.get('status', '?')} |")
+            pinned = ", ".join(f"{cfg['repos'][k]['repo']} `{v}`" for k, v in rel.get("requires", {}).items()) or "none"
+            dists = ", ".join(f"`{spec['repo']}/{d}`" for d in pl.app_for(cfg, aid, rname)["distributions"])
+            rows.append(f"| {spec.get('title', aid)} (`{aid}`) | {rname} | {rel['framework']} | `{rel['module']}` | {pinned} | {dists} | {rel.get('status', '?')} |")
     return "\n".join(rows) if len(rows) > 2 else "No application is released yet."
 
 

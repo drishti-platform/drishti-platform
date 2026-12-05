@@ -82,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         for name, ref in refs.items():
             clone_or_update(cfg, name, ref, a.parent, a.dry_run)
         if app:
+            for name, ref in app["requires"].items():                             # what the application pins itself, such as its engine (Drishti Risk)
+                clone_or_update(cfg, name, ref, a.parent, a.dry_run)
             clone_or_update(cfg, app["id"], app["module"], a.parent, a.dry_run, repo=app["repo"], url=pl.app_url(cfg, app))
         place_pom(a.parent, a.dry_run)
     except pl.PlatformError as e:

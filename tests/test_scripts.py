@@ -469,11 +469,38 @@ def test_application_bundle_refuses_a_pending_release_whose_tags_do_not_exist(fa
     assert make_bundle.main(["--release", "rel", "--application", "demo.app"]) == 2      # one or the other, never both
 
 
+def test_an_application_pins_its_own_repositories_and_ships_several_distributions(fake_app):
+    import make_bundle
+    import make_compatibility
+    tmp, cfg = fake_app
+    app = cfg["applications"]["demo.app"]
+    app["distributions"] = "distribution/demo.app.yaml, distribution/demo.other.yaml"
+    app["releases"]["0.1.0"]["requires"] = {"two": "v7"}
+    one = pl.app_for(cfg, "demo.app", "0.1.0")
+    assert one["requires"] == {"two": "v7"} and one["distributions"] == ["distribution/demo.app.yaml", "distribution/demo.other.yaml"]
+    pins = make_bundle.application_pins(cfg, one, {"one": "v1"})
+    assert "  r-two: v7" in pins and "  - r-app/distribution/demo.other.yaml" in pins
+    table = make_compatibility.applications(cfg)
+    assert "r-two `v7`" in table and "`r-app/distribution/demo.other.yaml`" in table
+    app["releases"]["0.1.0"]["requires"] = {"nope": "v1"}
+    with pytest.raises(pl.PlatformError, match="requires 'nope'"):
+        pl.app_for(cfg, "demo.app", "0.1.0")
+
+
+def test_banking_is_an_application_that_pins_the_risk_engine_and_ships_two_distributions():
+    app = pl.app_for(pl.load(), "drishti.banking", "1.0.0")
+    assert app["repo"] == "drishti-banking" and app["framework"] == "i9e" and app["module"] == "v1.0.0"
+    assert set(app["requires"]) == {"risk"} and app["requires"]["risk"].startswith("v")
+    assert app["distributions"] == ["distribution/drishti.banking.yaml", "distribution/drishti.risk.yaml"]
+
+
 def test_the_real_platform_yaml_names_each_application_release_consistently():
     cfg = pl.load()
     for aid, spec in cfg.get("applications", {}).items():
         assert aid not in cfg["repos"] and spec["repo"] not in {r["repo"] for r in cfg["repos"].values()}, "an application is not a framework repository"
         for rname, rel in spec["releases"].items():
             assert {"status", "framework", "module"} <= set(rel), (aid, rname)
+            assert set(rel.get("requires", {})) <= set(cfg["repos"]), (aid, rname)
+        assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
             if rel["status"] == "released":
                 assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)

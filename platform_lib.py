@@ -122,8 +122,13 @@ def app_for(cfg: dict, app: str, release: str | None) -> dict:
     for need in ("framework", "module"):
         if need not in rel:
             raise PlatformError(f"application '{app}' release '{release}' names no {need}")
-    return {"id": app, "repo": spec["repo"], "title": spec.get("title", app), "distribution": spec["distribution"], "release": release,
-            "status": rel.get("status", "?"), "framework": rel["framework"], "module": rel["module"]}
+    requires = dict(rel.get("requires", {}))                                  # repositories the application pins itself (its engine), key of repos: -> tag
+    for key in requires:
+        if key not in cfg["repos"]:
+            raise PlatformError(f"application '{app}' release '{release}' requires '{key}', which is not a repository of platform.yaml")
+    distributions = [d.strip() for d in str(spec.get("distributions", "")).split(",") if d.strip()] or [spec["distribution"]]   # comma-separated; "distribution" is the first
+    return {"id": app, "repo": spec["repo"], "title": spec.get("title", app), "distribution": spec["distribution"], "distributions": distributions,
+            "release": release, "status": rel.get("status", "?"), "framework": rel["framework"], "module": rel["module"], "requires": requires}
 
 
 def app_url(cfg: dict, app: dict) -> str:

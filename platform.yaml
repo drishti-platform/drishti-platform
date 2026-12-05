@@ -174,3 +174,17 @@ applications:
         note: "the first application release: genomics extracted from the framework (i9e phase 1)"
         framework: i9e
         module: v0.1.0
+  drishti.banking:
+    repo: drishti-banking
+    title: Drishti Banking
+    # the owner's full stack first; drishti.risk.yaml (the same without external-data and news-and-events) moved from the framework as it is
+    distribution: distribution/drishti.banking.yaml
+    distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
+    releases:
+      1.0.0:
+        status: pending
+        note: "banking and trading-systems extracted from the framework (i9e phase 2); runs on the framework's lockstep SDK tier (build sdk --framework)"
+        framework: i9e
+        module: v1.0.0
+        requires:
+          risk: v0.2.3
