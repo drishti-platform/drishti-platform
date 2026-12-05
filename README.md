@@ -1,6 +1,9 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE. -->
 
-<p align="center"><img src="brand/drishti-logo.png" alt="Drishti" width="520"></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/drishti_logo-on-dark.svg">
+  <img src="brand/drishti_logo-on-light.svg" alt="Drishti framework mark: a ring and core with an orbit and three satellites" width="140">
+</picture></p>
 
 <h1 align="center">The Drishti platform</h1>
 
@@ -35,6 +38,30 @@ assistant can write a Sutra through MCP tools, Rachana checks and compiles it, E
 same parts work outside Drishti: Rachana and Elements in your own Flask or FastAPI application (the GenUI sample shows one), Lake as a
 Delta and Iceberg library in Java or Python, Tools as shared Java utilities, Engine as the contract any compute engine implements.
 
+## Drishti GenUI
+
+**Ask in plain words; get a live, checked dashboard.** [Drishti GenUI](https://github.com/drishti-platform/drishti-genui-sample) (version **1.1.0**) is
+the platform's sample application for generative UI. You type a risk or banking question, an agent assembles a **Sutra** (a Rachana screen
+description) from governed data with MCP tools, Rachana checks it, and the page paints a working dashboard: charts, tables, filters, drills,
+written explanations. The page computes nothing; every figure is answered by the server, and rows never pass through the agent. Its data is synthetic.
+
+- **The agent.** A mock agent that needs no model or network, or a live model (Anthropic, OpenAI, or any OpenAI-compatible server such as Ollama).
+  The MCP tools are built in, or remote on an external server such as sajhamcpserver.
+- **Ticking live tables** from a seeded generator: blotter, FX and rates prices, P&L by desk, limit alerts, order book.
+- **A compiled-Sutra cache and a fast V8 check**: one warm V8 engine shared by the app, and checked Sutras reused.
+- **The activity sidebar**: every step of the agent (tool calls, repairs, the final line) streams as it happens.
+- **Entity links into Drishti**: a trade, counterparty or book opens in Drishti, with sign-in to Drishti by personal API token, real Drishti data
+  through the Data Protocol, and a per-kind link target. Without Drishti, the sample uses its own pages and says so.
+- **Rachana and Elements in your own FastAPI app**: the sample is a worked example of embedding both.
+
+```bash
+pip install -r requirements.txt     # into the Python of your choice (FastAPI, uvicorn, PyYAML, jsonschema, Jinja2)
+python run.py                       # http://127.0.0.1:8765/
+# open it, sign in with the demo user admin / admin123 (change it in config.yaml), click an example
+```
+
+Repository and full guide: [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample).
+
 ## Sample uses
 
 **Banking risk (the first module).** Trades and positions arrive from the trading systems a bank already runs (Endur, Calypso, Murex and others, each
@@ -45,6 +72,9 @@ its contributors, its scenarios and how it was calculated, and a playground lets
 **Genomics.** A sample module built with the Module SDK alone and run with no finance at all, which shows the platform carries no
 domain of its own. It reads VCF files into variants, samples, genes and cohorts, and its screens include a GWAS Manhattan plot, gene
 lollipops, an oncoprint across a cohort and a protein-engineering workbench, all written as Sutras on Elements. Its data is synthetic.
+
+**Drishti GenUI (sample application).** A standalone FastAPI application that turns a plain-words question into a live dashboard on Rachana and
+Elements, with or without a Drishti server behind it (section above).
 
 Other modules work the same way: market data, trading systems, and economic and public-sector data from sources such as the World Bank and FRED.
 
@@ -62,7 +92,7 @@ scripts that fetch and build them all. No product code lives here.
 | [drishti-engine](https://github.com/drishti-platform/drishti-engine) | **0.1.3** | the engine API, kit and reference host |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | **0.2.3** | market and counterparty risk engines |
 | [drishti-engines](https://github.com/drishti-platform/drishti-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
-| [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | **1.1.0** (listed from i9d; its row is filled when its tag is cut) | a standalone FastAPI GenUI application on Rachana and Elements |
+| [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.1.0** (`v1.1.0`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
 
 The Rachana fragment libraries (core, finance, genomics, economy, geo, ops, ai and the others, ten in all) are part of the Rachana 1.5.0
 release; the repository [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
@@ -95,7 +125,7 @@ is [platform.yaml](platform.yaml).
 
 <table>
 <tr>
-<td width="200" align="center"><img src="brand/drishti-logo.png" alt="Drishti" width="150"></td>
+<td width="200" align="center"><img src="brand/drishti_logo-on-light.svg" alt="Drishti framework mark" width="110"></td>
 <td><b><a href="https://github.com/drishti-platform/drishti">Drishti</a></b>: <b>any data, any domain, one grammar.</b> The server, the
 console and the domain modules: connectors and lakes, the cluster, screens written as Sutras, the pivot and BI engines, roles, masks,
 four eyes and an audit trail; domains such as banking risk (VaR, ES, exposure, the pre-deal check), markets, economics and genomics.</td>
