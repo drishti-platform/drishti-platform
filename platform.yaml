@@ -199,7 +199,7 @@ applications:
     distribution: distribution/drishti.genomics.yaml
     releases:
       0.1.0:
-        status: pending
+        status: released
         note: "the first application release: genomics extracted from the framework (i9e phase 1)"
         framework: i9e
         module: v0.1.0

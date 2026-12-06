@@ -218,7 +218,7 @@ is [platform.yaml](platform.yaml).
 | Application | Repo | Capabilities | State |
 |---|---|---|---|
 | Drishti Banking | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | Market risk (VaR, expected shortfall, FRTB SA, SIMM), counterparty exposure, trading-system source modules (Endur, Calypso, Murex, WSS, SwapOne, ICI) and the console plugin; two modules on one framework. | **not released yet** (1.0.0 follows; banking runs in Drishti `v2.9.11.i_9d`) |
-| Drishti Genomics | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | Variants, genes, samples and cohorts, a cohort showcase and a protein-engineering workbench; synthetic sample data; never mixed with Banking in one install. | pending (0.1.0 is released after its own check on framework i9e) |
+| Drishti Genomics | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | Variants, genes, samples and cohorts, a cohort showcase and a protein-engineering workbench; synthetic sample data; never mixed with Banking in one install. | released 0.1.0 (framework i9e) |
 | Drishti GenUI | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Turns a plain-words question into a live Rachana and Elements dashboard through an agent and MCP tools; runs with no Drishti server, or links into one. | released 1.1.0 |
 | Drishti Shell (planned) | none yet | An empty composable application: an administrator installs modules from a catalogue release into the running server, and each user activates the modules they are entitled to. | planned |
 
