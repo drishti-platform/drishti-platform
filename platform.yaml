@@ -40,6 +40,7 @@ repos:
     build_dir: java
     install: true
     since: i8
+    until: i9d   # the last framework release that pins it: from i9e Drishti Risk is the Banking application's own pin (applications: requires:)
   drishti:
     repo: drishti
     build_dir: ""
@@ -57,13 +58,12 @@ repos:
 releases:
   i9e:
     status: pending
-    note: "Drishti i9e: the framework is domain-free; Banking 1.0.0 and Genomics 0.1.0 are separate applications (see applications:); Lake 0.9.4; Rachana 1.5.0, Elements 3.6.0, Drishti Engine 0.1.3, Drishti Risk 0.2.3 and drishti-engines 0.1.0 unchanged; ship with Drishti v2.9.11.i_9e (draft: tags pending)"
+    note: "Drishti i9e: the framework is domain-free; Banking 1.0.0 and Genomics 0.1.0 are separate applications (see applications:); Lake 0.9.4; Rachana 1.5.0, Elements 3.6.0, Drishti Engine 0.1.3 and drishti-engines 0.1.0 unchanged; Drishti Risk 0.2.3 is the Banking application's pin, not the framework's; ship with Drishti v2.9.11.i_9e (draft: tags pending)"
     tools: v1.1.0-ide3
     rachana: v1.5.0
     lake: v0.9.4
     elements: v3.6.0
     engine: v0.1.3
-    risk: v0.2.3
     drishti: v2.9.11.i_9e
   i9d:
     status: released
