@@ -44,12 +44,29 @@ repos:
     repo: drishti
     build_dir: ""
     install: false
+  genui:
+    repo: drishti-genui-sample
+    build_dir: "-"
+    install: false
+    since: i9d
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
 # 0.1.0-SNAPSHOT and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i9d:
+    status: released
+    date: 2026-12-05
+    note: "Drishti i9d: Rachana 1.5.0 (language level 1.4) and Elements 3.6.0; Lake 0.9.3, Drishti Engine 0.1.3, Drishti Risk 0.2.3 and the five platform engines of drishti-engines 0.1.0 unchanged; the GenUI sample 1.1.0 (listed from this release); ship with Drishti v2.9.11.i_9d"
+    tools: v1.1.0-ide3
+    rachana: v1.5.0
+    lake: v0.9.3
+    elements: v3.6.0
+    engine: v0.1.3
+    risk: v0.2.3
+    drishti: v2.9.11.i_9d
+    genui: v1.1.0
   i9c:
     status: released
     date: 2026-12-04
