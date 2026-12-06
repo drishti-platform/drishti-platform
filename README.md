@@ -210,6 +210,62 @@ is [platform.yaml](platform.yaml).
 > Then follow **`START_HERE_WINDOWS.pdf`** (or `_LINUX`, `_MACOS`) at the top of the zip. With git installed you can instead run
 > `python clone_all.py --release <release>` from this index.
 
+## Prebuilt applications and modules
+
+**Applications** are complete distributions built on the framework; **modules** are the content they are made of. Both are listed here from their repositories.
+
+**Applications**
+
+| Application | Repo | Capabilities |
+|---|---|---|
+| Drishti Banking | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | Market risk (VaR, expected shortfall, FRTB SA, SIMM), counterparty exposure, trading-system source modules (Endur, Calypso, Murex, WSS, SwapOne, ICI) and the console plugin; two modules on one framework. |
+| Drishti Genomics | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | Variants, genes, samples and cohorts, a cohort showcase and a protein-engineering workbench; synthetic sample data; never mixed with Banking in one install. |
+| Drishti GenUI | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Turns a plain-words question into a live Rachana and Elements dashboard through an agent and MCP tools; runs with no Drishti server, or links into one. |
+| Drishti Shell (planned) | none yet | An empty composable application: an administrator installs modules from a catalogue release into the running server, and each user activates the modules they are entitled to. |
+
+**Modules** (from the `catalogue.yaml` of [drishti-modules](https://github.com/drishti-platform/drishti-modules); the framework's four stock modules are listed with it)
+
+| Module | Domain | Capabilities | State |
+|---|---|---|---|
+| `geography` | cross-domain | Countries, admin-1 regions, cities, postal areas, time zones: the join keys of every map | built |
+| `energy-markets` | energy | Power and gas prices, load, generation mix, storage, outages | built |
+| `it-operations` | operations | Services, hosts, incidents, changes, service levels, cloud cost, capacity of a Drishti install | code-written |
+| `retail-sales` | retail | Sales, baskets, stores, products, promotions, stock; like-for-like | code-written |
+| `reference-data` | foundation | Parties and organisation; GLEIF legal entities | stock (moves to drishti-modules after i9f) |
+| `market-data` | foundation | Curves, surfaces, FX, equities, credit, inflation, commodities, fixings, bonds | stock (moves to drishti-modules after i9f) |
+| `economics` | foundation | Economies, forecasts, development, national statistics, central banks; World lens | planned |
+| `listed-companies` | foundation | US listed companies, filings, facts, funds and ETFs; Markets lens | planned |
+| `news-and-events` | foundation | Official press releases, news, GDELT world events | stock (moves to drishti-modules after i9f) |
+| `trades` | finance | The one trade kind and the live trade blotter | planned |
+| `source-endur` | finance | Endur export mapped onto the trade kind | planned |
+| `source-calypso` | finance | Calypso export mapped onto the trade kind | planned |
+| `source-murex` | finance | Murex export mapped onto the trade kind | planned |
+| `source-wss` | finance | WSS export mapped onto the trade kind | planned |
+| `source-swapone` | finance | SwapOne export mapped onto the trade kind | planned |
+| `source-ici` | finance | ICI export mapped onto the trade kind | planned |
+| `climate-and-emissions` | climate | Emissions by country and sector, hazard zones | code-written |
+| `identifiers` | cross-domain | Cross-references as supplied data | planned |
+| `data-quality-rules` | cross-domain | Ready check sets per kind family | planned |
+| `reconciliation` | cross-domain | Ready comparisons and the break board | planned |
+| `limits` | cross-domain | A limit on any measure at any scope | planned |
+| `document-intelligence` | cross-domain | Documents as data | planned |
+| `treasury-liquidity` | finance | Cash positions, funding, liquidity ladder inputs as supplied | planned |
+| `asset-management` | finance | Holdings, benchmarks, look-through, performance as supplied | planned |
+| `insurance` | insurance | Policies, exposures, claims, loss triangles as aggregations of supplied claims, treaties; never actuarial modelling | documents |
+| `cat-exposure` | insurance | Insured locations by peril zone | planned |
+| `public-finance` | public-sector | Budgets, spending, debt, procurement awards | code-written |
+| `public-health` | health | WHO/CDC-style public indicators, surveillance counts, vaccination coverage | documents |
+| `clinical-trials` | health | Trial registry (ClinicalTrials.gov), sites, enrolment, arms | documents |
+| `hospital-operations` | health | Admissions, beds, waiting times, theatres, staffing (synthetic data only; personal fields masked) | documents |
+| `lab-operations` | health | Samples, assays, instruments, runs, QC | documents |
+| `supply-chain` | logistics | Orders, shipments, inventory, suppliers, on-time-in-full | code-written |
+| `workforce` | people | Headcount, organisation, absence (synthetic only until masks exist) | code-written |
+| `watchlists` | compliance | Sanctions and watch lists, keyed matching only | planned |
+| `compliance-controls` | compliance | Obligations, controls, tests, findings, evidence | planned |
+| `external-data` | foundation | Public economic, public-sector and listed-company data; the catalogue splits it into economics and listed-companies | stock (moves to drishti-modules after i9f) |
+
+Modules are added and removed at runtime, without a restart. Each module has a README, a GUIDE, a DATA_GUIDE and a commands list. Planned and documents-only modules are not built yet; their state says so.
+
 ## The products
 
 <table>
