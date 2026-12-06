@@ -97,6 +97,95 @@ scripts that fetch and build them all. No product code lives here.
 The Rachana fragment libraries (core, finance, genomics, economy, geo, ops, ai and the others, ten in all) are part of the Rachana 1.5.0
 release; the repository [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
 
+## How the platform is organised
+
+Three kinds of repository make up the platform: the **framework**, the **products** and the **applications**. The framework never
+names an application, and an application is always built against the framework.
+
+**The GitHub organisation** (`github.com/drishti-platform`)
+
+```
+drishti-platform                   the index: versions, scripts and guides (this repository)
+.github                            the organisation profile
+drishti                            FRAMEWORK: the mothership, domain-free
+PRODUCTS (each its own release)
+├── drishti-tools                  shared, domain-free Java utilities
+├── drishti-lake                   one storage API over Delta, Iceberg, files and memory
+├── drishti-rachana                the Sutra screen language, its compiler and Studio
+├── drishti-rachana-libraries      the Rachana fragment libraries, developed apart
+├── drishti-elements               plain JavaScript libraries for grids, charts, maps and forms
+├── drishti-engine                 the engine API, its kit and a reference host
+├── drishti-engines                the five platform engines
+└── drishti-risk                   market and counterparty risk engines
+APPLICATIONS (built, installed and run separately)
+├── drishti-banking                banking risk and trading-system modules
+├── drishti-genomics               genomics: VCF variants, cohorts and lab workbench screens
+└── drishti-genui-sample           Drishti GenUI: a standalone FastAPI sample on Rachana and Elements
+```
+
+**The framework repository `drishti`**
+
+```
+drishti/
+├── kernel/                        the framework core
+│   ├── drishti-api                the plugin SPI and data model
+│   ├── drishti-kernel-api         the kernel API that a module compiles against
+│   ├── drishti-server             the server application (Spring Boot)
+│   ├── drishti-engine             the view pipeline, caches and live hub
+│   ├── drishti-engine-host        loads and runs the engine JARs
+│   ├── drishti-module-runtime     loads .dmod modules and checks them
+│   ├── drishti-packs              domain packs: Sutras, vocabulary, links, roles, samples
+│   ├── drishti-registry           the access registry: licence, module, lens and permission
+│   ├── drishti-identity           users, roles, sign-in, preferences and audit
+│   ├── drishti-common             errors, JSON, config and the live-data cache
+│   └── drishti-ai                 the LLM provider layer
+├── compute/
+│   ├── drishti-bicompute          the pivot engine (plain Java)
+│   ├── drishti-tables             the table layer: virtual tables and models
+│   ├── drishti-compute            compute next to the data, out of process
+│   ├── drishti-inference          shape analysis and layout inference
+│   └── drishti-rachana            the Sutra layout grammar and Rachana-EL
+├── modules/                       stock modules only
+│   ├── reference-data
+│   ├── market-data
+│   ├── external-data
+│   └── news-and-events
+├── drishti-console/               the web console (Python)
+├── drishti-sdk/                   the module SDK: archetype and parent pom
+├── config/                        settings and their examples
+├── data/                          test and demo data
+├── docs/                          architecture, guides and admin documents
+├── tools/                         the operator CLI (drishti.py) and tooling
+├── testing/                       integration, benchmark and test-kit modules
+├── deploy/                        Docker, AWS, systemd, Prometheus and Grafana files
+├── packaging/                     the distribution build
+└── run-configs/                   IntelliJ launchers
+```
+
+**An application repository, with banking as the example** (`drishti-banking`; genomics and the GenUI sample follow the same idea)
+
+```
+drishti-banking/
+├── modules/                       banking and trading-systems
+├── console-plugin/                the banking screens for the console
+├── config/                        the application's settings
+├── distribution/                  the distribution descriptors (banking, risk)
+├── testdata/                      the application's test data
+├── tests/                         the application's tests
+├── tools/                         app.py (the application CLI) and drill.py (the drill)
+├── docs/                          Deployment, QA, IDE and Upgrade guides
+├── run-configs/                   IntelliJ launchers
+└── drishti-banking.code-workspace VS Code workspace
+```
+
+Four rules hold for every repository:
+
+- **The framework never names an application.** Nothing in `drishti` refers to banking, genomics or any other application by name.
+- **Applications build against the framework SDK, pinned exactly.**
+- **Banking and Genomics never share an install.** Each gets its own server, console, data and settings folder.
+- **Every location comes from config or an environment variable.** No path is written into code.
+
+
 <!-- platform:current:begin (generated by make_compatibility.py from platform.yaml: edit that file) -->
 **Current release: i9d** (2026-12-05). Versions that go together:
 
