@@ -95,7 +95,7 @@ scripts that fetch and build them all. No product code lives here.
 | [drishti-engines](https://github.com/drishti-platform/drishti-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.2.1** (`v1.2.1`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
 
-The Rachana fragment libraries (core, finance, genomics, economy, geo, ops, ai and the others, ten in all) are part of the Rachana 1.6.1
+The Rachana fragment libraries (core, finance, market-risk, credit-risk, liquidity, treasury, regulatory, genomics, ops and ai, ten in all) are part of the Rachana 1.6.1
 release; the repository [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
 
 ## How the platform is organised
