@@ -57,6 +57,13 @@ repos:
     install: false
     since: i9d
 
+# The platform engines: no release tag and no release pins them, so they are not in repos:. dir = the folder name under the parent folder; the
+# framework's build reads the built checkout from ONE property, drishti.engines.home (pom default ${maven.multiModuleProjectDirectory}/../${drishti.engines.dir};
+# -Ddrishti.engines.home overrides it); drishti.engines.dir in the framework pom is this dir.
+engines:
+  repo: drishti-platform-engines
+  dir: drishti-platform-engines
+
 # The GitHub organisation as one folder: `python clone_all.py --mirror --parent <folder>` clones or updates every repository below
 # on main, side by side, so the folder looks exactly like https://github.com/drishti-platform (main of every repository is its latest
 # release). Name: what it is. Not listed: .github (the organisation page) and archived repositories.
