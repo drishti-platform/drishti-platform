@@ -21,8 +21,7 @@
       <parent>/drishti-rachana/     Rachana    2nd (needs tools)
       <parent>/drishti-lake/        Lake       3rd (needs tools)
       <parent>/drishti-engine/      Engine     4th (the engine contract; needs tools and Rachana)
-      <parent>/drishti-risk/        Risk       5th (needs tools, Lake and Engine; builds the two engine JARs Drishti bundles)
-      <parent>/drishti/             Drishti    last (needs all five; vendors Elements' bundles, which have no Java build)
+      <parent>/drishti/             Drishti    last (needs all four; vendors Elements' bundles, which have no Java build)
 
   In the parent folder:
       mvn                                    the default: clean install, every product in order (installs into your ~/.m2)
@@ -34,10 +33,10 @@
   build_all.py does the same plus Elements and the Python checks.
 
   IntelliJ: the launchers in run-configs/ (placed beside this file by clone_all.py, and in the source zip):
-      platform-clean-install                    Windows: clean install of all six, no tests, trusting the Windows certificate store
+      platform-clean-install                    Windows: clean install of all five, no tests, trusting the Windows certificate store
       platform-clean-install (Linux, macOS)     the same without the Windows option
   The outer Maven (the one IntelliJ runs) needs the Windows option in its own JVM, which is why the Windows launcher sets it as a VM
-  option; this pom passes it on to the six product builds itself.
+  option; this pom passes it on to the five product builds itself.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -126,17 +125,7 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>5-risk</id>
-                        <phase>validate</phase>
-                        <goals><goal>exec</goal></goals>
-                        <configuration>
-                            <workingDirectory>${project.basedir}/drishti-risk/java</workingDirectory>
-                            <executable>${project.basedir}/drishti-risk/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>6-drishti</id>
+                        <id>5-drishti</id>
                         <phase>validate</phase>
                         <goals><goal>exec</goal></goals>
                         <configuration>

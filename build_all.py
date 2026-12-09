@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""Build and install every platform repository in order (tools, Rachana, Lake, Drishti Engine, Drishti Risk), then build Drishti. Uses each repository's mvnw / mvnw.cmd.
+"""Build and install every platform repository in order (tools, Rachana, Lake, Drishti Engine), then build Drishti. Uses each repository's mvnw / mvnw.cmd.
 
 python build_all.py --release i7b [--parent <folder>] [--repo-local] [--skip-tests] [--dry-run]
 python build_all.py [--skip-tests]            (no option, run from an unzipped source bundle: the same as --bundle .)

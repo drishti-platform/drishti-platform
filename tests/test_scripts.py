@@ -365,7 +365,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
     assert old == ["tools", "rachana", "lake", "drishti"]
-    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "latest", False) and pl.refs_for(cfg, "latest", False)["rachana"] == "v1.5.0"
+    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "latest", False) and pl.refs_for(cfg, "latest", False)["rachana"] == cfg["releases"][pl.resolve_release(cfg, "latest")]["rachana"]
 
 
 def test_compatibility_and_readme_are_what_platform_yaml_generates():
@@ -380,7 +380,7 @@ def test_the_platform_pom_builds_the_same_repositories_in_the_same_order():
     pom = (Path(pl.HERE) / "pom.xml").read_text(encoding="utf-8")
     folders = [re.search(r"<workingDirectory>\$\{project.basedir\}/([^<]+)</workingDirectory>", b).group(1).split("/")[0]
                for b in pom.split("<execution>")[1:]]
-    assert folders == [cfg["repos"][n]["repo"] for n in cfg["repos"] if cfg["repos"][n]["build_dir"] != "-"]
+    assert folders == [cfg["repos"][n]["repo"] for n in cfg["repos"] if cfg["repos"][n]["build_dir"] != "-" and "until" not in cfg["repos"][n]]  # Risk (until i9d) is no platform product
 
 
 def test_an_untagged_part_is_pinned_by_its_commit():
@@ -489,7 +489,7 @@ def test_an_application_pins_its_own_repositories_and_ships_several_distribution
 
 def test_banking_is_an_application_that_pins_the_risk_engine_and_ships_two_distributions():
     app = pl.app_for(pl.load(), "drishti.banking", "1.0.0")
-    assert app["repo"] == "drishti-banking" and app["framework"] == "i9e" and app["module"] == "v1.0.0"
+    assert app["repo"] == "drishti-banking" and app["framework"] == "i9f" and app["module"] == "v1.0.0"
     assert set(app["requires"]) == {"risk"} and app["requires"]["risk"].startswith("v")
     assert app["distributions"] == ["distribution/drishti.banking.yaml", "distribution/drishti.risk.yaml"]
 
