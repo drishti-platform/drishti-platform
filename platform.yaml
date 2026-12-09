@@ -62,6 +62,7 @@ mirror:
   drishti-lake: one storage API over Delta, Iceberg, files and memory
   drishti-elements: JavaScript libraries for data-heavy screens
   drishti-engine: the engine API and kit
+  drishti-api: how to extend Drishti, API 1.0 (in preparation for i10; work on branch i10/api-split)
   drishti-engines: the platform engines
   drishti-risk: Drishti Risk engines (the Banking application's pin)
   drishti-ai: Drishti AI (design; extraction planned in i10)
