@@ -4,6 +4,7 @@
 
 python clone_all.py --release i7b [--parent <folder>] [--dry-run]
 python clone_all.py --develop
+python clone_all.py --mirror [--parent <folder>]    every repository of the organisation (platform.yaml mirror:) on main, side by side
 python clone_all.py --application drishti.genomics [--app-release 0.1.0]    the framework release the application runs on, and its repository at its tag
 Python 3.10+, git on the PATH. Works on Windows and Linux.
 """
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release", help="a release name from platform.yaml")
     p.add_argument("--develop", action="store_true", help="every repository at develop")
+    p.add_argument("--mirror", action="store_true", help="every repository of the organisation (platform.yaml mirror:) on main: the folder mirrors GitHub")
     p.add_argument("--application", help="an application id from platform.yaml (drishti.genomics): its framework release and its repository at its tag")
     p.add_argument("--app-release", help="the application's release (default: the newest released)")
     p.add_argument("--parent", type=Path, default=pl.default_parent(), help="parent folder (default: the folder above this repository)")
@@ -75,6 +77,15 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
+        if a.mirror:
+            if not a.dry_run:
+                a.parent.mkdir(parents=True, exist_ok=True)
+            base = cfg["url_base"].rstrip("/")
+            for repo in (cfg.get("mirror") or {}):
+                clone_or_update(cfg, repo, "main", a.parent, a.dry_run, repo=repo, url=f"{base}/{repo}.git")
+            place_pom(a.parent, a.dry_run)
+            print("done")
+            return 0
         app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
         refs = pl.refs_for(cfg, app["framework"] if app else a.release, a.develop and not app)
         if not a.dry_run:

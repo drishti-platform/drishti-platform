@@ -51,6 +51,26 @@ repos:
     install: false
     since: i9d
 
+# The GitHub organisation as one folder: `python clone_all.py --mirror --parent <folder>` clones or updates every repository below
+# on main, side by side, so the folder looks exactly like https://github.com/drishti-platform (main of every repository is its latest
+# release). Name: what it is. Not listed: .github (the organisation page) and archived repositories.
+mirror:
+  drishti-platform: the index (this repository)
+  drishti: the framework
+  drishti-tools: shared Java utilities
+  drishti-rachana: Sutra, its compiler and Studio
+  drishti-lake: one storage API over Delta, Iceberg, files and memory
+  drishti-elements: JavaScript libraries for data-heavy screens
+  drishti-engine: the engine API and kit
+  drishti-engines: the platform engines
+  drishti-risk: Drishti Risk engines (the Banking application's pin)
+  drishti-ai: Drishti AI (design; extraction planned in i10)
+  drishti-banking: the Banking application
+  drishti-genomics: the Genomics application
+  drishti-genui-sample: the GenUI sample application
+  drishti-rupaka: Drishti Rupaka (design; build planned in i10)
+  drishti-modules: the business module catalogue
+
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
 # 0.1.0-SNAPSHOT and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags

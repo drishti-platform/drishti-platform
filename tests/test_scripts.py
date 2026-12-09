@@ -504,3 +504,21 @@ def test_the_real_platform_yaml_names_each_application_release_consistently():
             if rel["status"] == "released":
                 assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)
         assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
+
+
+def test_mirror_clones_every_listed_repository_on_main(fake, monkeypatch):
+    tmp, cfg = fake
+    cfg["mirror"] = {"r-one": "one", "r-two": "two", "r-top": "top"}
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    parent = tmp / "mirror"
+    assert clone_all.main(["--mirror", "--parent", str(parent)]) == 0
+    assert clone_all.main(["--mirror", "--parent", str(parent)]) == 0  # update path
+    for repo in ("r-one", "r-two", "r-top"):
+        assert (parent / repo / "f.txt").read_text() == repo
+        head = subprocess.run(["git", "branch", "--show-current"], cwd=parent / repo, capture_output=True, text=True).stdout.strip()
+        assert head == "main"
+
+
+def test_real_mirror_lists_every_repository_of_repos():
+    cfg = pl.load()
+    assert {r["repo"] for r in cfg["repos"].values()} <= set(cfg["mirror"])

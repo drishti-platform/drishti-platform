@@ -389,6 +389,7 @@ From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's la
 
 ```
 python clone_all.py --release latest        # every repository at the tags of a release (--develop for develop)
+python clone_all.py --mirror                # the whole GitHub organisation (platform.yaml mirror:) on main, side by side
 python build_all.py --skip-tests            # tools, Rachana, Lake, Engine, Drishti, in order
 python make_bundle.py --release latest      # the source zip of the release
 ```
