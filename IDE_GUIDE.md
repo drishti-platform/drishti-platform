@@ -31,9 +31,9 @@ ones. IntelliJ IDEA may list PyCharm groups, under **Unknown** when it has no Py
 1. **File → Open** the top `pom.xml`, **Open as Project**, **Trust Project**.
 2. **File → Project Structure → Project → SDK**: the JDK 21.
 3. Group **IntelliJ-platform-build** → **platform-clean-install** (Linux and macOS: **platform-clean-install (Linux, macOS)**) → **Run**.
-   *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\`, Drishti Risk's two engine JARs in `drishti\lib\engines\` and the `.dmod` packages in `drishti\modules\`.
+   *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\` and the stock `.dmod` packages in `drishti\modules\` (an application, such as Drishti Banking or Drishti Genomics, is built and installed by its own guide, into its own folder).
 
-It builds and installs tools, Rachana, Lake, Engine, Risk and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
+It builds and installs tools, Rachana, Lake, Engine and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
 (a company proxy's root is accepted) and runs Rachana's small Python step with `py`. **Command line, same result:**
 `py -3.13 build_all.py --skip-tests` in `drishti-platform`.
 
@@ -61,8 +61,8 @@ server launchers use. In PyCharm, **PyCharm-console-setup → Drishti: setup** r
 2. **IntelliJ IDEA:** **File → Open** `drishti\pom.xml`, **Open as Project**, **New Window**, the same JDK 21. **IntelliJ-drishti-run →
    Drishti: run server (demo)**. *You should see* `Started DrishtiApplication`.
 3. **PyCharm:** **PyCharm-console-run → Drishti: run console**. *You should see* `Uvicorn running on http://0.0.0.0:17480`.
-4. Browser: `http://localhost:17480`, sign in as `drishti-dev-admin` / `drishti-dev-admin123`, `VAR BANK` → **167,372,692**
-   (ES **210,131,972**). Or **PyCharm-console-check → acceptance**: one PASS line with both figures.
+4. Browser: `http://localhost:17480`, sign in as `drishti-dev-admin` / `drishti-dev-admin123`, **Admin → Modules** lists the stock modules `market_data`, `reference_data`, `external_data` and `news_and_events`.
+   Or **PyCharm-console-check → acceptance**: the framework's stock check passes (an application adds its own figures, in its guide).
 
 ## 5. The same from the command line
 
@@ -76,7 +76,7 @@ Every launcher is a command; Drishti can show and run them from the launcher fil
 | demo lakes | `py -3.13 tools\drishti.py lake demo --engine java` |
 | server and console together | `py -3.13 tools\drishti.py start all --demo` |
 | what runs / stop | `py -3.13 tools\drishti.py status` / `py -3.13 tools\drishti.py stop all` |
-| check everything | `py -3.13 tools\drishti.py doctor --acceptance` (PASS with VaR and ES) |
+| check everything | `py -3.13 tools\drishti.py doctor --acceptance` (PASS: the framework's stock check; an installed application adds its own) |
 
 ## 6. When something stops
 

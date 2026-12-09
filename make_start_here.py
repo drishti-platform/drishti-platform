@@ -124,7 +124,7 @@ From the release page (<https://github.com/drishti-platform/drishti-platform/rel
 ## 2. Unzip them
 
 1. Unzip the **source** zip into `{plat}{o['sep']}`.
-   *You should see* the folders `drishti`, `drishti-lake`, `drishti-rachana`, `drishti-tools`, `drishti-elements`, `drishti-engine`, `drishti-risk`, and the files `pom.xml`
+   *You should see* the folders `drishti`, `drishti-lake`, `drishti-rachana`, `drishti-tools`, `drishti-elements`, `drishti-engine`, and the files `pom.xml`
    and this guide.
 2. Unzip the **wheels** zip into `{wheels}{o['sep']}` (Drishti never opens the zip itself: leaving it zipped in Downloads is the most
    common reason step 4 fails). *You should see* many files ending in `.whl` and a `README.txt` directly in that folder.
@@ -186,8 +186,9 @@ everywhere below (and in PyCharm).{o['admin_note']}
 
 1. In your browser, go to **http://localhost:17480**.
 2. Sign in as `drishti-dev-admin` with the password `drishti-dev-admin123`.
-3. Type `VAR BANK` in the search box and press **GO**.
-   *You should see* the bank's VaR: **167,372,692**, and ES **210,131,972**.
+3. Open **Admin → Modules**.
+   *You should see* the stock modules `market_data`, `reference_data`, `external_data` and `news_and_events` on. An application (Drishti Banking, Drishti Genomics) is
+   installed on top by its own guide, into its own folder.
 4. To check everything in one click, run **acceptance** in PyCharm's folder **PyCharm-console-check**.
 
 ## To stop
@@ -210,7 +211,7 @@ cd ..
 {o['py']} {tool} start all --demo
 ```
 
-Then step 7, or check everything at once: `{o['py']} {tool} doctor --acceptance` prints **PASS** with the VaR and ES.
+Then step 7, or check everything at once: `{o['py']} {tool} doctor --acceptance` prints **PASS** (the framework's stock check; an installed application adds its own).
 `{o['py']} {tool} status` shows what runs; `{o['py']} {tool} stop all` stops the server and the console.
 
 Every IDE launcher can also run from here: `{o['py']} {tool} launchers --list` shows them all with their groups and commands, and

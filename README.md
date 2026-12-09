@@ -28,11 +28,11 @@ its sources supply and says exactly what is missing.
 screen language are the framework. Everything specific to a field (its data shapes, measures, screens and rules) is a module, and
 a **domain application** is a framework plus the modules of one field, shipped as one distribution. **Banking risk is the first module,
 never the definition of the platform**; trading systems, reference data, market data, external data, news and events and genomics are
-modules too, and a new field is a new module, not a new product. Domain applications are released from i9e; this index carries them
-from then on, and `clone_all.py`, `build_all.py` and `make_bundle.py` will take `--application <name>` for one. Today they take a
-release (below).
+modules too, and a new field is a new module, not a new product. Domain applications are released apart from the framework; this index
+carries them, and `clone_all.py` and `make_bundle.py` take `--application <name>` for one (an application is a framework release plus its
+own repository's tag). `build_all.py` takes a release or an unzipped bundle.
 
-**Visual analytics and GenUI from the same parts.** Screens are written in **Rachana**'s Sutra language (language level 1.4 in this
+**Visual analytics and GenUI from the same parts.** Screens are written in **Rachana**'s Sutra language (language level 1.5 in this
 release) and painted by **Elements**, plain JavaScript libraries for a grid with a pivot, charts, maps, forms and live tables. An AI
 assistant can write a Sutra through MCP tools, Rachana checks and compiles it, Elements draws it, with no generated code to trust. The
 same parts work outside Drishti: Rachana and Elements in your own Flask or FastAPI application (the GenUI sample shows one), Lake as a
@@ -40,7 +40,7 @@ Delta and Iceberg library in Java or Python, Tools as shared Java utilities, Eng
 
 ## Drishti GenUI
 
-**Ask in plain words; get a live, checked dashboard.** [Drishti GenUI](https://github.com/drishti-platform/drishti-genui-sample) (version **1.1.0**) is
+**Ask in plain words; get a live, checked dashboard.** [Drishti GenUI](https://github.com/drishti-platform/drishti-genui-sample) (version **1.2.1**) is
 the platform's sample application for generative UI. You type a risk or banking question, an agent assembles a **Sutra** (a Rachana screen
 description) from governed data with MCP tools, Rachana checks it, and the page paints a working dashboard: charts, tables, filters, drills,
 written explanations. The page computes nothing; every figure is answered by the server, and rows never pass through the agent. Its data is synthetic.
@@ -69,7 +69,7 @@ through its own source module) into one lake. Drishti computes VaR and expected 
 the whole bank down to an ad-hoc set of trades, plus exposure and a pre-deal check of a trade against its limits. Every figure opens to
 its contributors, its scenarios and how it was calculated, and a playground lets a user rebuild it step by step in a spreadsheet.
 
-**Genomics.** A sample module built with the Module SDK alone and run with no finance at all, which shows the platform carries no
+**Genomics.** An application built with the Module SDK alone, in its own repository, and run with no finance at all, which shows the platform carries no
 domain of its own. It reads VCF files into variants, samples, genes and cohorts, and its screens include a GWAS Manhattan plot, gene
 lollipops, an oncoprint across a cohort and a protein-engineering workbench, all written as Sutras on Elements. Its data is synthetic.
 
@@ -78,23 +78,24 @@ Elements, with or without a Drishti server behind it (section above).
 
 Other modules work the same way: market data, trading systems, and economic and public-sector data from sources such as the World Bank and FRED.
 
-The platform is **nine repositories, each useful on its own**, released separately: seven are built in one order, and two (the platform
-engines and the GenUI sample) ship beside them. This repository is their index: what each one is, which versions go together, and the
+The platform is **nine repositories, each useful on its own**, released separately, with the applications beside them (Banking, Genomics): the framework and
+four products are built in one order, and the rest (Drishti Risk, the platform engines, the GenUI sample, the applications) are built and released on their own.
+This repository is their index: what each one is, which versions go together, and the
 scripts that fetch and build them all. No product code lives here.
 
 | Repository | Release | What it is |
 |---|---|---|
-| [drishti](https://github.com/drishti-platform/drishti) | **2.9.11.i9e** (`v2.9.11.i_9e`) | the domain-free server, console and stock modules |
-| [drishti-rachana](https://github.com/drishti-platform/drishti-rachana) | **1.5.0** | the Sutra language (level 1.4), compiler, ten fragment libraries, Data Protocol, Studio |
-| [drishti-elements](https://github.com/drishti-platform/drishti-elements) | **3.6.0** | the JavaScript libraries and the painter |
+| [drishti](https://github.com/drishti-platform/drishti) | **2.9.11.i9f** (`v2.9.11.i_9f`) | the domain-free server, console and stock modules |
+| [drishti-rachana](https://github.com/drishti-platform/drishti-rachana) | **1.6.1** | the Sutra language (level 1.5), compiler, ten fragment libraries, Data Protocol, Studio |
+| [drishti-elements](https://github.com/drishti-platform/drishti-elements) | **3.8.0** | the JavaScript libraries and the painter |
 | [drishti-lake](https://github.com/drishti-platform/drishti-lake) | **0.9.4** | one storage API over Delta, Iceberg, files and memory |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | **1.1.0** (`v1.1.0-ide3`) | shared Java utilities |
 | [drishti-engine](https://github.com/drishti-platform/drishti-engine) | **0.1.3** | the engine API, kit and reference host |
-| [drishti-risk](https://github.com/drishti-platform/drishti-risk) | **0.2.3** | market and counterparty risk engines |
+| [drishti-risk](https://github.com/drishti-platform/drishti-risk) | **0.2.4** | market and counterparty risk engines (Banking's pin) |
 | [drishti-engines](https://github.com/drishti-platform/drishti-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
-| [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.1.0** (`v1.1.0`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
+| [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.2.1** (`v1.2.1`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
 
-The Rachana fragment libraries (core, finance, genomics, economy, geo, ops, ai and the others, ten in all) are part of the Rachana 1.5.0
+The Rachana fragment libraries (core, finance, genomics, economy, geo, ops, ai and the others, ten in all) are part of the Rachana 1.6.1
 release; the repository [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
 
 ## How the platform is organised
@@ -146,10 +147,10 @@ drishti/
 │   ├── drishti-inference          shape analysis and layout inference
 │   └── drishti-rachana            the Sutra layout grammar and Rachana-EL
 ├── modules/                       stock modules only
-│   ├── reference-data
-│   ├── market-data
-│   ├── external-data
-│   └── news-and-events
+│   ├── reference_data
+│   ├── market_data
+│   ├── external_data
+│   └── news_and_events
 ├── drishti-console/               the web console (Python)
 ├── drishti-sdk/                   the module SDK: archetype and parent pom
 ├── config/                        settings and their examples
@@ -217,9 +218,9 @@ is [platform.yaml](platform.yaml).
 
 | Application | Repo | Capabilities | State |
 |---|---|---|---|
-| Drishti Banking | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | Market risk (VaR, expected shortfall, FRTB SA, SIMM), counterparty exposure, trading-system source modules (Endur, Calypso, Murex, WSS, SwapOne, ICI) and the console plugin; two modules on one framework. | **not released yet** (1.0.0 follows; banking runs in Drishti `v2.9.11.i_9d`) |
-| Drishti Genomics | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | Variants, genes, samples and cohorts, a cohort showcase and a protein-engineering workbench; synthetic sample data; never mixed with Banking in one install. | released 0.1.0 (framework i9e) |
-| Drishti GenUI | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Turns a plain-words question into a live Rachana and Elements dashboard through an agent and MCP tools; runs with no Drishti server, or links into one. | released 1.1.0 |
+| Drishti Banking | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | Market risk (VaR, expected shortfall, FRTB SA, SIMM), counterparty exposure, trading-system source modules (Endur, Calypso, Murex, WSS, SwapOne, ICI) and the console plugin; two modules on one framework. | released 1.0.0 (framework i9f; Drishti Risk 0.2.4 is its own pin) |
+| Drishti Genomics | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | Variants, genes, samples and cohorts, a cohort showcase and a protein-engineering workbench; synthetic sample data; never mixed with Banking in one install. | released 0.1.0 (framework tag and application tag: COMPATIBILITY.md) |
+| Drishti GenUI | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Turns a plain-words question into a live Rachana and Elements dashboard through an agent and MCP tools; runs with no Drishti server, or links into one. | released 1.2.1 |
 | Drishti Shell (planned) | none yet | An empty composable application: an administrator installs modules from a catalogue release into the running server, and each user activates the modules they are entitled to. | planned |
 
 **Modules** (from the `catalogue.yaml` of [drishti-modules](https://github.com/drishti-platform/drishti-modules); the framework's four stock modules are listed with it)
@@ -263,7 +264,7 @@ is [platform.yaml](platform.yaml).
 | `compliance-controls` | compliance | Obligations, controls, tests, findings, evidence | planned |
 | `external-data` | foundation | Public economic, public-sector and listed-company data; the catalogue splits it into economics and listed-companies | stock (moves to drishti-modules after i9f) |
 
-In i9e a module is installed into a framework folder and is read at the next start; adding and removing modules in a running server is planned. A built module has a README, a GUIDE, a DATA_GUIDE and a commands list; planned and documents-only modules are not built yet, and their state says so.
+A module is added to and removed from a running single server with one command or one click (module ids use underscores, `market_data`), a role is granted or denied it in one place, and each person chooses which of their modules are in their own Drishti. A built module has a README, a GUIDE, a DATA_GUIDE and a commands list; planned and documents-only modules are not built yet, and their state says so.
 
 ## The products
 
@@ -308,7 +309,7 @@ discovery, and the compatibility rule in words. A host loads an engine from its 
 <td align="center"><b>Drishti Risk</b></td>
 <td><b><a href="https://github.com/drishti-platform/drishti-risk">Drishti Risk</a></b>: <b>market and counterparty risk as engines, one JAR for any host.</b>
 Historical and parametric VaR, expected shortfall, backtesting, FRTB-SA, SIMM and exposure, each figure explained and with its formula
-workbook. Drishti asks its <code>market-risk</code> and <code>ccr</code> engines by default; the JARs are built from this repository into Drishti's <code>lib/engines</code>.</td>
+workbook. The Banking application pins it: its <code>market-risk</code> and <code>ccr</code> engine JARs are built from this repository and installed into the application's own <code>engines</code> folder.</td>
 </tr>
 </table>
 
@@ -326,15 +327,17 @@ flowchart LR
   R --> D[Drishti]
   L --> D
   N --> D
-  K -. engine JARs .-> D
+  K -. engine JARs .-> B[Banking application]
+  D -. framework SDK .-> B
   E -. vendored .-> D
 ```
 
-Rachana, Lake and Engine build on Tools; Risk builds on Engine, Lake and Tools; Drishti builds on Rachana, Lake and Engine, bundles
-Risk's two engine JARs and vendors Elements' bundles (Elements has no Java build).
+Rachana, Lake and Engine build on Tools; Risk builds on Engine, Lake and Tools; Drishti builds on Rachana, Lake and Engine and vendors Elements' bundles
+(Elements has no Java build). Drishti Risk is no longer part of the framework: the Banking application pins it, builds against the framework's SDK and installs
+Risk's two engine JARs into its own folder.
 
-**drishti-engines** is released (`v0.1.0`) and ships inside Drishti: its five engine JARs go into Drishti's `lib/engines` beside Risk's two,
-built beside the checkout (`drishti.engines.home`). It has no column in the version table because no build step of this index builds it; the
+**drishti-engines** is released (`v0.1.0`) and ships inside Drishti: its platform engine JARs go into Drishti's `lib/engines`,
+built beside the checkout (`drishti.engines.home`); the genomics workbench engine is built by it too, and the Genomics application installs it. It has no column in the version table because no build step of this index builds it; the
 release row's note names it. **drishti-genui-sample** is built and run on its own (`build_dir: -`, nothing to build here).
 
 ## Principles
@@ -352,7 +355,7 @@ wheel pack for your computer. Unzip the source into `drishti-platform\` and the 
 
 ```
 cd drishti-platform
-py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Engine, Risk, Drishti, in order
+py -3.13 build_all.py --skip-tests                                   # tools, Rachana, Lake, Engine, Drishti, in order
 cd drishti\drishti-console
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r requirements.txt
 py -3.13 -m pip install --no-index --find-links "%USERPROFILE%\drishti-wheels" -r ..\config\compute\locks\python.lock
@@ -360,7 +363,7 @@ cd ..
 py -3.13 tools\drishti.py setup                                      # checks only; ends "Drishti is ready."
 py -3.13 tools\drishti.py lake demo --engine java                    # the demo lakes, once
 py -3.13 tools\drishti.py start all --demo                           # server and console
-py -3.13 tools\drishti.py doctor --acceptance                        # PASS: VaR 167,372,692, ES 210,131,972
+py -3.13 tools\drishti.py doctor --acceptance                        # PASS: the framework's stock check; an application adds its own (Banking: VaR 167,372,692)
 ```
 
 Open `http://localhost:17480` (sign in `drishti-dev-admin` / `drishti-dev-admin123`). Drishti never creates a Python environment and
@@ -386,23 +389,23 @@ From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's la
 
 ```
 python clone_all.py --release latest        # every repository at the tags of a release (--develop for develop)
-python build_all.py --skip-tests            # tools, Rachana, Lake, Engine, Risk, Drishti, in order
+python build_all.py --skip-tests            # tools, Rachana, Lake, Engine, Drishti, in order
 python make_bundle.py --release latest      # the source zip of the release
 ```
 
-Domain applications arrive with i9e; then `--application <name>` selects one on all three scripts. Until then the scripts take a
-release only, and the release is the whole platform.
+An application: `python clone_all.py --application drishti.genomics` clones the framework release it runs on and the application's repository at its tag;
+`python make_bundle.py --application drishti.genomics` makes its source zip (the repositories it pins itself included). Without `--application` a script takes a release, and the release is the framework with its products.
 
 ## Install order and layout
 
-Tools, then Rachana, then Lake, then Engine, then Risk, then Drishti: each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
+Tools, then Rachana, then Lake, then Engine, then Drishti (Risk too, for a release that names a Risk tag): each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
 there. All repositories sit side by side in one parent folder:
 
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti-risk/  drishti/
-    (beside them, not built here: drishti-engines/  drishti-genui-sample/)
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti/
+    (beside them, not built here: drishti-risk/  drishti-engines/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
 ```
 
 ## The scripts in this repository
@@ -411,9 +414,9 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 
 | Script | Does |
 |---|---|
-| `clone_all.py --release <name>` | clones or updates every repository at that release's tags (`--develop` for the develop branches), places `pom.xml`, `run-configs/`, the guides |
+| `clone_all.py --release <name>` (or `--application <id>`) | clones or updates every repository at that release's tags (`--develop` for the develop branches; `--application`: the framework release and the application's repository), places `pom.xml`, `run-configs/`, the guides |
 | `build_all.py [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
-| `make_bundle.py --release <name>` | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders) |
+| `make_bundle.py --release <name>` (or `--application <id>`) | the source zip: every repository at its tag (`--application`: the application, its framework release and its own pins), the top files and checksums (no `.git`, no IDE folders) |
 | `make_wheels.py --release <name> --target <os>` | the offline wheel pack: every wheel the console and the server's Python work need on that system, Python 3.13 |
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template (the PDFs are made from them with Drishti's `tools/docs/md_to_pdf.py`) |
 | `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
