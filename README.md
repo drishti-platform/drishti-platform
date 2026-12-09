@@ -90,9 +90,9 @@ scripts that fetch and build them all. No product code lives here.
 | [drishti-elements](https://github.com/drishti-platform/drishti-elements) | **3.8.0** | the JavaScript libraries and the painter |
 | [drishti-lake](https://github.com/drishti-platform/drishti-lake) | **0.9.4** | one storage API over Delta, Iceberg, files and memory |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | **1.1.0** (`v1.1.0-ide3`) | shared Java utilities |
-| [drishti-engine](https://github.com/drishti-platform/drishti-engine) | **0.1.3** | the engine API, kit and reference host |
+| [drishti-api](https://github.com/drishti-platform/drishti-api) | **1.0.0-SNAPSHOT** (in preparation, branch `i10/api-split`) | the extension API: module API, plugin SPI, engine API, kit and reference host, Python SDK (replaces drishti-engine) |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | **0.2.4** | market and counterparty risk engines (Banking's pin) |
-| [drishti-engines](https://github.com/drishti-platform/drishti-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
+| [drishti-platform-engines](https://github.com/drishti-platform/drishti-platform-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.2.1** (`v1.2.1`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
 
 The Rachana fragment libraries (core, finance, market-risk, credit-risk, liquidity, treasury, regulatory, genomics, ops and ai, ten in all) are part of the Rachana 1.6.1
@@ -115,8 +115,8 @@ PRODUCTS (each its own release)
 ├── drishti-rachana                the Sutra screen language, its compiler and Studio
 ├── drishti-rachana-libraries      the Rachana fragment libraries, developed apart
 ├── drishti-elements               plain JavaScript libraries for grids, charts, maps and forms
-├── drishti-engine                 the engine API, its kit and a reference host
-├── drishti-engines                the five platform engines
+├── drishti-api                    the extension API (module API, engine API and kit, Python SDK)
+├── drishti-platform-engines       the five platform engines
 └── drishti-risk                   market and counterparty risk engines
 APPLICATIONS (built, installed and run separately)
 ├── drishti-banking                banking risk and trading-system modules
@@ -405,8 +405,8 @@ there. All repositories sit side by side in one parent folder:
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-engine/  drishti/
-    (beside them, not built here: drishti-risk/  drishti-engines/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-api/  drishti/
+    (beside them, not built here: drishti-risk/  drishti-platform-engines/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
 ```
 
 ## The scripts in this repository

@@ -12,7 +12,7 @@ url_base: https://github.com/drishti-platform
 # Repositories in INSTALL ORDER. dir = the folder name under the parent folder; build_dir = where mvnw lives ("" = repository root;
 # "-" = nothing to build); install = jars go into ~/.m2 (or the --repo-local repository) so the next repository finds them.
 # since = the first release that includes the repository: an older release row names no ref for it and the scripts leave it out.
-# drishti-engines (the first-party platform engines) is NOT listed: it has no release tag and no Drishti release pins it.
+# drishti-engines (to be renamed drishti-platform-engines; the first-party platform engines) is NOT listed: it has no release tag and no Drishti release pins it.
 repos:
   tools:
     repo: drishti-tools
@@ -35,6 +35,12 @@ repos:
     build_dir: java
     install: true
     since: i8
+    until: i9f   # the last framework release that pins it: from i10 the engine API is part of drishti-api (api: below)
+  api:
+    repo: drishti-api
+    build_dir: java
+    install: true
+    since: i10   # the extension API 1.0 (module API, plugin SPI, engine API and kit, Python SDK), one version; in preparation (branch i10/api-split)
   risk:
     repo: drishti-risk
     build_dir: java
@@ -61,8 +67,8 @@ mirror:
   drishti-rachana: Sutra, its compiler and Studio
   drishti-lake: one storage API over Delta, Iceberg, files and memory
   drishti-elements: JavaScript libraries for data-heavy screens
-  drishti-engine: the engine API and kit
-  drishti-engines: the platform engines
+  drishti-api: the extension API (module API, engine API and kit, HTTP spec, Python SDK); in preparation for i10, replaces drishti-engine
+  drishti-platform-engines: the platform engines (the repository drishti-engines, to be renamed)
   drishti-risk: Drishti Risk engines (the Banking application's pin)
   drishti-ai: Drishti AI (design; extraction planned in i10)
   drishti-banking: the Banking application

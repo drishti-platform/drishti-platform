@@ -20,7 +20,7 @@
       <parent>/drishti-tools/       tools      1st (everything else uses it)
       <parent>/drishti-rachana/     Rachana    2nd (needs tools)
       <parent>/drishti-lake/        Lake       3rd (needs tools)
-      <parent>/drishti-engine/      Engine     4th (the engine contract; needs tools and Rachana)
+      <parent>/drishti-api/         Drishti API 4th (the extension API 1.0: module API, plugin SPI, engine API and kit; needs tools, Rachana and Lake)
       <parent>/drishti/             Drishti    last (needs all four; vendors Elements' bundles, which have no Java build)
 
   In the parent folder:
@@ -119,8 +119,8 @@
                         <phase>validate</phase>
                         <goals><goal>exec</goal></goals>
                         <configuration>
-                            <workingDirectory>${project.basedir}/drishti-engine/java</workingDirectory>
-                            <executable>${project.basedir}/drishti-engine/java/${mvnw}</executable>
+                            <workingDirectory>${project.basedir}/drishti-api/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-api/java/${mvnw}</executable>
                             <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
