@@ -41,6 +41,11 @@ repos:
     build_dir: java
     install: true
     since: i10   # the extension API 1.0 (module API, plugin SPI, engine API and kit, Python SDK), one version; in preparation (branch i10/api-split)
+  ai:
+    repo: drishti-ai
+    build_dir: java
+    install: true
+    since: i10   # Drishti AI 0.1: providers, guards, MCP client and tool packs, out of the kernel; optional add-on, no release tag yet (branch i10/develop)
   risk:
     repo: drishti-risk
     build_dir: java
@@ -77,7 +82,7 @@ mirror:
   drishti-api: the extension API (module API, engine API and kit, HTTP spec, Python SDK); in preparation for i10, replaces drishti-engine
   drishti-platform-engines: the platform engines (the repository drishti-engines, to be renamed)
   drishti-risk: Drishti Risk engines (the Banking application's pin)
-  drishti-ai: Drishti AI (design; extraction planned in i10)
+  drishti-ai: Drishti AI (providers, guards, MCP client and tool packs; the optional AI add-on, extraction in i10)
   drishti-banking: the Banking application
   drishti-genomics: the Genomics application
   drishti-genui-sample: the GenUI sample application
