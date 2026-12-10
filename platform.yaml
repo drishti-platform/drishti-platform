@@ -86,7 +86,7 @@ mirror:
   drishti-banking: the Banking application
   drishti-genomics: the Genomics application
   drishti-genui-sample: the GenUI sample application
-  drishti-rupaka: Drishti Rupaka (design; build planned in i10)
+  drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module; the standalone application later; built in i10 W6)
   drishti-modules: the business module catalogue
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
@@ -271,3 +271,9 @@ applications:
         module: v1.0.0
         requires:
           risk: v0.2.4
+  drishti.rupaka:
+    repo: drishti-rupaka
+    title: Drishti Rupaka
+    # the BI product as the module rupaka, on the framework; no release row yet (the first Rupaka release is cut on the product track)
+    distribution: distribution/drishti.rupaka.yaml
+    releases: {}
