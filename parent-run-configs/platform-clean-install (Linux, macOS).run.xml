@@ -4,7 +4,7 @@
 
   platform-clean-install (Linux, macOS): Linux and macOS. Builds and installs every product without tests.
   Placed in <parent>/run-configs/ by clone_all.py (and in the source zip). Open <parent>/pom.xml in IntelliJ as the project; the
-  launcher runs the platform pom: clean install of tools, Rachana, Lake, Engine and Drishti, in that order, tests skipped.
+  launcher runs the platform pom: clean install of tools, Rachana, Lake, the API, AI, the platform engines and Drishti, in that order, tests skipped.
 -->
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="platform-clean-install (Linux, macOS)" type="MavenRunConfiguration" factoryName="Maven" folderName="IntelliJ-platform-build">

@@ -3,7 +3,7 @@
 """Clone or update every platform repository into a parent folder, at a release's tags or at develop.
 
 python clone_all.py --release i7b [--parent <folder>] [--dry-run]
-python clone_all.py --develop
+python clone_all.py --develop [--branch i10/develop]
 python clone_all.py --mirror [--parent <folder>]    every repository of the organisation (platform.yaml mirror:) on main, side by side
 python clone_all.py --application drishti.genomics [--app-release 0.1.0]    the framework release the application runs on, and its repository at its tag
 Python 3.10+, git on the PATH. Works on Windows and Linux.
@@ -38,7 +38,7 @@ def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool, rep
         git(["clone", url or pl.repo_url(cfg, name), str(folder)], dry=dry)
     else:
         git(["fetch", "--tags", "--prune", "origin"], cwd=folder, dry=dry)
-    if ref in ("main", "develop") or ref.startswith("wip/"):
+    if ref in ("main", "develop") or "/" in ref:
         git(["checkout", ref], cwd=folder, dry=dry)
         git(["pull", "--ff-only", "origin", ref], cwd=folder, dry=dry)
     elif pl.is_commit(ref):     # an untagged release part, pinned by its commit (platform.yaml says why)
@@ -68,7 +68,8 @@ def place_pom(parent: Path, dry_run: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release", help="a release name from platform.yaml")
-    p.add_argument("--develop", action="store_true", help="every repository at develop")
+    p.add_argument("--develop", action="store_true", help="every repository on one branch (develop; --branch names another), the ones the current release still pins")
+    p.add_argument("--branch", default="develop", help="with --develop: the branch every repository is on (for example i10/develop)")
     p.add_argument("--mirror", action="store_true", help="every repository of the organisation (platform.yaml mirror:) on main: the folder mirrors GitHub")
     p.add_argument("--application", help="an application id from platform.yaml (drishti.genomics): its framework release and its repository at its tag")
     p.add_argument("--app-release", help="the application's release (default: the newest released)")
@@ -87,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             print("done")
             return 0
         app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
-        refs = pl.refs_for(cfg, app["framework"] if app else a.release, a.develop and not app)
+        refs = pl.refs_for(cfg, app["framework"] if app else a.release, a.develop and not app, a.branch)
         if not a.dry_run:
             a.parent.mkdir(parents=True, exist_ok=True)
         for name, ref in refs.items():

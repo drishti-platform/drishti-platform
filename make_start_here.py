@@ -124,7 +124,7 @@ From the release page (<https://github.com/drishti-platform/drishti-platform/rel
 ## 2. Unzip them
 
 1. Unzip the **source** zip into `{plat}{o['sep']}`.
-   *You should see* the folders `drishti`, `drishti-lake`, `drishti-rachana`, `drishti-tools`, `drishti-elements`, `drishti-engine`, and the files `pom.xml`
+   *You should see* the folders `drishti`, `drishti-lake`, `drishti-rachana`, `drishti-tools`, `drishti-elements`, `drishti-api`, `drishti-ai`, `drishti-platform-engines`, and the files `pom.xml`
    and this guide.
 2. Unzip the **wheels** zip into `{wheels}{o['sep']}` (Drishti never opens the zip itself: leaving it zipped in Downloads is the most
    common reason step 4 fails). *You should see* many files ending in `.whl` and a `README.txt` directly in that folder.

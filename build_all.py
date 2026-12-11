@@ -3,6 +3,7 @@
 """Build and install every platform repository in order (tools, Rachana, Lake, Drishti Engine), then build Drishti. Uses each repository's mvnw / mvnw.cmd.
 
 python build_all.py --release i7b [--parent <folder>] [--repo-local] [--skip-tests] [--dry-run]
+python build_all.py --develop [--parent <folder>]     every repository on the branch clone_all.py --develop left (no tag check)
 python build_all.py [--skip-tests]            (no option, run from an unzipped source bundle: the same as --bundle .)
 python build_all.py --bundle <unzipped source bundle folder> [--skip-tests]
 Tests are opt-out and explicit: they run unless --skip-tests is given.
@@ -97,13 +98,14 @@ def check_refs(cfg: dict, parent: Path, refs: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release", help="a release name from platform.yaml")
+    p.add_argument("--develop", action="store_true", help="build the repositories as they are (cloned with clone_all.py --develop): no tag check")
     p.add_argument("--bundle", type=Path, help="folder of an unzipped source bundle")
     p.add_argument("--parent", type=Path, default=pl.default_parent())
     p.add_argument("--repo-local", action="store_true", help="dedicated Maven repository <parent>/.m2-drishti")
     p.add_argument("--skip-tests", action="store_true")
     p.add_argument("--dry-run", action="store_true", help="print the commands only")
     a = p.parse_args(argv)
-    if not a.bundle and not a.release and is_bundle(pl.HERE):     # run from an unzipped source bundle: build what is beside this file
+    if not a.bundle and not a.release and not a.develop and is_bundle(pl.HERE):     # run from an unzipped source bundle: build what is beside this file
         a.bundle = pl.HERE
     names = None
     try:
@@ -113,8 +115,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             parent = a.parent.resolve()
             cfg = pl.load()
-            refs = pl.refs_for(cfg, a.release, False)
-            check_refs(cfg, parent, refs)
+            refs = pl.refs_for(cfg, a.release, a.develop)
+            if not a.develop:
+                check_refs(cfg, parent, refs)
             names = list(refs)
         local = parent / ".m2-drishti" if a.repo_local else None
         steps = plan(cfg, parent, a.skip_tests, local, names)

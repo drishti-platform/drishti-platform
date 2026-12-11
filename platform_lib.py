@@ -85,11 +85,12 @@ def is_commit(ref: str) -> bool:
     return re.fullmatch(r"[0-9a-f]{7,40}", ref) is not None
 
 
-def refs_for(cfg: dict, release: str | None, develop: bool) -> dict:
-    """The ref (tag or branch) of every repository, in install order."""
+def refs_for(cfg: dict, release: str | None, develop: bool, branch: str = "develop") -> dict:
+    """The ref (tag or branch) of every repository, in install order. ``develop``: every repository on ``branch``; a repository a later
+    release no longer pins (``until``) is left out."""
     names = list(cfg["repos"])
     if develop:
-        return {n: "develop" for n in names}
+        return {n: branch for n in names if "until" not in cfg["repos"][n]}
     if not release:
         raise PlatformError("give --release <name> (or --develop); known: " + ", ".join(cfg["releases"]))
     release = resolve_release(cfg, release)

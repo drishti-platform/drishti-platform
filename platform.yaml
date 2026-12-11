@@ -12,7 +12,6 @@ url_base: https://github.com/drishti-platform
 # Repositories in INSTALL ORDER. dir = the folder name under the parent folder; build_dir = where mvnw lives ("" = repository root;
 # "-" = nothing to build); install = jars go into ~/.m2 (or the --repo-local repository) so the next repository finds them.
 # since = the first release that includes the repository: an older release row names no ref for it and the scripts leave it out.
-# drishti-engines (to be renamed drishti-platform-engines; the first-party platform engines) is NOT listed: it has no release tag and no Drishti release pins it.
 repos:
   tools:
     repo: drishti-tools
@@ -45,7 +44,12 @@ repos:
     repo: drishti-ai
     build_dir: java
     install: true
-    since: i10   # Drishti AI 0.1: providers, guards, MCP client and tool packs, out of the kernel; optional add-on, no release tag yet (branch i10/develop)
+    since: i10   # Drishti AI: providers, guards, MCP client and tool packs, out of the kernel; the server compiles against its API and the exec jar carries it unless -Ddrishti.ai.skip=true
+  engines:
+    repo: drishti-platform-engines
+    build_dir: java
+    install: true
+    since: i10   # the platform engines: Drishti's build copies their JARs into lib/engines, so the checkout is built before Drishti (it was drishti-engines until the i10 rename)
   risk:
     repo: drishti-risk
     build_dir: java
@@ -62,13 +66,6 @@ repos:
     install: false
     since: i9d
 
-# The platform engines: no release tag and no release pins them, so they are not in repos:. dir = the folder name under the parent folder; the
-# framework's build reads the built checkout from ONE property, drishti.engines.home (pom default ${maven.multiModuleProjectDirectory}/../${drishti.engines.dir};
-# -Ddrishti.engines.home overrides it); drishti.engines.dir in the framework pom is this dir.
-engines:
-  repo: drishti-platform-engines
-  dir: drishti-platform-engines
-
 # The GitHub organisation as one folder: `python clone_all.py --mirror --parent <folder>` clones or updates every repository below
 # on main, side by side, so the folder looks exactly like https://github.com/drishti-platform (main of every repository is its latest
 # release). Name: what it is. Not listed: .github (the organisation page) and archived repositories.
@@ -79,8 +76,9 @@ mirror:
   drishti-rachana: Sutra, its compiler and Studio
   drishti-lake: one storage API over Delta, Iceberg, files and memory
   drishti-elements: JavaScript libraries for data-heavy screens
-  drishti-api: the extension API (module API, engine API and kit, HTTP spec, Python SDK); in preparation for i10, replaces drishti-engine
-  drishti-platform-engines: the platform engines (the repository drishti-engines, to be renamed)
+  drishti-api: the extension API (module API, engine API and kit, HTTP spec, Python SDK); replaces drishti-engine from i10
+  drishti-engine: the engine API and kit (i9f and older; drishti-api replaces it from i10)
+  drishti-platform-engines: the platform engines (capacity, indicators, query, Python, analytics; the repository was drishti-engines until the i10 rename)
   drishti-risk: Drishti Risk engines (the Banking application's pin)
   drishti-ai: Drishti AI (providers, guards, MCP client and tool packs; the optional AI add-on, extraction in i10)
   drishti-banking: the Banking application
@@ -276,4 +274,3 @@ applications:
     title: Drishti Rupaka
     # the BI product as the module rupaka, on the framework; no release row yet (the first Rupaka release is cut on the product track)
     distribution: distribution/drishti.rupaka.yaml
-    releases: {}

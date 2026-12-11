@@ -78,7 +78,7 @@ Elements, with or without a Drishti server behind it (section above).
 
 Other modules work the same way: market data, trading systems, and economic and public-sector data from sources such as the World Bank and FRED.
 
-The platform is **nine repositories, each useful on its own**, released separately, with the applications beside them (Banking, Genomics): the framework and
+The platform is **eleven repositories, each useful on its own**, released separately, with the applications beside them (Banking, Genomics): the framework and
 four products are built in one order, and the rest (Drishti Risk, the platform engines, the GenUI sample, the applications) are built and released on their own.
 This repository is their index: what each one is, which versions go together, and the
 scripts that fetch and build them all. No product code lives here.
@@ -90,9 +90,11 @@ scripts that fetch and build them all. No product code lives here.
 | [drishti-elements](https://github.com/drishti-platform/drishti-elements) | **3.8.0** | the JavaScript libraries and the painter |
 | [drishti-lake](https://github.com/drishti-platform/drishti-lake) | **0.9.4** | one storage API over Delta, Iceberg, files and memory |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | **1.1.0** (`v1.1.0-ide3`) | shared Java utilities |
-| [drishti-api](https://github.com/drishti-platform/drishti-api) | **1.0.0-SNAPSHOT** (in preparation, branch `i10/api-split`) | the extension API: module API, plugin SPI, engine API, kit and reference host, Python SDK (replaces drishti-engine) |
+| [drishti-api](https://github.com/drishti-platform/drishti-api) | in the i10a release (its tag is in [COMPATIBILITY.md](COMPATIBILITY.md)) | the extension API: module API (`plugin-api`), `plugin-kit`, `analytics-api`, engine API, kit and reference host, Python SDK (replaces drishti-engine) |
+| [drishti-ai](https://github.com/drishti-platform/drishti-ai) | in the i10a release | Drishti AI: providers, guards, MCP client and tool packs; the exec jar carries it, the AI features stay off until configured |
+| [drishti-rupaka](https://github.com/drishti-platform/drishti-rupaka) | in the i10a release | Rūpaka: BI and GenBI, the module `rupaka` (an application folder beside the framework; Banking requires it) |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | **0.2.4** | market and counterparty risk engines (Banking's pin) |
-| [drishti-platform-engines](https://github.com/drishti-platform/drishti-platform-engines) | **0.1.0** | the five platform engines (capacity, genomics workbench, indicators, query, Python) |
+| [drishti-platform-engines](https://github.com/drishti-platform/drishti-platform-engines) | **0.1.0** | the platform engines (capacity, indicators, query, Python, analytics, genomics workbench) |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) (Drishti GenUI, sample application) | **1.2.1** (`v1.2.1`) | the GenUI sample application: a standalone FastAPI app on Rachana and Elements |
 
 The Rachana fragment libraries (core, finance, market-risk, credit-risk, liquidity, treasury, regulatory, genomics, ops and ai, ten in all) are part of the Rachana 1.6.1
@@ -116,9 +118,11 @@ PRODUCTS (each its own release)
 ├── drishti-rachana-libraries      the Rachana fragment libraries, developed apart
 ├── drishti-elements               plain JavaScript libraries for grids, charts, maps and forms
 ├── drishti-api                    the extension API (module API, engine API and kit, Python SDK)
-├── drishti-platform-engines       the five platform engines
+├── drishti-ai                     Drishti AI: providers, guards, MCP client
+├── drishti-platform-engines       the platform engines (the repository was drishti-engines until i10)
 └── drishti-risk                   market and counterparty risk engines
 APPLICATIONS (built, installed and run separately)
+├── drishti-rupaka                 Rūpaka: BI and GenBI as the module `rupaka` (Banking requires it)
 ├── drishti-banking                banking risk and trading-system modules
 ├── drishti-genomics               genomics: VCF variants, cohorts and lab workbench screens
 └── drishti-genui-sample           Drishti GenUI: a standalone FastAPI sample on Rachana and Elements
@@ -336,9 +340,8 @@ Rachana, Lake and Engine build on Tools; Risk builds on Engine, Lake and Tools; 
 (Elements has no Java build). Drishti Risk is no longer part of the framework: the Banking application pins it, builds against the framework's SDK and installs
 Risk's two engine JARs into its own folder.
 
-**drishti-engines** is released (`v0.1.0`) and ships inside Drishti: its platform engine JARs go into Drishti's `lib/engines`,
-built beside the checkout (`drishti.engines.home`); the genomics workbench engine is built by it too, and the Genomics application installs it. It has no column in the version table because no build step of this index builds it; the
-release row's note names it. **drishti-genui-sample** is built and run on its own (`build_dir: -`, nothing to build here).
+**drishti-platform-engines** (the repository was `drishti-engines`; an older clone keeps that folder name and must be re-cloned under the new one) ships inside Drishti: its platform engine JARs go into Drishti's `lib/engines`,
+built beside the checkout (`drishti.engines.home`) before Drishti; the genomics workbench engine is built by it too, and the Genomics application installs it. `build_all.py` builds it (and `drishti-ai`) between the API and Drishti. Rūpaka is built with its own `tools/app.py`, like an application. **drishti-genui-sample** is built and run on its own (`build_dir: -`, nothing to build here).
 
 ## Principles
 
@@ -399,14 +402,14 @@ An application: `python clone_all.py --application drishti.genomics` clones the 
 
 ## Install order and layout
 
-Tools, then Rachana, then Lake, then Engine, then Drishti (Risk too, for a release that names a Risk tag): each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
+Tools, then Rachana, then Lake, then the API, then Drishti AI, then the platform engines, then Drishti (an older release: Engine for the API, Risk too where it names a Risk tag): each installs its jars into the Maven repository (`~/.m2`) and the next one finds them
 there. All repositories sit side by side in one parent folder:
 
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-api/  drishti/
-    (beside them, not built here: drishti-risk/  drishti-platform-engines/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-api/  drishti-ai/  drishti-platform-engines/  drishti/
+    (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
 ```
 
 ## The scripts in this repository
@@ -415,8 +418,8 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 
 | Script | Does |
 |---|---|
-| `clone_all.py --release <name>` (or `--application <id>`) | clones or updates every repository at that release's tags (`--develop` for the develop branches; `--application`: the framework release and the application's repository), places `pom.xml`, `run-configs/`, the guides |
-| `build_all.py [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
+| `clone_all.py --release <name>` (or `--application <id>`) | clones or updates every repository at that release's tags (`--develop` for the develop branches, `--develop --branch i10/develop` for another branch; `--application`: the framework release and the application's repository), places `pom.xml`, `run-configs/`, the guides |
+| `build_all.py [--release <name> \| --develop] [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
 | `make_bundle.py --release <name>` (or `--application <id>`) | the source zip: every repository at its tag (`--application`: the application, its framework release and its own pins), the top files and checksums (no `.git`, no IDE folders) |
 | `make_wheels.py --release <name> --target <os>` | the offline wheel pack: every wheel the console and the server's Python work need on that system, Python 3.13 |
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template (the PDFs are made from them with Drishti's `tools/docs/md_to_pdf.py`) |

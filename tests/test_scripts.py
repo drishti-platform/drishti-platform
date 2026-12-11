@@ -360,7 +360,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
             d.mkdir(parents=True, exist_ok=True)
             (d / "mvnw").write_text("")
             (d / "mvnw.cmd").write_text("")
-    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "risk", "drishti", "genui"]
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "api", "ai", "engines", "risk", "drishti", "genui"]
     names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
@@ -498,12 +498,13 @@ def test_the_real_platform_yaml_names_each_application_release_consistently():
     cfg = pl.load()
     for aid, spec in cfg.get("applications", {}).items():
         assert aid not in cfg["repos"] and spec["repo"] not in {r["repo"] for r in cfg["repos"].values()}, "an application is not a framework repository"
-        for rname, rel in spec["releases"].items():
+        for rname, rel in spec.get("releases", {}).items():
             assert {"status", "framework", "module"} <= set(rel), (aid, rname)
             assert set(rel.get("requires", {})) <= set(cfg["repos"]), (aid, rname)
             if rel["status"] == "released":
                 assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)
-        assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
+        if spec.get("releases"):
+            assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
 
 
 def test_mirror_clones_every_listed_repository_on_main(fake, monkeypatch):
