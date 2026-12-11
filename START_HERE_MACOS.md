@@ -141,4 +141,4 @@ Setup's `[FAIL]` lines, the ones people meet most:
 
 Otherwise take a photo or screenshot of the whole window and send it to your Drishti contact. The step number above helps. More detail for
 technical readers: `IDE_GUIDE.md` (beside this file) and `drishti/docs/guides/IDE_GUIDE.md`. Running Drishti
-for real users on a server: `drishti/docs/guides/OPERATIONS_GUIDE.md`, section "Production deployment (Linux)".
+for real users on a server: `drishti/docs/guides/OPERATIONS_GUIDE.md`, section "Production deployment (Linux)". A machine with no IDE, step by step: `drishti/docs/DEPLOYMENT_AND_QA_GUIDE.md`; on Windows the numbered walkthrough `drishti/docs/WINDOWS_DEPLOYMENT_i10a.md` (PowerShell only, no `.exe`). The applications (Banking, Rupaka, Genomics) are installed on top by their own guides, in their own repositories.
