@@ -92,6 +92,19 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i10a:
+    status: released
+    date: 2026-12-11
+    note: "Drishti i10a, the structure release: the extension API (Drishti API 0.9.0), Drishti AI 0.9.0 and the platform engines 0.2.0 are products of their own and the server is carved into capability jars; Rachana 1.7.0, Elements 3.8.1, Lake 0.9.5 (the group id rename only), Tools 1.2.0 and the GenUI sample 1.2.2; Banking 1.1.0 (requires Drishti Risk 0.2.5 and Rūpaka 0.9.0), Genomics 0.1.2 and Rūpaka 0.9.0 are the separate applications on this framework (see applications:); ship with Drishti v2.9.11.i_10a"
+    tools: v1.2.0
+    rachana: v1.7.0
+    lake: v0.9.5
+    elements: v3.8.1
+    api: v0.9.0
+    ai: v0.9.0
+    engines: v0.2.0
+    drishti: v2.9.11.i_10a
+    genui: v1.2.2
   i9f:
     status: released
     date: 2026-12-09
@@ -237,7 +250,7 @@ releases:
 # its own repository (the module and its distribution file) + that distribution. Its repository is NOT in "repos": a framework install has
 # none. Dependencies run one way: the application needs the framework, the framework never names the application.
 # clone_all.py --application <id> clones the framework release and the application's repository at its tag;
-# make_bundle.py --application <id> writes <id>-<release>-source.zip (every repository at its tag, application.yaml naming the pins).
+# make_bundle.py --application <id> writes <repository>-<release>-source.zip (every repository at its tag, application.yaml naming the pins).
 # A release marked pending names a framework release or tag that does not exist yet; make_bundle.py refuses it until it does.
 applications:
   drishti.genomics:
@@ -245,6 +258,11 @@ applications:
     title: Drishti Genomics
     distribution: distribution/drishti.genomics.yaml
     releases:
+      0.1.2:
+        status: released
+        note: "rebuilt and pinned on framework i10a; the Windows walkthrough; genomics_run finds genomics_kit"
+        framework: i10a
+        module: v0.1.2
       0.1.1:
         status: released
         note: "rebuilt and pinned on framework i9f (the i9e release 0.1.0 stays as tagged); documentation fixes"
@@ -262,6 +280,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.1.0:
+        status: released
+        note: "rebuilt on framework i10a: requires Drishti Risk 0.2.5 and the Rūpaka module (0.9.0, which Banking's install adds); its own cluster file and demo lake; the Windows walkthrough"
+        framework: i10a
+        module: v1.1.0
+        requires:
+          risk: v0.2.5
       1.0.0:
         status: released
         note: "banking and trading-systems extracted from the framework; runs on the framework's lockstep SDK tier (build sdk --framework); first release, on framework i9f"
@@ -272,5 +297,11 @@ applications:
   drishti.rupaka:
     repo: drishti-rupaka
     title: Drishti Rupaka
-    # the BI product as the module rupaka, on the framework; no release row yet (the first Rupaka release is cut on the product track)
+    # the BI product as the module rupaka, on the framework (the standalone application that hosts it by itself is later)
     distribution: distribution/drishti.rupaka.yaml
+    releases:
+      0.9.0:
+        status: released
+        note: "the first release (pre-1.0): the rupaka module, BI and GenBI out of the framework kernel; Banking 1.1.0 requires it"
+        framework: i10a
+        module: v0.9.0

@@ -365,7 +365,10 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
     assert old == ["tools", "rachana", "lake", "drishti"]
-    assert pl.refs_for(cfg, "latest", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "latest", False) and pl.refs_for(cfg, "latest", False)["rachana"] == cfg["releases"][pl.resolve_release(cfg, "latest")]["rachana"]
+    assert pl.refs_for(cfg, "i9f", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "latest", False)
+    assert "engine" not in pl.refs_for(cfg, "latest", False) and pl.refs_for(cfg, "latest", False)["api"] == "v0.9.0"      # from i10a the API replaces Engine, and the platform engines and AI are pinned
+    assert pl.refs_for(cfg, "latest", False)["engines"] == "v0.2.0" and pl.refs_for(cfg, "latest", False)["ai"] == "v0.9.0"
+    assert pl.refs_for(cfg, "latest", False)["rachana"] == cfg["releases"][pl.resolve_release(cfg, "latest")]["rachana"]
 
 
 def test_compatibility_and_readme_are_what_platform_yaml_generates():
@@ -450,7 +453,7 @@ def test_application_bundle_holds_the_framework_release_the_application_and_the_
     parent = tmp / "parent"
     clone_all.main(["--application", "demo.app", "--parent", str(parent)])
     target = make_bundle.build(cfg, None, parent, tmp / "out", pl.app_for(cfg, "demo.app", None))
-    assert target.name == "demo.app-0.1.0-source.zip"
+    assert target.name == "r-app-0.1.0-source.zip"
     with zipfile.ZipFile(target) as z:
         names = set(z.namelist())
         assert {"r-one/f.txt", "r-top/f.txt", "r-app/module.yaml", "r-app/distribution/demo.app.yaml", "application.yaml", "SHA-256SUMS"} <= names
@@ -489,7 +492,7 @@ def test_an_application_pins_its_own_repositories_and_ships_several_distribution
 
 def test_banking_is_an_application_that_pins_the_risk_engine_and_ships_two_distributions():
     app = pl.app_for(pl.load(), "drishti.banking", "1.0.0")
-    assert app["repo"] == "drishti-banking" and app["framework"] == "i9f" and app["module"] == "v1.0.0"
+    assert app["repo"] == "drishti-banking" and app["framework"] == "i9f" and app["module"] == "v1.0.0"   # 1.0.0 stays as released; 1.1.0 is on i10a
     assert set(app["requires"]) == {"risk"} and app["requires"]["risk"].startswith("v")
     assert app["distributions"] == ["distribution/drishti.banking.yaml", "distribution/drishti.risk.yaml"]
 

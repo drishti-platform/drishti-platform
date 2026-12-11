@@ -6,7 +6,7 @@ platform_lib.py, platform.yaml, COMPATIBILITY.md and SHA-256SUMS.
 python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
 python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
     one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
-    module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application>-<release>-source.zip.
+    module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application repository>-<release>-source.zip (drishti-banking-1.1.0-source.zip).
 Needs the repositories cloned in the parent folder (clone_all.py). A branch ref (main) is archived at its current commit.
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ def application_pins(cfg: dict, app: dict, refs: dict) -> str:
 def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict | None = None) -> Path:
     """The framework bundle of ``release``, or, with ``app`` (pl.app_for), of the application's framework release plus its repository."""
     refs = pl.refs_for(cfg, app["framework"] if app else release, False)
-    target = out_dir / (f"{app['id']}-{app['release']}-source.zip" if app else f"drishti-platform-{release}-source.zip")
+    target = out_dir / (f"{app['repo']}-{app['release']}-source.zip" if app else f"drishti-platform-{release}-source.zip")
     sums: list[tuple[str, str]] = []
     out_dir.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
