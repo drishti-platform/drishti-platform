@@ -76,15 +76,15 @@ mirror:
   drishti-rachana: Sutra, its compiler and Studio
   drishti-lake: one storage API over Delta, Iceberg, files and memory
   drishti-elements: JavaScript libraries for data-heavy screens
-  drishti-api: the extension API (module API, engine API and kit, HTTP spec, Python SDK); replaces drishti-engine from i10
+  drishti-api: the extension API (module API, engine API and kit, Python SDK)
   drishti-engine: the engine API and kit (i9f and older; drishti-api replaces it from i10)
-  drishti-platform-engines: the platform engines (capacity, indicators, query, Python, analytics; the repository was drishti-engines until the i10 rename)
+  drishti-platform-engines: the platform engines (capacity, indicators, query, Python, analytics)
   drishti-risk: Drishti Risk engines (the Banking application's pin)
-  drishti-ai: Drishti AI (providers, guards, MCP client and tool packs; the optional AI add-on, extraction in i10)
+  drishti-ai: Drishti AI (providers, guards, MCP client and tool packs)
   drishti-banking: the Banking application
   drishti-genomics: the Genomics application
   drishti-genui-sample: the GenUI sample application
-  drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module; the standalone application later; built in i10 W6)
+  drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module)
   drishti-modules: the business module catalogue
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
@@ -92,6 +92,19 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i10b:
+    status: pending
+    date: 2026-12-12
+    note: "Drishti i10b, the function release: Rachana 1.8.0 (language level 1.7), Elements 4.0.0 (the nine old library names are gone), Lake 0.9.6, Drishti API 0.10.0 (API 1.0.0 follows the i11a breaking release), the platform engines 0.3.0; Tools 1.2.0 and Drishti AI 0.9.0 unchanged and the GenUI sample 1.3.0; Banking 1.2.0 (requires Drishti Risk 0.2.6), Genomics 0.1.3 and Rūpaka 0.10.0 are the separate applications on this framework (see applications:); ship with Drishti v2.9.11.i_10b"
+    tools: v1.2.0
+    rachana: v1.8.0
+    lake: v0.9.6
+    elements: v4.0.0
+    api: v0.10.0
+    ai: v0.9.0
+    engines: v0.3.0
+    drishti: v2.9.11.i_10b
+    genui: v1.3.0
   i10a:
     status: released
     date: 2026-12-11
@@ -258,6 +271,11 @@ applications:
     title: Drishti Genomics
     distribution: distribution/drishti.genomics.yaml
     releases:
+      0.1.3:
+        status: pending
+        note: "rebuilt and pinned on framework i10b: the Elements 4 libraries; documentation"
+        framework: i10b
+        module: v0.1.3
       0.1.2:
         status: released
         note: "rebuilt and pinned on framework i10a; the Windows walkthrough; genomics_run finds genomics_kit"
@@ -280,6 +298,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.2.0:
+        status: pending
+        note: "rebuilt on framework i10b: requires Drishti Risk 0.2.6 and the Rūpaka module (0.10.0, which Banking's install adds)"
+        framework: i10b
+        module: v1.2.0
+        requires:
+          risk: v0.2.6
       1.1.0:
         status: released
         note: "rebuilt on framework i10a: requires Drishti Risk 0.2.5 and the Rūpaka module (0.9.0, which Banking's install adds); its own cluster file and demo lake; the Windows walkthrough"
@@ -300,6 +325,11 @@ applications:
     # the BI product as the module rupaka, on the framework (the standalone application that hosts it by itself is later)
     distribution: distribution/drishti.rupaka.yaml
     releases:
+      0.10.0:
+        status: pending
+        note: "on framework i10b: the report page, Studio and canvas, the painter folded into Sutra; Banking 1.2.0 requires it"
+        framework: i10b
+        module: v0.10.0
       0.9.0:
         status: released
         note: "the first release (pre-1.0): the rupaka module, BI and GenBI out of the framework kernel; Banking 1.1.0 requires it"
