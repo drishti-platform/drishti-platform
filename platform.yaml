@@ -97,7 +97,7 @@ releases:
   i10b:
     status: released
     date: 2026-12-13
-    note: "Drishti i10b, the function release: Rachana 1.8.0 (language level 1.7), Elements 4.0.1 (the nine old library names are gone), Lake 0.9.6, Drishti API 0.10.0 (API 1.0.0 follows the i11a breaking release), the platform engines 0.3.0; Tools 1.2.0 and Drishti AI 0.9.0 unchanged and the GenUI sample 1.3.0; Banking 1.2.0 (requires Drishti Risk 0.2.6), Genomics 0.1.3 and Rūpaka 0.10.0 are the separate applications on this framework (see applications:); ship with Drishti v2.9.11.i_10b"
+    note: "Drishti i10b, the function release: Rachana 1.8.0 (language level 1.7), Elements 4.0.1 (the nine old library names are gone), Lake 0.9.6, Drishti API 0.10.0 (API 1.0.0 follows the i11a breaking release), the platform engines 0.3.0; Tools 1.2.0 and Drishti AI 0.9.0 unchanged and the GenUI sample 1.3.0; Banking 1.2.1 (requires Drishti Risk 0.2.6), Genomics 0.1.3 and Rūpaka 0.10.0 are the separate applications on this framework (see applications:); ship with Drishti v2.9.11.i_10b"
     tools: v1.2.0
     rachana: v1.8.0
     lake: v0.9.6
@@ -300,6 +300,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.2.1:
+        status: released
+        note: "patch on framework i10b: the Smoothed tail point on the VaR page (Standard figures unchanged); guides, README and Help corrected; requires Drishti Risk 0.2.6 and the Rūpaka module (0.10.0)"
+        framework: i10b
+        module: v1.2.1
+        requires:
+          risk: v0.2.6
       1.2.0:
         status: released
         note: "rebuilt on framework i10b: requires Drishti Risk 0.2.6 and the Rūpaka module (0.10.0, which Banking's install adds)"
