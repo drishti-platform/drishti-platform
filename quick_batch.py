@@ -113,7 +113,8 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
              {"step": "sdk", "cwd": str(src / "drishti"), "env": env, "kind": "incremental", "run": "python3 tools/drishti.py build sdk --framework"}]
     for app in ("drishti-rupaka", "drishti-banking"):
         if (src / app).is_dir():
-            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": env, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
+            # banking requires the rupaka module: its pack names the rupaka checkout (packed by the step before)
+            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": {**env, "DRISHTI_RUPAKA_HOME": str(src / "drishti-rupaka")}, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
     return steps
 
 
