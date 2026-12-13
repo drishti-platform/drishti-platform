@@ -138,3 +138,32 @@ def test_skips_known_list_passes_unknown_fails_and_a_missing_artefact_fails_even
     xml = tmp_path / "j.xml"
     xml.write_text('<testsuite><testcase classname="tests.test_arrow" name="t" file="tests/test_arrow.py"><skipped message="only with DRISHTI_ARROW_BENCH=1"/></testcase></testsuite>', encoding="utf-8")
     assert run(ROOT / "quick.py", "skips", xml, "--repo", repo).returncode == 0
+
+
+SLOW_GATES = ('repo: demo\ncommit:\n  - name: js-bundles-conformance\n    run: python3 -c "raise SystemExit(9)"\n'
+              '  - name: browser-walk\n    run: python3 -m pytest tests/test_x_browser.py\n  - name: marked\n    run: python3 -c "raise SystemExit(9)"\n    tier: 1\n'
+              '  - name: quick-one\n    run: python3 -c "pass"\n')
+
+
+def test_quick_commit_leaves_a_conformance_teavm_or_browser_suite_to_tier_1(tmp_path):
+    from test_guards import git_repo
+    repo = git_repo(tmp_path / "demo", {"tools/gates.yaml": SLOW_GATES, "a.txt": "x"})
+    r = run(ROOT / "quick.py", "commit", "--repo", repo, "--parent", tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for n in ("js-bundles-conformance", "browser-walk", "marked"):
+        assert f"skipped commit {n}" in r.stdout and "tier 1 (merge)" in r.stdout
+    assert "ok      commit quick-one" in r.stdout
+    assert quick.slow_reason({"name": "t", "run": "cd java && ./mvnw clean verify"}) and quick.slow_reason({"name": "teavm-parity", "run": "x"})
+    assert quick.slow_reason({"name": "guard-pins", "run": "guard pins"}) is None
+
+
+def test_quick_commit_with_a_parent_that_holds_none_of_the_repositories_is_an_error_naming_them(tmp_path):
+    from test_guards import git_repo
+    repo = git_repo(tmp_path / "demo", {"tools/gates.yaml": "repo: demo\ncommit:\n  - name: guard-pins\n    run: guard pins\n", "a.txt": "x"})
+    empty = tmp_path / "nothing"
+    empty.mkdir()
+    for extra in (["--all-guards"], []):
+        r = run(ROOT / "quick.py", "commit", "--repo", repo, "--parent", empty, *extra)
+        assert r.returncode == 2 and "none of the repositories" in r.stdout and "drishti-rachana" in r.stdout and "drishti-elements" in r.stdout, r.stdout + r.stderr
+    write(tmp_path, {"drishti-banking/x.txt": "x"})
+    assert run(ROOT / "quick.py", "commit", "--repo", repo, "--parent", tmp_path, "--all-guards").returncode != 2      # one other repository: the guards compare something (a finding is then a plain 1)

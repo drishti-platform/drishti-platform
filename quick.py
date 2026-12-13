@@ -198,6 +198,25 @@ def run_guard(guard: str, root: Path, name: str, parent: Path | None, all_guards
     return not mine, detail
 
 
+SLOW = re.compile(r"conformance|teavm|browser|playwright|build_js|\bverify\b", re.I)
+CROSS_REPO_GUARDS = ("sutra-levels", "pins", "vendor-refs", "pack-sha", "leg-commands")
+
+
+def slow_reason(entry: dict) -> str | None:
+    """Why a ``commit`` entry is not tier 0 (budget 60 s): it says ``tier: 1``, or its name or run line names a conformance, TeaVM, browser or
+    build suite (js-bundles-conformance ran 287 s). The merge list holds the same suite; tier 1 runs it."""
+    if str(entry.get("tier", "0")) in ("1", "merge"):
+        return "tier 1 (merge): the entry says so"
+    if SLOW.search(str(entry.get("name", "")) + " " + str(entry.get("run", ""))):
+        return "tier 1 (merge): a conformance / TeaVM / browser suite is slower than the 60 s of tier 0"
+    return None
+
+
+def missing_repos(root: Path, name: str, parent: Path) -> list[str]:
+    """The repositories the cross-repository guards compare that are not under ``parent`` (this repository, at ``root``, never counts)."""
+    return [n for n in gl.FOLDERS if n != name and not (parent / n).is_dir()]
+
+
 def step_entries(run: Run, root: Path, entries: list[dict], changed: list[str], jar: bool, label: str, parent: Path | None = None, all_guards: bool = False) -> None:
     name = root.name
     for e in entries:
@@ -205,7 +224,7 @@ def step_entries(run: Run, root: Path, entries: list[dict], changed: list[str], 
         paths = e.get("paths")
         if paths and not any(glob_match(g, p) for g in (paths if isinstance(paths, list) else [paths]) for p in changed):
             continue
-        why = runnable(e, jar, root)
+        why = runnable(e, jar, root) or (slow_reason(e) if label == "commit" else None)
         if why:
             run.add(f"{label} {e['name']}", "skipped", 0, why)
             continue
@@ -272,6 +291,11 @@ def cmd_commit(a) -> int:
     gates = load_gates(root)
     name = gates["repo"]
     parent = Path(a.parent or os.environ.get("DRISHTI_PARENT") or root.parent)
+    cross = [e for e in gates.get("commit") or [] if str(e.get("run", "")).startswith("guard ") and str(e["run"]).split(None, 1)[1].strip() in CROSS_REPO_GUARDS and not slow_reason(e)]
+    explicit = bool(a.parent or os.environ.get("DRISHTI_PARENT"))
+    if (a.all_guards or (explicit and cross)) and len(gone := missing_repos(root, name, parent)) == len([n for n in gl.FOLDERS if n != name]):
+        say(f"quick: {parent} holds none of the repositories the guards compare: {', '.join(gone)} (a guard over nothing passes for no reason; point --parent at the folder of the clones)")
+        return 2
     changed = changed_paths(root, a.base)
     say(f"{name}: {len(changed)} changed path(s)")
     began, run = time.time(), Run()
