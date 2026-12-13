@@ -93,6 +93,19 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i10b.1:
+    status: released
+    date: 2026-12-13
+    note: "Drishti i10b.1: the i10b release with the documentation corrections of 2026-12-13 across every repository and Banking 1.2.1 (the Smoothed tail point on the VaR page); code unchanged from i10b except Banking 1.2.1"
+    tools: fdb217b0bbce
+    rachana: c64b0fe24909
+    lake: 62328dbacfec
+    elements: 9508d35ef033
+    api: 5ba0a0eff81a
+    ai: 20322f964a0f
+    engines: 2e65a3f6321f
+    drishti: 9d6bb2431493
+    genui: 192433a941c7
   i10b:
     status: released
     date: 2026-12-13
