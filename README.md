@@ -60,6 +60,7 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | the Banking application: market risk, counterparty exposure and the trading-system source modules |
 | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | the Genomics application: variants, genes, samples and cohorts |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Drishti GenUI: a standalone FastAPI sample that turns a question into a live dashboard |
+| [drishti-publication](https://github.com/drishti-platform/drishti-publication) | decks (PowerPoint and PDF) for the platform and each product, the Medium article and the LinkedIn post; public, every figure checked against its source |
 
 `drishti-modules` and the earlier `drishti-engine` repository (its contents now live in `drishti-api`) are not part of a release row.
 The Rachana fragment libraries are part of each Rachana release; [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
