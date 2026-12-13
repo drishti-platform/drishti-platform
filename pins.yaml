@@ -1,0 +1,202 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# The ONE table of pin sites (i11 test plan, section 3): every place a repository writes the version of another product, or of itself.
+# guards/pins.py reads it: for each product the sites must agree (the first site is the authority; a site whose repository is not
+# present is skipped), each value must be a release label (no -dev or SNAPSHOT with --release; never a bare commit id).
+# guards/pack_sha.py reads "packs:". Subset of YAML only (see guards/guard_lib.py parse_mini_yaml).
+#
+# Site kinds (repo = the folder name of the repository; file/root are paths inside it):
+#   pom          the property <key> in the pom file                     (file, key)
+#   pom-version  the project's own <version> (or its parent's)          (file)
+#   keyvalue     a line key=value                                       (file, key)
+#   regex        group 1 of a regular expression over the file          (file, pattern)
+#   json         a dotted key of a JSON file                            (file, key)
+#   dirname      the name of the single folder matching the glob        (root, e.g. vendor/drishti-elements/*)
+# A leading "v" of a value is dropped before the comparison (v1.8.0 and 1.8.0 are one version).
+products:
+  framework-revision:
+    platform_key: drishti
+    sites:
+      - repo: drishti
+        kind: regex
+        file: .mvn/maven.config
+        pattern: "-Drevision=(\\S+)"
+      - repo: drishti-banking
+        kind: regex
+        file: .mvn/maven.config
+        pattern: "-Drevision=(\\S+)"
+      - repo: drishti-rupaka
+        kind: regex
+        file: .mvn/maven.config
+        pattern: "-Drevision=(\\S+)"
+  elements:
+    platform_key: elements
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.elements.version
+      - repo: drishti
+        kind: dirname
+        root: vendor/drishti-elements/*
+      - repo: drishti
+        kind: json
+        file: vendor/drishti-elements/*/drishti-elements.json
+        key: version
+      - repo: drishti
+        kind: regex
+        file: drishti-console/web/static/vendor/VENDOR.md
+        pattern: "Drishti Elements\\*\\*.*?\\| ([0-9]+\\.[0-9]+\\.[0-9]+[^ ]*) \\(github"
+      - repo: drishti-rachana
+        kind: pom
+        file: java/pom.xml
+        key: drishti.elements.version
+      - repo: drishti-rachana
+        kind: dirname
+        root: js/vendor/drishti-elements/*
+      - repo: drishti-rupaka
+        kind: dirname
+        root: standalone/vendor/drishti-elements/*
+      - repo: drishti-genui-sample
+        kind: dirname
+        root: vendor/drishti-elements/*
+      - repo: drishti-genui-sample
+        kind: json
+        file: vendor/VERSIONS.json
+        key: elements.version
+      - repo: drishti-elements
+        kind: json
+        file: elements/drishti_train.json
+        key: elements
+  rachana:
+    platform_key: rachana
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.rachana.version
+      - repo: drishti
+        kind: dirname
+        root: docs/products/rachana/*
+      - repo: drishti-rachana
+        kind: pom-version
+        file: java/pom.xml
+      - repo: drishti-rachana
+        kind: json
+        file: js/packages/rachana/package.json
+        key: version
+      - repo: drishti-rachana
+        kind: regex
+        file: python/pyproject.toml
+        pattern: "(?m)^version = \"([^\"]+)\""
+      - repo: drishti-genui-sample
+        kind: json
+        file: vendor/VERSIONS.json
+        key: rachana.python_package_version
+  lake:
+    platform_key: lake
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.lake.version
+      - repo: drishti
+        kind: keyvalue
+        file: lib/lake-wheel.pin
+        key: version
+      - repo: drishti
+        kind: keyvalue
+        file: lib/lake-wheel.pin
+        key: ref
+      - repo: drishti
+        kind: regex
+        file: drishti-console/requirements.txt
+        pattern: "(?m)^drishti-lake==(\\S+)"
+      - repo: drishti-lake
+        kind: pom-version
+        file: java/pom.xml
+      - repo: drishti-lake
+        kind: regex
+        file: python/pyproject.toml
+        pattern: "(?m)^version = \"([^\"]+)\""
+  tools:
+    platform_key: tools
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.tools.version
+      - repo: drishti-rachana
+        kind: pom
+        file: java/pom.xml
+        key: drishti.tools.version
+      - repo: drishti-tools
+        kind: pom-version
+        file: java/pom.xml
+  api:
+    platform_key: api
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.api.version
+      - repo: drishti-api
+        kind: pom-version
+        file: java/pom.xml
+  ai:
+    platform_key: ai
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.ai.version
+      - repo: drishti-ai
+        kind: pom-version
+        file: java/pom.xml
+  engines:
+    platform_key: engines
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.engines.version
+      - repo: drishti-engines
+        kind: pom-version
+        file: java/pom.xml
+  risk:
+    platform_key: risk
+    sites:
+      - repo: drishti-banking
+        kind: pom
+        file: pom.xml
+        key: drishti.risk.version
+      - repo: drishti-risk
+        kind: pom-version
+        file: java/pom.xml
+
+# guards/pack_sha.py: a vendored pack must be what it says it is, in every repository that holds a copy.
+#   reference  the repository whose copy the others are compared with (the files two copies share must be byte-identical)
+#   root       the pack's folder (glob, one folder); tree_sha256 = guards/pack_sha.py --print (empty: not recorded yet, not checked)
+#   commit     optional: where the copy says which commit of the product it was cut from; all copies must name the same commit (prefix compare)
+packs:
+  elements:
+    manifest: drishti-elements.json
+    reference: drishti
+    sites:
+      - repo: drishti
+        root: vendor/drishti-elements/*
+        tree_sha256: ""
+        commit_file: drishti-console/web/static/vendor/VENDOR.md
+        commit_pattern: "Drishti Elements\\*\\*.*?commit ([0-9a-f]{7,40})"
+      - repo: drishti-rachana
+        root: js/vendor/drishti-elements/*
+        tree_sha256: ""
+      - repo: drishti-rupaka
+        root: standalone/vendor/drishti-elements/*
+        tree_sha256: ""
+      - repo: drishti-genui-sample
+        root: vendor/drishti-elements/*
+        tree_sha256: ""
+        commit_file: vendor/VERSIONS.json
+        commit_pattern: "\"elements\": \\{[^}]*\"commit\": \"([0-9a-f]{7,40})\""
