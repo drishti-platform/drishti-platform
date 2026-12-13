@@ -113,14 +113,14 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
              {"step": "sdk", "cwd": str(src / "drishti"), "env": env, "kind": "incremental", "run": "python3 tools/drishti.py build sdk --framework"}]
     for app in ("drishti-rupaka", "drishti-banking"):
         if (src / app).is_dir():
-            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": env, "kind": "incremental", "run": "python3 tools/app.py pack"})
+            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": env, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
     return steps
 
 
 def run_steps(steps: list[dict], heavy: bool, python: str | None) -> list[dict]:
     done = []
     for s in steps:
-        line = s["run"].replace("python3 ", (shlex.quote(python) + " ") if python else "python3 ", 1) if s["run"].startswith("python3 ") else s["run"]
+        line = s["run"].replace("python3 ", (shlex.quote(python) + " ") if python else "python3 ") if s["run"].startswith("python3 ") else s["run"]
         cmd = ["bash", "-c", line]
         if heavy and HEAVY.is_file():
             cmd = [str(HEAVY), *cmd]
