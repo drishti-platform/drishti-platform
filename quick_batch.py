@@ -45,7 +45,7 @@ EXTRA = ("drishti-platform", "drishti-banking", "drishti-rupaka", "drishti-genom
 #: env.sh variable -> repository folder (a lane that has its own worktree of the repository uses that)
 HOMES = {"DRISHTI_FRAMEWORK": "drishti", "DRISHTI_TOOLS_HOME": "drishti-tools", "DRISHTI_AI_HOME": "drishti-ai", "DRISHTI_API_HOME": "drishti-api",
          "DRISHTI_RUPAKA_HOME": "drishti-rupaka", "DRISHTI_RISK_HOME": "drishti-risk", "DRISHTI_ENGINES_HOME": "drishti-platform-engines",
-         "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana",
+         "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana", "DRISHTI_RACHANA": "drishti-rachana",
          "DRISHTI_LAKE_HOME": "drishti-lake"}
 
 
@@ -327,9 +327,15 @@ def run_script(set_dir: Path, plan: list[dict], run_dir: Path, heavy: bool, inde
              "mkdir -p \"$RUN/bin\"; printf '#!/usr/bin/env bash\\nexec \"%s\" \"$@\"\\n' \"$DRISHTI_PYTHON\" > \"$RUN/bin/python3\"; chmod +x \"$RUN/bin/python3\"; export PATH=\"$RUN/bin:$PATH\"",
              ": > \"$RUN/summary.tsv\"; FAIL=0",
              f"HEAVY={q(str(HEAVY))}", "metric() { python3 " + q(str(index / "quick.py")) + " metric --tier 2 --repository \"$1\" --lane \"batch-$2\" --run-s \"$3\" --rc \"$4\" --wait-s \"$5\" --build-kind none >/dev/null 2>&1 || true; }"]
+    copied: set[str] = set()
+    pre: list[str] = []
     for e in plan:
         key = f"{e['folder']}--{e['name']}"
-        cwd = q(str(set_dir / "src" / e["folder"]))
+        cwd = q(str(run_dir / e["folder"]))
+        if e["folder"] not in copied:
+            # the set is read only: an entry runs in a writable copy of its repository inside the run folder (env.sh's home() then prefers that copy for the repository's own variable)
+            pre.append(f"cp -a {q(str(set_dir / 'src' / e['folder']))} \"$RUN/\"{q(e['folder'])} && chmod -R u+w \"$RUN/\"{q(e['folder'])}")
+            copied.add(e["folder"])
         if e.get("refuse"):
             lines.append(f"echo 'REFUSED: {e['refuse'].replace(chr(39), '')}' > \"$RUN/{key}.log\"; printf '%s\\t%s\\t%s\\t%s\\n' {q(e['folder'])} {q(e['name'])} 97 0 >> \"$RUN/summary.tsv\"; FAIL=1")
             continue
@@ -340,6 +346,8 @@ def run_script(set_dir: Path, plan: list[dict], run_dir: Path, heavy: bool, inde
         lines += [f"echo \"== {key} $(date '+%F %T')\"", f"t0=$(date +%s); ( cd {cwd} && {wrap} ) > \"$RUN/{key}.log\" 2>&1; rc=$?; secs=$(( $(date +%s) - t0 ))",
                   f"printf '%s\\t%s\\t%s\\t%s\\n' {q(e['folder'])} {q(e['name'])} \"$rc\" \"$secs\" >> \"$RUN/summary.tsv\"; metric {q(e['folder'])} {q(e['name'])} \"$secs\" \"$rc\" 0; [ \"$rc\" = 0 ] || FAIL=1",
                   f"echo \"== {key} rc=$rc ${{secs}}s\""]
+    si = next(i for i, l in enumerate(lines) if l.startswith("source "))
+    lines[si:si] = pre   # the copies exist before env.sh is sourced (its home() looks for them)
     lines += ["echo \"== batch run end $(date '+%F %T') failed=$FAIL\"", "echo \"$FAIL\" > \"$RUN/DONE\"", "exit $FAIL"]
     return "\n".join(lines) + "\n"
 
