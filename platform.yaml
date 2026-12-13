@@ -327,7 +327,7 @@ applications:
     releases:
       0.10.0:
         status: pending
-        note: "on framework i10b: the report page, Studio and canvas, the painter folded into Sutra; Banking 1.2.0 requires it"
+        note: "on framework i10b: the Studio canvas and the Sutra painter (a preview on the report page; reports are drawn as in 0.9.0); Banking 1.2.0 requires it"
         framework: i10b
         module: v0.10.0
       0.9.0:
