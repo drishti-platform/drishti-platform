@@ -414,6 +414,20 @@ there. All repositories sit side by side in one parent folder:
     (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
 ```
 
+## Test kit (quick.py and the guards)
+
+`quick.py` reads each repository's `tools/gates.yaml` (generators with their `--check` line, and the commit, merge and batch lists) and runs the tier-0 checks:
+
+| Command | What it does |
+|---|---|
+| `python3 quick.py commit` | before every commit, under 60 s, no JVM and no server: the generators' `--check` lines, the four guards below, the licence header, a parse of changed Python, `pytest --collect-only` of changed tests, `node --check` of changed JavaScript, then the `commit` entries whose paths changed |
+| `python3 quick.py doctor` | refuses, with the reason, a lane that would write the owner's settings folder or `~/.m2`, uses `/tmp` for work, or holds a jar that is not the batch's |
+| `python3 quick.py list TIER` | prints the entries of `generators`, `commit`, `merge` or `batch` |
+
+The guards (`guards/`, each a script that reads files only and takes `--parent DIR` and `--ref origin/<branch>` to read the clones at a git ref with no checkout):
+`sutra_levels.py` (a Sutra that uses a fragment written for a higher level, RCH-2008), `pins.py` (one table, `pins.yaml`, of every pin site; `--release` refuses `-dev`
+labels), `vendor_refs.py` (a path under the vendored Elements pack that no longer exists) and `pack_sha.py` (the vendored copies of a pack agree). Tests: `tests/test_guards.py`.
+
 ## The scripts in this repository
 
 Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
