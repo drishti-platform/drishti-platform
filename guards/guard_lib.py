@@ -172,7 +172,7 @@ class RepoSet:
         return self._trees[name]
 
     def present(self, names: list[str] | None = None) -> dict[str, Tree]:
-        return {n: t for n in (names or FOLDERS) if (t := self.get(n)) is not None}
+        return {n: t for n in (names or list(dict.fromkeys([*FOLDERS, *self.paths]))) if (t := self.get(n)) is not None}
 
     def close(self) -> None:
         for t in self._trees.values():

@@ -253,7 +253,7 @@ def test_quick_commit_fails_on_a_failing_generator_a_header_a_syntax_error_and_a
 
 
 def test_quick_commit_counts_a_guard_finding_against_this_repository_only(tmp_path):
-    git_repo(tmp_path / "demo", {"tools/gates.yaml": "repo: demo\n"})
+    git_repo(tmp_path / "demo", {"tools/gates.yaml": "repo: demo\ncommit:\n  - name: guard-sutra-levels\n    run: guard sutra-levels\n"})
     write(tmp_path, {LIB: frag("1.7"), "drishti-banking/a.sutra.yaml": sutra("1.6")})
     r = run(ROOT / "quick.py", "commit", "--repo", tmp_path / "demo", "--parent", tmp_path)
     assert r.returncode == 0 and "1 in other repositories" in r.stdout

@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# The gate list of the index repository (i11 test plan, sections 1 and 3): read by quick.py beside it. The guards are listed here, in every repository's
+# gates.yaml, as explicit commit entries (`run: guard <name>`): a repository that does not list a guard does not run it.
+repo: drishti-platform
+generators:
+  - name: platform-compatibility
+    run: python3 make_compatibility.py --check
+  - name: start-here
+    run: python3 make_start_here.py --check
+commit:
+  - name: guard-sutra-levels
+    run: guard sutra-levels
+  - name: guard-pins
+    run: guard pins
+  - name: guard-vendor-refs
+    run: guard vendor-refs
+  - name: guard-pack-sha
+    run: guard pack-sha
+  - name: guard-generator-registry
+    run: guard generator-registry
+  - name: guard-leg-commands
+    run: guard leg-commands
+  - name: guard-parse
+    run: guard parse
+merge:
+  - name: kit-tests
+    run: python3 -m pytest -q -p no:cacheprovider tests
+    heavy: quick
+batch: []
+exempt:
+  - path: guards/*.py
+    reason: the guards hold the pattern "--check" in their own text; none of them generates a file
