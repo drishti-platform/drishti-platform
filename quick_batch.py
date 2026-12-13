@@ -346,6 +346,7 @@ def run_script(set_dir: Path, plan: list[dict], run_dir: Path, heavy: bool, inde
         lines += [f"echo \"== {key} $(date '+%F %T')\"", f"t0=$(date +%s); ( cd {cwd} && {wrap} ) > \"$RUN/{key}.log\" 2>&1; rc=$?; secs=$(( $(date +%s) - t0 ))",
                   f"printf '%s\\t%s\\t%s\\t%s\\n' {q(e['folder'])} {q(e['name'])} \"$rc\" \"$secs\" >> \"$RUN/summary.tsv\"; metric {q(e['folder'])} {q(e['name'])} \"$secs\" \"$rc\" 0; [ \"$rc\" = 0 ] || FAIL=1",
                   f"echo \"== {key} rc=$rc ${{secs}}s\""]
+    pre.insert(0, f"[ -d \"$RUN/m2\" ] || {{ cp -a {q(str(set_dir / 'm2'))} \"$RUN/m2\" && chmod -R u+w \"$RUN/m2\"; }}   # a writable Maven repository seeded from the set's (a read-only tail is not enough: module tests need the test-jars)")
     si = next(i for i, l in enumerate(lines) if l.startswith("source "))
     lines[si:si] = pre   # the copies exist before env.sh is sourced (its home() looks for them)
     lines += ["echo \"== batch run end $(date '+%F %T') failed=$FAIL\"", "echo \"$FAIL\" > \"$RUN/DONE\"", "exit $FAIL"]
