@@ -61,6 +61,7 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | the Genomics application: variants, genes, samples and cohorts |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Drishti GenUI: a standalone FastAPI sample that turns a question into a live dashboard |
 | [drishti-math](https://github.com/drishti-platform/drishti-math) | Drishti Math: high-performance maths, statistics and quant maths for large data (Java, Arrow, native libraries); a preview, not used by any product yet |
+| [drishti-publication](https://github.com/drishti-platform/drishti-publication) | decks (PowerPoint and PDF) for the platform and each product, the Medium article and the LinkedIn post; public, every figure checked against its source |
 
 `drishti-modules` and `drishti-math` are not part of a release row. `drishti-engine` (the engine API and kit) is retired: its contents live in
 `drishti-api`. The Rachana fragment libraries are part of each Rachana release; `drishti-rachana-libraries` is an archived repository.
