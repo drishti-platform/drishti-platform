@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+# leg 3b: the framework's Rupaka-ON console and browser groups (tests marked requires_rupaka_pages, deselected in the OFF world) on the rupaka home copy:
+# the hosted rupaka .dmod (packed against THIS exec jar by leg 3) joins modules/ with a first-party list that covers it, the rupaka console part is the plugin folder (APP_TEST_RUPAKA).
+LEG=on; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
+H=$DRILL_FW_HOME_RUPAKA; R=$DRILL_RUPAKA_HOME; cd "$H" || exit 2
+DM=$(ls "$R"/target/dmod/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod in $R/target/dmod (leg 3 pack)"; exit 1; }
+cp -f "$DM" modules/ && say INFO "dmod $(basename "$DM") sha $(sha256sum "$DM" | cut -c1-16) joins $H/modules"
+JAR=$H/$(ls lib/drishti-server-*-exec.jar | head -1); export DRISHTI_HOME=$H
+chk "first-party list covers the stock modules and rupaka" java -jar "$JAR" module first-party modules --out modules/first-party.yaml
+chk "rupaka dmod verifies against the exec jar" java -jar "$JAR" module verify "modules/$(basename "$DM")" --conformance --first-party modules/first-party.yaml --project "$R/modules/rupaka"
+export DRISHTI_API_HOME=${DRISHTI_API_HOME:-$HOME/IdeaProjects/drishti-platform/drishti-api}   # the Python client (read only): its tests skip without it
+export APP_TEST_RUPAKA=$R DRISHTI_SERVERS_DIR=$ST/on-servers; chmod -R u+w "$DRISHTI_SERVERS_DIR" 2>/dev/null; rm -rf "$DRISHTI_SERVERS_DIR"; mkdir -p "$DRISHTI_SERVERS_DIR"
+export DRISHTI_LAKE_HASH=${DRISHTI_LAKE_HASH:-$(cd "$W" && python3 tools/drillkit/lake_cache.py hash)}
+export DRILL_SERVER_LAKE_HEAP=
+PYT="$DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs -m"
+cd "$H" || exit 2
+say INFO "ON group: console + browser tests that need the rupaka pages, -n 4 --dist loadfile, not serial"
+timeout 40m $PYT "requires_rupaka_pages and not needs_module_packs and not needs_banking_packs and not serial" drishti-console/tests -n 4 --dist loadfile > "$PL/on-main.log" 2>&1; rc1=$?; tail -5 "$PL/on-main.log" | tee -a "$PL/$LEG.transcript"
+# condition (d): test_bi_studio_browser.py must run (and be green) in this leg: it is a requires_rupaka_pages file; run it on its own as well
+say INFO "CONDITION-D test_bi_studio_browser.py alone"
+timeout 25m $DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs drishti-console/tests/test_bi_studio_browser.py -n 0 > "$PL/on-studio.log" 2>&1; rcs=$?; tail -4 "$PL/on-studio.log" | tee -a "$PL/$LEG.transcript"
+[ $rcs = 0 ] && say OK "CONDITION-D test_bi_studio_browser.py green" || { say FAIL "CONDITION-D test_bi_studio_browser.py rc $rcs"; RED=1; }
+say INFO "ON group: serial tests, one worker"
+timeout 20m $PYT "requires_rupaka_pages and not needs_module_packs and not needs_banking_packs and serial" drishti-console/tests -n 0 > "$PL/on-serial.log" 2>&1; rc2=$?; tail -5 "$PL/on-serial.log" | tee -a "$PL/$LEG.transcript"
+# skips: at most 1 (the Arrow benchmark, DRISHTI_ARROW_BENCH=1); any more is a stale path or a missing artefact, a red
+SK=$(cat "$PL/on-main.log" "$PL/on-serial.log" "$PL/on-studio.log" 2>/dev/null | grep -E "^SKIPPED \[[0-9]+\] " | sed -E "s/^SKIPPED \[[0-9]+\] ([^ ]+):.*/\1/" | sort -u | wc -l)   # distinct skipped tests (one location counted once across the groups)
+[ "${SK:-0}" -le 1 ] || { say FAIL "ON group skipped $SK tests (at most 1 allowed)"; RED=1; }
+[ $rc1 = 0 ] || { say FAIL "ON main rc $rc1"; RED=1; }; { [ $rc2 = 0 ] || [ $rc2 = 5 ]; } || { say FAIL "ON serial rc $rc2"; RED=1; }
+rm -f modules/rupaka-*.dmod; java -jar "$JAR" module first-party modules --out modules/first-party.yaml >/dev/null 2>&1
+exit $RED

@@ -2,7 +2,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """The measures of the i11 test plan (section 6): one JSON line per run in ``metrics.jsonl``, and the table ``quick.py report`` prints from it.
 
-A line: ``ts, lane, tier, repository, sha, wait_s, run_s, rc, build_kind`` (tier: 0 commit, 1 merge, 2 batch; build_kind: none | incremental | chain | reactor).
+A line: ``ts, lane, tier, repository, sha, wait_s, run_s, rc, build_kind`` (tier: 0 commit, 1 merge, 2 batch, 3 release: the rehearsal and the drill chain; build_kind: none | incremental | chain | reactor).
 The file is DRISHTI_METRICS, else ~/.cache/drishti-lanes/metrics.jsonl; it is written only when its folder exists (a machine without the
 lane cache keeps nothing). heavy.sh may append lines of its own (same keys) later; this module reads them all."""
 from __future__ import annotations
@@ -13,8 +13,8 @@ import statistics
 import time
 from pathlib import Path
 
-#: tier -> (name, run budget in seconds): the plan's targets (tier 0 60 s, tier 1 10 min, tier 2 Gate P 40 min / Gate I 90 min -> the larger)
-TIERS = {"0": ("commit", 60), "1": ("merge", 600), "2": ("batch", 5400)}
+#: tier -> (name, run budget in seconds): the plan's targets (tier 0 60 s, tier 1 10 min, tier 2 Gate P 40 min / Gate I 90 min -> the larger, tier 3 release 4 h)
+TIERS = {"0": ("commit", 60), "1": ("merge", 600), "2": ("batch", 5400), "3": ("release", 14400)}
 WAIT_TARGET_S = 300           # heavy queue wait: median under 5 minutes
 INCREMENTAL_MAX = 2           # incremental builds per merge: median 1, never over 2
 

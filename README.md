@@ -260,6 +260,10 @@ side by side in one parent folder:
 | `python3 quick.py commit` | before every commit, under 60 s, no JVM and no server: the generators' `--check` lines, the four guards below, the licence header, a parse of changed Python, `pytest --collect-only` of changed tests, `node --check` of changed JavaScript, then the `commit` entries whose paths changed |
 | `python3 quick.py doctor` | refuses, with the reason, a lane that would write the owner's settings folder or `~/.m2`, uses `/tmp` for work, or holds a jar that is not the batch's |
 | `python3 quick.py list TIER` | prints the entries of `generators`, `commit`, `merge` or `batch` |
+| `python3 quick.py batch --build` / `--run` | `--build` makes the read-only batch set (`i11-batch/B<nn>`); `--run` starts, detached, every repository's `batch` entries on that set (one log per entry and `summary.tsv` in `i11-batch/logs/<set>-<time>`, one tier 2 measure each; an entry whose needs are unmet is a failure) |
+| `python3 quick.py skips LOG...` | compares the skips of a `pytest -rs` log or JUnit file with the repository's `tools/skips-known.txt`; an unknown skip, or a skip for a missing file, pack or checkout, exits 1 |
+| `python3 quick.py metric --tier 0..3` | appends one measure line (3 = the release chain) |
+| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--dry]` | the release drill chain: the legs in `drill/legs/`, the environment in `drill/drill.env` (site values in the file `DRILL_SITE_ENV` names), one journal line per leg, tier 3 measures |
 
 The guards (`guards/`, each a script that reads files only and takes `--parent DIR` and `--ref origin/<branch>` to read the clones at a git ref with no checkout):
 `sutra_levels.py` (a Sutra that uses a fragment written for a higher level, RCH-2008), `pins.py` (one table, `pins.yaml`, of every pin site; `--release` refuses `-dev`

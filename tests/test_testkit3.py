@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""Test kit K0: ``quick.py metric --tier 3``, ``quick.py batch --run`` (every repository's batch entries on a set, logs, summary, refusals), the drill chain's
+dry run and journal. Pure Python and bash: no Maven, no server, no network."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "guards"))
+import quick  # noqa: E402
+from test_guards import run, write  # noqa: E402
+
+
+def fake_set(tmp_path, entries: str, extra_repo: str | None = None) -> Path:
+    """A batch set: BATCH.json, an env.sh that exports what the runner needs, and one clone folder with a gates.yaml."""
+    s = tmp_path / "B07"
+    write(s, {"BATCH.json": "{}", "src/drishti/tools/gates.yaml": "repo: drishti\nbatch:\n" + entries,
+              "env.sh": 'export DRISHTI_PYTHON="${DRISHTI_PYTHON:-' + sys.executable + '}"\ncd "$1"\n'})
+    if extra_repo:
+        write(s, {"src/drishti-banking/tools/gates.yaml": extra_repo})
+    return s
+
+
+def test_metric_accepts_tier_3_and_the_report_names_the_release_tier(tmp_path):
+    f = tmp_path / "metrics.jsonl"
+    env = {"DRISHTI_METRICS": str(f)}
+    assert run(ROOT / "quick.py", "metric", "--tier", "3", "--repository", "drishti-platform", "--run-s", "60", "--lane", "chain-libs", env=env).returncode == 0
+    assert run(ROOT / "quick.py", "metric", "--tier", "4", "--repository", "x", "--run-s", "1", env=env).returncode != 0
+    r = run(ROOT / "quick.py", "report", "--batch", tmp_path / "none", env=env)
+    assert "3 release" in r.stdout and json.loads(f.read_text().splitlines()[0])["tier"] == "3"
+
+
+def test_batch_run_runs_every_repositorys_batch_entries_in_its_clone_and_writes_a_summary(tmp_path):
+    s = fake_set(tmp_path, '  - name: green\n    run: python3 -c "import os,sys;print(os.path.basename(os.getcwd()))"\n    heavy: none\n'
+                           '  - name: red\n    run: python3 -c "raise SystemExit(3)"\n    heavy: none\n    timeout: 5m\n',
+                 "repo: drishti-banking\nbatch:\n  - name: pytest-leg\n    run: python3 -m pytest --version\n    heavy: none\n")
+    logs = tmp_path / "logs"
+    r = run(ROOT / "quick.py", "batch", "--run", "--set", s, "--logs", logs, "--foreground", "--no-heavy", env={"DRISHTI_METRICS": str(tmp_path / "m.jsonl")})
+    assert r.returncode == 1, r.stdout + r.stderr          # one red entry fails the run; the others still ran
+    rows = {tuple(l.split("\t")[:3]) for l in (logs / "summary.tsv").read_text().splitlines()}
+    assert ("drishti", "green", "0") in rows and ("drishti", "red", "3") in rows and ("drishti-banking", "pytest-leg", "0") in rows
+    assert (logs / "drishti--green.log").read_text().strip() == "drishti"          # run in its own clone
+    assert (logs / "DONE").read_text().strip() == "1"
+    assert [json.loads(l)["tier"] for l in (tmp_path / "m.jsonl").read_text().splitlines()] == ["2", "2", "2"]
+
+
+def test_batch_run_refuses_an_entry_whose_needs_are_unmet_as_a_failure_and_only_selects_a_repository(tmp_path):
+    s = fake_set(tmp_path, '  - name: wants-node-home\n    run: python3 -c "pass"\n    needs: sibling:drishti-nowhere\n    heavy: none\n',
+                 "repo: drishti-banking\nbatch:\n  - name: fine\n    run: python3 -c \"pass\"\n    heavy: none\n")
+    plan = quick.batch_plan(s)
+    assert {e["name"]: bool(e["refuse"]) for e in plan} == {"wants-node-home": True, "fine": False}
+    assert [e["name"] for e in quick.batch_plan(s, ["drishti-banking"])] == ["fine"]
+    logs = tmp_path / "logs"
+    r = run(ROOT / "quick.py", "batch", "--run", "--set", s, "--logs", logs, "--foreground", "--no-heavy", env={"DRISHTI_METRICS": "/dev/null"})
+    assert r.returncode == 1 and "REFUSED" in (logs / "drishti--wants-node-home.log").read_text()
+
+
+def test_batch_run_needs_a_set_and_a_batch_entry_and_dry_run_writes_nothing(tmp_path):
+    assert run(ROOT / "quick.py", "batch", "--run", "--set", tmp_path / "none").returncode != 0
+    s = fake_set(tmp_path, '  - name: green\n    run: python3 -c "pass"\n    heavy: none\n')
+    logs = tmp_path / "logs"
+    r = run(ROOT / "quick.py", "batch", "--run", "--set", s, "--logs", logs, "--dry-run")
+    assert r.returncode == 0 and "green" in r.stdout and not logs.exists()
+
+
+def test_batch_run_detaches_by_default_and_the_run_finishes_on_its_own(tmp_path):
+    import time
+    s = fake_set(tmp_path, '  - name: green\n    run: python3 -c "pass"\n    heavy: none\n')
+    logs = tmp_path / "logs"
+    r = run(ROOT / "quick.py", "batch", "--run", "--set", s, "--logs", logs, "--no-heavy", env={"DRISHTI_METRICS": "/dev/null"})
+    assert r.returncode == 0 and "detached" in r.stdout
+    for _ in range(100):
+        if (logs / "DONE").is_file():
+            break
+        time.sleep(0.1)
+    assert (logs / "DONE").read_text().strip() == "0"
+
+
+# ---------------------------------------------------------------------------------------------------------------- the drill chain
+def chain_env(tmp_path):
+    site = tmp_path / "site.env"
+    site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
+                    f"DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n", encoding="utf-8")
+    return {"DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRILL_NO_INDEXER_MASK": "1"}
+
+
+def test_chain_dry_run_lists_the_legs_in_order_and_checks_the_leg_files(tmp_path):
+    r = subprocess.run(["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    legs = [l.split()[2].rstrip(":") for l in r.stdout.splitlines() if l.startswith("chain: leg ")]
+    assert legs == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster"] and "dry run ok" in r.stdout
+    r = subprocess.run(["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry", "--only", "nope"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    assert r.returncode == 3 and "no leg nope" in r.stderr
+
+
+def test_chain_journals_every_leg_keeps_going_past_a_red_and_resume_skips_the_green_ones(tmp_path):
+    import shutil
+    d = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n", encoding="utf-8")
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
+    clone = tmp_path / "lanes" / "drill-t1" / "drishti"
+    clone.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    env = {**os.environ, **chain_env(tmp_path)}
+    chain = ["bash", str(d / "drill" / "chain.sh"), "--release", "t1"]
+    r = subprocess.run(chain + ["--keep-going"], capture_output=True, text=True, env=env)
+    journal = tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv"
+    assert r.returncode == 1 and "chain continues" in r.stdout, r.stdout + r.stderr
+    rows = [l.split("\t") for l in journal.read_text().splitlines()]
+    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster"] and {x[1]: x[3] for x in rows}["app1"] == "1"
+    r = subprocess.run(chain, capture_output=True, text=True, env=env)                       # no --keep-going: stops at the red leg
+    assert r.returncode == 1 and "leg app2 start" not in r.stdout
+    r = subprocess.run(chain + ["--keep-going", "--resume", "--to", "on"], capture_output=True, text=True, env=env)
+    assert r.returncode == 0 and r.stdout.count("skipped") == 6
+
+
+# ---------------------------------------------------------------------------------------------------------------- skips are findings
+def test_skips_known_list_passes_unknown_fails_and_a_missing_artefact_fails_even_when_listed(tmp_path):
+    repo = tmp_path / "r"
+    write(repo, {"tools/skips-known.txt": "# file\treason\towner\ntests/test_arrow.py\tonly with DRISHTI_ARROW_BENCH=1\tlead: a benchmark\n"
+                                          "tests/test_model.py\tNo such file or directory\tlead\n"})
+    log = tmp_path / "a.log"
+    log.write_text("SKIPPED [3] tests/test_arrow.py:29: the Arrow benchmark runs only with DRISHTI_ARROW_BENCH=1\n", encoding="utf-8")
+    assert run(ROOT / "quick.py", "skips", log, "--repo", repo).returncode == 0
+    log.write_text("SKIPPED [1] tests/test_new.py:9: some new reason\n", encoding="utf-8")
+    r = run(ROOT / "quick.py", "skips", log, "--repo", repo)
+    assert r.returncode == 1 and "UNKNOWN SKIP" in r.stdout
+    log.write_text("SKIPPED [1] tests/test_model.py:3: [Errno 2] No such file or directory: 'x'\n", encoding="utf-8")
+    r = run(ROOT / "quick.py", "skips", log, "--repo", repo)
+    assert r.returncode == 1 and "MISSING ARTEFACT" in r.stdout
+    xml = tmp_path / "j.xml"
+    xml.write_text('<testsuite><testcase classname="tests.test_arrow" name="t" file="tests/test_arrow.py"><skipped message="only with DRISHTI_ARROW_BENCH=1"/></testcase></testsuite>', encoding="utf-8")
+    assert run(ROOT / "quick.py", "skips", xml, "--repo", repo).returncode == 0
