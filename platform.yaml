@@ -87,6 +87,7 @@ mirror:
   drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module)
   drishti-modules: the business module catalogue
   drishti-math: preview 0.1.0, not used by any product
+  drishti-publication: decks, articles and posts (sources and built files); not a product, never built
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
 # 0.1.0-SNAPSHOT and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,

@@ -60,9 +60,12 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | the Banking application: market risk, counterparty exposure and the trading-system source modules |
 | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | the Genomics application: variants, genes, samples and cohorts |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Drishti GenUI: a standalone FastAPI sample that turns a question into a live dashboard |
+| [drishti-math](https://github.com/drishti-platform/drishti-math) | Drishti Math: high-performance maths, statistics and quant maths for large data (Java, Arrow, native libraries); a preview, not used by any product yet |
 
-`drishti-modules` and the earlier `drishti-engine` repository (its contents now live in `drishti-api`) are not part of a release row.
-The Rachana fragment libraries are part of each Rachana release; [drishti-rachana-libraries](https://github.com/drishti-platform/drishti-rachana-libraries) is where they are developed.
+`drishti-modules` and `drishti-math` are not part of a release row. `drishti-engine` (the engine API and kit) is retired: its contents live in
+`drishti-api`. The Rachana fragment libraries are part of each Rachana release; `drishti-rachana-libraries` is an archived repository.
+[drishti-publication](https://github.com/drishti-platform/drishti-publication) (decks, articles and posts: sources and built files) is not a
+product: it is only mirrored by `clone_all.py --mirror`, and nothing is built from it.
 
 ### How they fit
 
@@ -118,7 +121,7 @@ Four rules hold for every repository:
 <!-- platform:current:end -->
 
 Every earlier release, and the rules for combining versions: [COMPATIBILITY.md](COMPATIBILITY.md). The machine-readable source of both
-is [platform.yaml](platform.yaml). Drishti Tools and Drishti AI are carried forward unchanged in a release that does not touch them.
+is [platform.yaml](platform.yaml). A product a release does not touch keeps its version in that release's row.
 
 > **Getting the code.** GitHub's green **Code, Download ZIP** on this page gives **only this index** (the scripts and this
 > README), not the products. For **everything in one download**, open **[Releases](https://github.com/drishti-platform/drishti-platform/releases)**
@@ -244,7 +247,7 @@ side by side in one parent folder:
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
     drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-api/  drishti-ai/  drishti-platform-engines/  drishti/
-    (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/)
+    (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/  drishti-modules/  drishti-math/)
 ```
 
 ## The scripts in this repository
