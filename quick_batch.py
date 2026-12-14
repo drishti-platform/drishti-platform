@@ -87,12 +87,27 @@ def resolve_ref(clone: Path, refs: list[str]) -> str | None:
     return None
 
 
-def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str]) -> dict[str, str]:
-    """Detached clones at the sha the first resolvable ref names; a repository with no clone under ``parent`` is left out and said."""
+def find_clone(parent: Path, name: str, base_url: str = "") -> Path | None:
+    """The clone of repository ``name`` (platform.yaml's ``repo`` value) under ``parent``: the folder of that name, else the clone whose origin URL names the repository
+    (the host folder ``drishti-engines`` is the clone of ``drishti-platform-engines``): never resolved by folder name alone, no folder is renamed."""
+    direct = parent / name
+    if (direct / ".git").exists():
+        return direct
+    want = {name, (base_url.rstrip("/") + "/" + name) if base_url else name}
+    for d in sorted(p for p in parent.iterdir() if (p / ".git").exists()) if parent.is_dir() else []:
+        r = subprocess.run(["git", "-C", str(d), "remote", "get-url", "origin"], capture_output=True, text=True)
+        url = r.stdout.strip().removesuffix(".git").rstrip("/") if r.returncode == 0 else ""
+        if url and (url.rsplit("/", 1)[-1] == name or url in want):
+            return d
+    return None
+
+
+def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], base_url: str = "") -> dict[str, str]:
+    """Detached clones at the sha the first resolvable ref names, found by repository name or origin URL (``find_clone``); a repository with no clone under ``parent`` is left out and said."""
     shas: dict[str, str] = {}
     for name in folders:
-        src = parent / name
-        if not (src / ".git").exists():
+        src = find_clone(parent, name, base_url)
+        if src is None:
             say(f"note: no clone of {name} under {parent}: not in this set")
             continue
         sha = resolve_ref(src, refs)
@@ -102,6 +117,18 @@ def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str]) -> 
         subprocess.run(["git", "-C", str(dest / name), "checkout", "-q", "--detach", sha], check=True, capture_output=True)
         shas[name] = sha
     return shas
+
+
+def place_lake_wheel(index: Path, src: Path) -> Path | None:
+    """The pinned Lake wheel (lib/lake-wheel.pin) in the framework clone's lib/wheels, built from the set's own drishti-lake clone the way the release scripts do
+    (platform_lib.build_lake_wheel: uv build of the pinned ref, SHA-256 checked against the pin); never copied from an install. None when the set has no pin."""
+    import platform_lib as pl
+    if not (src / "drishti" / "lib" / "lake-wheel.pin").is_file() or not (src / "drishti-lake" / ".git").exists():
+        return None
+    try:
+        return pl.build_lake_wheel(pl.load(index / "platform.yaml"), {"drishti": "HEAD"}, src, src / "drishti" / "lib" / "wheels")
+    except pl.PlatformError as e:
+        raise SystemExit(f"quick: the Lake wheel of the set: {e}")
 
 
 def build_steps(index: Path, set_dir: Path) -> list[dict]:
@@ -209,6 +236,10 @@ export DRISHTI_LOCAL_MAVEN_REPO="$LANE/m2"
 export MAVEN_OPTS="${{MAVEN_OPTS:-}} -Dmaven.repo.local=$LANE/m2 -Dmaven.repo.local.tail=$B/m2"
 _pin="$DRISHTI_FRAMEWORK/lib/lake-wheel.pin"
 if [ -f "$_pin" ]; then _v="$(sed -n 's/^version=//p' "$_pin")"; export DRISHTI_LAKE_WHEEL="$DRISHTI_FRAMEWORK/lib/wheels/drishti_lake-$_v-py3-none-any.whl"; fi
+# the drill's own values (drill/drill.env): the Python overlay (pytest-xdist, Pillow ...), Playwright's browsers, and the pinned Lake wheel first on the path
+export DRILL_PYOVERLAY="${{DRILL_PYOVERLAY:-$HOME/drishti-bench-scratch/i9b-pyoverlay}}"
+export PLAYWRIGHT_BROWSERS_PATH="${{PLAYWRIGHT_BROWSERS_PATH:-${{XDG_CACHE_HOME:-$HOME/.cache}}/ms-playwright}}"
+export PYTHONPATH="${{DRISHTI_LAKE_WHEEL:+$DRISHTI_LAKE_WHEEL:}}$DRILL_PYOVERLAY${{PYTHONPATH:+:$PYTHONPATH}}"
 export DRISHTI_FRAMEWORK_VERSION="$(basename "$DRISHTI_BATCH_JAR" | sed -n 's/^drishti-server-\\(.*\\)-exec\\.jar$/\\1/p')"
 # a free block of 20 ports, started from a number the lane folder's name picks (never 18480/18791/18792/17480)
 export DRISHTI_PORT_BASE="$("${{DRISHTI_PYTHON}}" - "$LANE" <<'PY'
@@ -286,10 +317,13 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     (set_dir / "src").mkdir()
     (set_dir / "m2").mkdir()
     began = time.time()
-    shas = clone_set(parent, set_dir / "src", folders, refs)
+    import platform_lib as pl
+    shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")))
     say(f"{name}: {len(shas)} clone(s) at {', '.join(sorted({s[:8] for s in shas.values()}))}")
     build: list[dict] = []
     if not skip_build:
+        wheel = place_lake_wheel(index, set_dir / "src")
+        say(f"Lake wheel: {wheel.name if wheel else 'none (no pin or no drishti-lake clone in the set)'}")
         build = run_steps(build_steps(index, set_dir), heavy, python)
         if any(b["rc"] for b in build):
             say(f"FAILED: the build of {name} failed at step {build[-1]['step']}; {set_dir} is kept for the log, not published")

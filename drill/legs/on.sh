@@ -22,10 +22,14 @@ timeout 40m $PYT "requires_rupaka_pages and not needs_module_packs and not needs
 say INFO "CONDITION-D test_bi_studio_browser.py alone"
 timeout 25m $DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs drishti-console/tests/test_bi_studio_browser.py -n 0 > "$PL/on-studio.log" 2>&1; rcs=$?; tail -4 "$PL/on-studio.log" | tee -a "$PL/$LEG.transcript"
 [ $rcs = 0 ] && say OK "CONDITION-D test_bi_studio_browser.py green" || { say FAIL "CONDITION-D test_bi_studio_browser.py rc $rcs"; RED=1; }
+# the admin visual goldens are drawn with the rupaka module installed (skipped in E-pristine, tools/skips-known.txt): a pristine-phase file, not a requires_rupaka_pages one, so the marker group above never collects it; it runs here on its own, first on a fresh server
+say INFO "ON group: test_snapshots_admin_browser.py alone (the admin goldens need the rupaka pages)"
+timeout 25m $DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs drishti-console/tests/test_snapshots_admin_browser.py -n 0 > "$PL/on-snapshots.log" 2>&1; rcn=$?; tail -4 "$PL/on-snapshots.log" | tee -a "$PL/$LEG.transcript"
+[ $rcn = 0 ] && say OK "test_snapshots_admin_browser.py green" || { say FAIL "test_snapshots_admin_browser.py rc $rcn"; RED=1; }
 say INFO "ON group: serial tests, one worker"
 timeout 20m $PYT "requires_rupaka_pages and not needs_module_packs and not needs_banking_packs and serial" drishti-console/tests -n 0 > "$PL/on-serial.log" 2>&1; rc2=$?; tail -5 "$PL/on-serial.log" | tee -a "$PL/$LEG.transcript"
 # skips: at most 1 (the Arrow benchmark, DRISHTI_ARROW_BENCH=1); any more is a stale path or a missing artefact, a red
-SK=$(cat "$PL/on-main.log" "$PL/on-serial.log" "$PL/on-studio.log" 2>/dev/null | grep -E "^SKIPPED \[[0-9]+\] " | sed -E "s/^SKIPPED \[[0-9]+\] ([^ ]+):.*/\1/" | sort -u | wc -l)   # distinct skipped tests (one location counted once across the groups)
+SK=$(cat "$PL/on-main.log" "$PL/on-serial.log" "$PL/on-studio.log" "$PL/on-snapshots.log" 2>/dev/null | grep -E "^SKIPPED \[[0-9]+\] " | sed -E "s/^SKIPPED \[[0-9]+\] ([^ ]+):.*/\1/" | sort -u | wc -l)   # distinct skipped tests (one location counted once across the groups)
 [ "${SK:-0}" -le 1 ] || { say FAIL "ON group skipped $SK tests (at most 1 allowed)"; RED=1; }
 [ $rc1 = 0 ] || { say FAIL "ON main rc $rc1"; RED=1; }; { [ $rc2 = 0 ] || [ $rc2 = 5 ]; } || { say FAIL "ON serial rc $rc2"; RED=1; }
 rm -f modules/rupaka-*.dmod; java -jar "$JAR" module first-party modules --out modules/first-party.yaml >/dev/null 2>&1

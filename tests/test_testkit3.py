@@ -140,6 +140,22 @@ def test_skips_known_list_passes_unknown_fails_and_a_missing_artefact_fails_even
     assert run(ROOT / "quick.py", "skips", xml, "--repo", repo).returncode == 0
 
 
+def test_skips_reads_surefire_and_failsafe_xml_and_a_missing_feature_assumption_is_a_red(tmp_path):
+    repo = tmp_path / "r"
+    write(repo, {"tools/skips-known.txt": "tests/it/src/Slow.java\tonly with a flag\tlead: a flag\n"})
+    rep = tmp_path / "failsafe-reports"
+    rep.mkdir()
+    (rep / "TEST-com.ash.x.LanguagesApiTest.xml").write_text(
+        '<testsuite name="com.ash.x.LanguagesApiTest"><testcase name="runs" classname="com.ash.x.LanguagesApiTest"><skipped message="Python does not run here: compute is off (compute.enabled)"/></testcase>'
+        '<testcase name="ok" classname="com.ash.x.LanguagesApiTest"/></testsuite>', encoding="utf-8")
+    r = run(ROOT / "quick.py", "skips", rep, "--repo", repo)
+    assert r.returncode == 1 and "com/ash/x/LanguagesApiTest.java" in r.stdout and "MISSING ARTEFACT" in r.stdout and "UNKNOWN SKIP" in r.stdout
+    one = rep / "TEST-com.ash.x.LanguagesApiTest.xml"
+    from quick_skips import parse_junit
+    assert parse_junit(one) == {("com/ash/x/LanguagesApiTest.java", "Python does not run here: compute is off (compute.enabled)")}
+    assert parse_junit(rep) == parse_junit(one)
+
+
 SLOW_GATES = ('repo: demo\ncommit:\n  - name: js-bundles-conformance\n    run: python3 -c "raise SystemExit(9)"\n'
               '  - name: browser-walk\n    run: python3 -m pytest tests/test_x_browser.py\n  - name: marked\n    run: python3 -c "raise SystemExit(9)"\n    tier: 1\n'
               '  - name: quick-one\n    run: python3 -c "pass"\n')

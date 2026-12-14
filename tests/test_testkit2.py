@@ -242,6 +242,35 @@ def test_batch_build_set_writes_the_plans_batch_json_env_sh_the_current_link_and
         quick_batch._writable(root)
 
 
+def test_batch_set_finds_a_clone_by_repository_name_or_origin_url_not_by_folder_name(tmp_path):
+    parent = tmp_path / "parent"
+    git_repo(parent / "drishti-engines", {"README.md": "x"})                                   # the host's folder; platform.yaml's repository is drishti-platform-engines
+    git_repo(parent / "other", {"README.md": "y"})
+    subprocess.run(["git", "-C", str(parent / "drishti-engines"), "remote", "add", "origin", "https://github.com/drishti-platform/drishti-platform-engines.git"], check=True)
+    assert quick_batch.find_clone(parent, "drishti-platform-engines", "https://github.com/drishti-platform") == parent / "drishti-engines"
+    assert quick_batch.find_clone(parent, "drishti-risk") is None
+    (tmp_path / "dest").mkdir()
+    shas = quick_batch.clone_set(parent, tmp_path / "dest", ["drishti-platform-engines"], ["HEAD"], "https://github.com/drishti-platform")
+    assert set(shas) == {"drishti-platform-engines"} and (tmp_path / "dest" / "drishti-platform-engines" / "README.md").is_file()
+
+
+def test_batch_env_exports_the_drills_python_overlay_and_playwright_path(tmp_path):
+    parent, root = fake_parent(tmp_path), tmp_path / "i11-batch"
+    assert quick_batch.build_set(ROOT, parent, root, ["HEAD"], skip_build=True, python=sys.executable) == 0
+    try:
+        probe = 'source "$1/env.sh" "$2" && echo "$DRILL_PYOVERLAY|$PLAYWRIGHT_BROWSERS_PATH|$PYTHONPATH"'
+        lane = tmp_path / "lane"
+        lane.mkdir()
+        r = subprocess.run(["bash", "-c", probe, "x", str(root / "current"), str(lane)], capture_output=True, text=True,
+                           env={**os.environ, "DRISHTI_PYTHON": sys.executable, "HOME": str(tmp_path), "XDG_CACHE_HOME": "", "PYTHONPATH": ""})
+        assert r.returncode == 0, r.stderr
+        overlay, browsers, pypath = r.stdout.strip().split("|")
+        assert overlay == f"{tmp_path}/drishti-bench-scratch/i9b-pyoverlay" and browsers == f"{tmp_path}/.cache/ms-playwright"
+        assert pypath.startswith(f"{root.resolve()}/B01/src/drishti/lib/wheels/drishti_lake-0.9.5-py3-none-any.whl:{overlay}")
+    finally:
+        quick_batch._writable(root)
+
+
 def test_batch_set_without_a_server_jar_is_refused_and_not_published(tmp_path):
     parent, root = tmp_path / "parent", tmp_path / "i11-batch"
     git_repo(parent / "drishti", {"README.md": "x"})

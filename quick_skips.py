@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 LOG_LINE = re.compile(r"^SKIPPED \[\d+\] (\S+?):\d+: (.*)$")
-MISSING = re.compile(r"No such file|not checked out|is not placed|does not exist|not found|lacks|needs a pack|no application checkout", re.I)
+MISSING = re.compile(r"No such file|not checked out|is not placed|does not exist|not found|lacks|needs a pack|no application checkout|compute is off", re.I)
 
 
 def parse_log(text: str) -> set[tuple[str, str]]:
@@ -25,20 +25,34 @@ def parse_log(text: str) -> set[tuple[str, str]]:
     return out
 
 
+def _where(tc: ET.Element) -> str:
+    """A testcase's place: pytest's file attribute; else a surefire/failsafe class (com.x.Y: a Java class starts its last segment upper-case) as com/x/Y.java; else a dotted pytest module as .py."""
+    if tc.get("file"):
+        return tc.get("file")
+    cls = tc.get("classname") or ""
+    last = cls.rsplit(".", 1)[-1]
+    return cls.replace(".", "/") + (".java" if last[:1].isupper() else ".py")
+
+
 def parse_junit(path: Path) -> set[tuple[str, str]]:
+    """The skipped testcases of a JUnit XML file (pytest --junitxml, or surefire/failsafe TEST-*.xml): (place, reason); a directory is every TEST-*.xml under it."""
+    if path.is_dir():
+        out: set[tuple[str, str]] = set()
+        for x in sorted(path.rglob("TEST-*.xml")):
+            out |= parse_junit(x)
+        return out
     out = set()
     for tc in ET.parse(path).getroot().iter("testcase"):
         sk = tc.find("skipped")
         if sk is not None:
-            where = tc.get("file") or (tc.get("classname") or "").replace(".", "/") + ".py"
-            out.add((where, (sk.get("message") or "").strip()))
+            out.add((_where(tc), (sk.get("message") or (sk.text or "")).strip()))
     return out
 
 
 def collect(paths: list[Path]) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for p in paths:
-        found |= parse_junit(p) if p.suffix == ".xml" else parse_log(p.read_text(encoding="utf-8", errors="replace"))
+        found |= parse_junit(p) if p.suffix == ".xml" or p.is_dir() else parse_log(p.read_text(encoding="utf-8", errors="replace"))
     return found
 
 

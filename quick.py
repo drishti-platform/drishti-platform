@@ -9,7 +9,7 @@
     python3 quick.py batch --run [--set DIR] [--only REPO,...] [--foreground] [--dry-run]       tier 2: run every repository's ``batch`` entries on that set, detached, logs in i11-batch/logs/
     python3 quick.py doctor [--repo DIR]                                                       refuse, with the reason, when the lane is not fit to run a gate
     python3 quick.py report [--since DAYS] [--lane L] [--json]                                  the measures (metrics.jsonl) and the batch set $BATCH
-    python3 quick.py skips LOG... [--repo DIR]                                                  a skip that tools/skips-known.txt does not list, or a skip for a missing artefact, is a red
+    python3 quick.py skips LOG|XML|DIR... [--repo DIR]                                                a skip that tools/skips-known.txt does not list, or a skip for a missing artefact, is a red
     python3 quick.py list TIER [--repo DIR]                                                    print the entries of generators | commit | merge | batch
 
 ``commit`` runs, in this order: (a) every ``generators`` entry of the repository's gates.yaml (its ``--check`` line; an entry that needs the
@@ -471,7 +471,7 @@ def cmd_metric(a) -> int:
 def cmd_skips(a) -> int:
     root = repo_root(a.repo)
     logs = [Path(x) for x in a.logs]
-    missing_files = [str(x) for x in logs if not x.is_file()]
+    missing_files = [str(x) for x in logs if not (x.is_file() or x.is_dir())]
     if missing_files:
         raise SystemExit("quick: no such log: " + ", ".join(missing_files))
     skips = quick_skips.collect(logs)
