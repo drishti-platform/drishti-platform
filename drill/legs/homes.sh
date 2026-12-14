@@ -5,7 +5,8 @@
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=homes; RED=0
 cd "$W" || exit 2
 JAR=$(ls "$W"/lib/drishti-server-*-exec.jar 2>/dev/null | head -1)
-[ -n "$JAR" ] && [ "$(stat -c %Y "$JAR")" -ge "$(stat -c %Y "$DRILL_LOG_DIR/chain-start")" ] || { echo "no NEW exec jar in $W/lib (older than this chain): home copies NOT made"; exit 1; }
+if smoke; then [ -n "$JAR" ] || { echo "no exec jar in $W/lib: home copies NOT made"; exit 1; }      # a smoke run checks a built set: its jar predates the chain
+else [ -n "$JAR" ] && [ "$(stat -c %Y "$JAR")" -ge "$(stat -c %Y "$DRILL_LOG_DIR/chain-start")" ] || { echo "no NEW exec jar in $W/lib (older than this chain): home copies NOT made"; exit 1; }; fi
 python3 tools/drishti.py build sdk --framework || exit 1
 for h in "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"; do
   mkdir -p "$h"; rsync -a --delete --exclude .git --exclude 'data/tmp' --exclude 'drishti-console/.venv' "$W/" "$h/" || exit 1

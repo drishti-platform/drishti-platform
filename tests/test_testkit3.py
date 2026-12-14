@@ -212,3 +212,16 @@ def test_every_leg_has_a_smoke_branch_that_exits_and_the_batch_env_names_a_writa
     import quick_batch
     env = quick_batch.env_sh({"batch": "B99", "built": "x", "jar": {"file": "drishti-server-1-exec.jar"}}, "python3")
     assert 'export DRISHTI_DATA_DIR="${DRISHTI_DATA_DIR:-$LANE/data}"' in env
+
+
+def test_batch_build_steps_install_rupaka_and_risk_and_the_framework_entry_gets_its_own_maven_repository(tmp_path):
+    import quick_batch
+    s = tmp_path / "B09"
+    for r in ("drishti", "drishti-rupaka", "drishti-banking"):
+        (s / "src" / r).mkdir(parents=True)
+    (s / "src" / "drishti-risk" / "java").mkdir(parents=True)
+    names = [x["step"] for x in quick_batch.build_steps(ROOT, s)]
+    assert names == ["chain", "sdk", "install-drishti-risk", "pack-drishti-rupaka", "install-drishti-rupaka", "pack-drishti-banking"]
+    plan = [{"folder": "drishti", "name": "lanes", "run": "bash tools/drill.sh --lanes N-java", "heavy": "slot", "timeout": "5h"}]
+    script = quick_batch.run_script(s, plan, tmp_path / "run", True, ROOT)
+    assert "m2-fw" in script and "--exclude /com/ash/drishtiplatform/framework/" in script and "export RUN=" in script

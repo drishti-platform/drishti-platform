@@ -423,7 +423,7 @@ def batch_plan(set_dir: Path, only: list[str] | None = None) -> list[dict]:
         for e in gates.get("batch") or []:
             why = runnable(e, True, folder, "merge")
             plan.append({"repo": gates["repo"], "folder": folder.name, "name": e["name"], "run": str(e["run"]).strip(), "heavy": str(e.get("heavy") or "slot"),
-                         "timeout": str(e.get("timeout") or "90m"), "refuse": why})
+                         "timeout": os.environ.get("DRISHTI_BATCH_TIMEOUT") or str(e.get("timeout") or "90m"), "refuse": why})
     for v in added:
         os.environ.pop(v, None)
     return plan
