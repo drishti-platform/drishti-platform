@@ -211,7 +211,7 @@ def test_pack_sha_compares_the_commits_the_copies_name(tmp_path):
 # ------------------------------------------------------------------------------------------------------------ the scripts and quick.py
 def run(*args, cwd=None, env=None):
     import os
-    return subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, cwd=cwd, env={**os.environ, "DRISHTI_METRICS": "/dev/null", **(env or {})})
+    return subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, cwd=cwd, env={**{k: v for k, v in os.environ.items() if k != "DRISHTI_BATCH_JAR"}, "DRISHTI_METRICS": "/dev/null", **(env or {})})   # a batch's jar must not make a test see "a jar exists"
 
 
 def test_each_guard_script_exits_1_with_a_finding_and_0_without(tmp_path):

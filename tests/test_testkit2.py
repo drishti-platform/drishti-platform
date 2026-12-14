@@ -262,7 +262,7 @@ def test_batch_env_exports_the_drills_python_overlay_and_playwright_path(tmp_pat
         lane = tmp_path / "lane"
         lane.mkdir()
         r = subprocess.run(["bash", "-c", probe, "x", str(root / "current"), str(lane)], capture_output=True, text=True,
-                           env={**os.environ, "DRISHTI_PYTHON": sys.executable, "HOME": str(tmp_path), "XDG_CACHE_HOME": "", "PYTHONPATH": ""})
+                           env={**{k: v for k, v in os.environ.items() if k not in ("DRILL_PYOVERLAY", "PLAYWRIGHT_BROWSERS_PATH", "DRISHTI_LAKE_WHEEL")}, "DRISHTI_PYTHON": sys.executable, "HOME": str(tmp_path), "XDG_CACHE_HOME": "", "PYTHONPATH": ""})
         assert r.returncode == 0, r.stderr
         overlay, browsers, pypath = r.stdout.strip().split("|")
         assert overlay == f"{tmp_path}/drishti-bench-scratch/i9b-pyoverlay" and browsers == f"{tmp_path}/.cache/ms-playwright"
