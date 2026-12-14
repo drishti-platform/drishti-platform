@@ -10,14 +10,15 @@ cd "$H" || exit 2
 LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 say INFO "home $H jar $(sha256sum lib/drishti-server-*-exec.jar | cut -c1-16) lake $LAKE"
 chk setup python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H" --data-dir "$DD"
-DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port $P --console-port $C >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "start rc $?"; RED=1; }
+ports_free $P $C || exit 1
+DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port $P --console-port $C >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "start rc $?"; RED=1; python3 tools/drishti.py --settings "$E/dev.ini" stop all --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1; }
 wait_up "$S/actuator/health" 240 || { say FAIL "server did not answer"; RED=1; }
 mint; export DRISHTI_USER=drishti-dev-admin
 cli() { python3 tools/drishti.py --settings "$E/dev.ini" "$@" --server "$S"; }
 say INFO "module list --loaded"; cli module list --loaded 2>&1 | tee -a "$PL/$LEG.transcript" > "$PL/p1b-modules.txt"
 if grep -qi rupaka "$PL/p1b-modules.txt"; then say FAIL "rupaka is loaded in the OFF world"; RED=1; else say OK "no rupaka module loaded"; fi
 curl -s -m 30 -H "$TOKH" "$S/api/v1/pivot/sources" > "$PL/p1b-sources.json"; say INFO "pivot sources: $(head -c 300 "$PL/p1b-sources.json")"
-SRC=$(python3 -c "import json,sys;d=json.load(open('$PL/p1b-sources.json'));d=d.get('sources',d) if isinstance(d,dict) else d;x=d[0];print(x if isinstance(x,str) else x.get('id') or x.get('name') or x.get('source'))" 2>/dev/null)
+SRC=$(python3 -c "import json,sys;d=json.load(open('$PL/p1b-sources.json'));d=d.get('sources',d) if isinstance(d,dict) else d;s=[x if isinstance(x,str) else x.get('id') or x.get('name') or x.get('source') for x in d]; print('economy' if 'economy' in s else next((n for n in s if not n.startswith('table:')), s[0]))" 2>/dev/null)
 chk "pivot on a stock source ($SRC): rows by count()" cli pivot run --source "$SRC" --values "count()"
 chk "server smoke" cli server smoke
 say INFO "a rupaka API prefix (words, not a bare 404)"

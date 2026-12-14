@@ -12,7 +12,7 @@ run() { # $1 = with|without
   start_one "$H" "$E" "$DD" $P $C || { say FAIL "$1: server did not start"; RED=1; return; }
   cd "$H"; mint; export DRISHTI_USER=drishti-dev-admin
   cli() { python3 tools/drishti.py --settings "$E/dev.ini" "$@" --server "$S"; }
-  curl -s -m 30 -H "$TOKH" "$S/api/v1/pivot/sources" > "$PL/ai-$1-sources.json"; SRC=$(python3 -c "import json;d=json.load(open(\"$PL/ai-$1-sources.json\"));d=d.get(\"sources\",d) if isinstance(d,dict) else d;x=d[0];print(x if isinstance(x,str) else x.get(\"id\") or x.get(\"name\") or x.get(\"source\"))"); chk "$1: pivot on $SRC" cli pivot run --source "$SRC" --values "count()"
+  curl -s -m 30 -H "$TOKH" "$S/api/v1/pivot/sources" > "$PL/ai-$1-sources.json"; SRC=$(python3 -c "import json;d=json.load(open(\"$PL/ai-$1-sources.json\"));d=d.get(\"sources\",d) if isinstance(d,dict) else d;s=[x if isinstance(x,str) else x.get(\"id\") or x.get(\"name\") or x.get(\"source\") for x in d];print(\"economy\" if \"economy\" in s else next((n for n in s if not n.startswith(\"table:\")), s[0]))"); chk "$1: pivot on $SRC" cli pivot run --source "$SRC" --values "count()"
   for u in /api/v1/ai/models /api/v1/admin/ai; do
     code=$(curl -s -o "$PL/ai-$1.out" -w '%{http_code}' -m 20 -H "$TOKH" "$S$u"); say INFO "$1: GET $u -> $code $(head -c 300 "$PL/ai-$1.out" | tr '\n' ' ')"
     if [ "$1" = without ]; then grep -q -e "DRS-4019" -e "DRS-4015" -e '"enabled":false' "$PL/ai-$1.out" || { say FAIL "without: $u does not refuse in words (DRS-4015 off / DRS-4019)"; RED=1; }; else [ "$code" = 200 ] || say INFO "with: $u answered $code (no model configured is allowed, a bare 404 is not)"; fi
