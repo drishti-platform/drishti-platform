@@ -225,3 +225,12 @@ def test_batch_build_steps_install_rupaka_and_risk_and_the_framework_entry_gets_
     plan = [{"folder": "drishti", "name": "lanes", "run": "bash tools/drill.sh --lanes N-java", "heavy": "slot", "timeout": "5h"}]
     script = quick_batch.run_script(s, plan, tmp_path / "run", True, ROOT)
     assert "m2-fw" in script and "--exclude /com/ash/drishtiplatform/framework/" in script and "export RUN=" in script
+
+
+def test_a_leg_refuses_to_start_without_the_framework_maven_repository_and_the_env_defaults_it(tmp_path):
+    lib = ROOT / "drill" / "legs" / "lib.sh"
+    base = {"PATH": os.environ["PATH"], "DRILL_BENCH_ROOT": str(tmp_path), "DRILL_ROOT": str(tmp_path), "DRILL_LOG_DIR": str(tmp_path / "l"), "DRILL_STATE": str(tmp_path / "s"), "TMPDIR": str(tmp_path)}
+    r = subprocess.run(["bash", "-c", f". {lib}; echo reached"], capture_output=True, text=True, env=base)
+    assert r.returncode != 0 and "DRILL_FW_M2 is not set" in r.stderr and "reached" not in r.stdout     # cp -a "$EMPTY/." copies the root folder: it must never run
+    env_file = (ROOT / "drill" / "drill.env").read_text(encoding="utf-8")
+    assert ': "${DRILL_FW_M2:=$DRISHTI_LOCAL_MAVEN_REPO}"' in env_file

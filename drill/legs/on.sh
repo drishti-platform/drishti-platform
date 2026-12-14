@@ -11,7 +11,8 @@ JAR=$H/$(ls lib/drishti-server-*-exec.jar | head -1); export DRISHTI_HOME=$H
 chk "first-party list covers the stock modules and rupaka" java -jar "$JAR" module first-party modules --out modules/first-party.yaml
 chk "rupaka dmod verifies against the exec jar" java -jar "$JAR" module verify "modules/$(basename "$DM")" --conformance --first-party modules/first-party.yaml --project "$R/modules/rupaka"
 export DRISHTI_API_HOME=${DRISHTI_API_HOME:-$HOME/IdeaProjects/drishti-platform/drishti-api}   # the Python client (read only): its tests skip without it
-export APP_TEST_RUPAKA=$R DRISHTI_SERVERS_DIR=$ST/on-servers; chmod -R u+w "$DRISHTI_SERVERS_DIR" 2>/dev/null; rm -rf "$DRISHTI_SERVERS_DIR"; mkdir -p "$DRISHTI_SERVERS_DIR"
+# the servers folder sits under <home>/data/tmp/drill/servers: tests/snapshots.py turns that path into <test folder>/lane in the page text; any other folder shifts the admin pages that print it (the goldens failed in the ON leg for that alone)
+export APP_TEST_RUPAKA=$R DRISHTI_SERVERS_DIR=$H/data/tmp/drill/servers; chmod -R u+w "$DRISHTI_SERVERS_DIR" 2>/dev/null; rm -rf "$DRISHTI_SERVERS_DIR"; mkdir -p "$DRISHTI_SERVERS_DIR"
 export DRISHTI_LAKE_HASH=${DRISHTI_LAKE_HASH:-$(cd "$W" && python3 tools/drillkit/lake_cache.py hash)}
 export DRILL_SERVER_LAKE_HEAP=
 PYT="$DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs -m"
