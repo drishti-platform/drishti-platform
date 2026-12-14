@@ -79,6 +79,13 @@ def repo_folders(index: Path) -> list[str]:
     return list(dict.fromkeys(names + list(EXTRA)))
 
 
+def branch_overrides(index: Path) -> dict[str, list[str]]:
+    """Folder -> refs for a repository with a ``develop_branch`` in platform.yaml (drishti-math has no i11/develop): the set takes that branch, never main."""
+    import platform_lib as pl
+    cfg = pl.load(index / "platform.yaml")
+    return {spec["repo"]: [f"origin/{spec['develop_branch']}", spec["develop_branch"]] for spec in cfg["repos"].values() if "develop_branch" in spec}
+
+
 def resolve_ref(clone: Path, refs: list[str]) -> str | None:
     for ref in refs:
         r = subprocess.run(["git", "-C", str(clone), "rev-parse", "--verify", "-q", ref + "^{commit}"], capture_output=True, text=True)
@@ -102,7 +109,7 @@ def find_clone(parent: Path, name: str, base_url: str = "") -> Path | None:
     return None
 
 
-def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], base_url: str = "") -> dict[str, str]:
+def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], base_url: str = "", overrides: dict[str, list[str]] | None = None) -> dict[str, str]:
     """Detached clones at the sha the first resolvable ref names, found by repository name or origin URL (``find_clone``); a repository with no clone under ``parent`` is left out and said."""
     shas: dict[str, str] = {}
     for name in folders:
@@ -110,9 +117,10 @@ def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], bas
         if src is None:
             say(f"note: no clone of {name} under {parent}: not in this set")
             continue
-        sha = resolve_ref(src, refs)
+        want = (overrides or {}).get(name, refs)
+        sha = resolve_ref(src, want)
         if sha is None:
-            raise SystemExit(f"quick: {src} has none of {', '.join(refs)}")
+            raise SystemExit(f"quick: {src} has none of {', '.join(want)}")
         subprocess.run(["git", "clone", "-q", "--local", "--no-checkout", str(src), str(dest / name)], check=True, capture_output=True)
         subprocess.run(["git", "-C", str(dest / name), "checkout", "-q", "--detach", sha], check=True, capture_output=True)
         shas[name] = sha
@@ -332,7 +340,7 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
         say(f"{name}: Maven repository seeded from {seed} (without the framework group)")
     began = time.time()
     import platform_lib as pl
-    shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")))
+    shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")), branch_overrides(index))
     say(f"{name}: {len(shas)} clone(s) at {', '.join(sorted({s[:8] for s in shas.values()}))}")
     build: list[dict] = []
     if not skip_build:

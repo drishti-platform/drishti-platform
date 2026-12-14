@@ -20,6 +20,7 @@
       <parent>/drishti-tools/       tools      1st (everything else uses it)
       <parent>/drishti-rachana/     Rachana    2nd (needs tools)
       <parent>/drishti-lake/        Lake       3rd (needs tools)
+      <parent>/drishti-math/        Drishti Math 3b (from i11; needs nothing of the platform; the framework's compute module uses its jars)
       <parent>/drishti-api/         Drishti API 4th (the extension API: module API, plugin SPI, engine API and kit; needs tools, Rachana and Lake)
       <parent>/drishti-ai/          Drishti AI 5th (providers, guards, MCP client; the server compiles against its API)
       <parent>/drishti-platform-engines/  the platform engines 6th (Drishti's build copies their JARs into lib/engines)
@@ -113,6 +114,16 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-lake/java</workingDirectory>
                             <executable>${project.basedir}/drishti-lake/java/${mvnw}</executable>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>3b-math</id>
+                        <phase>validate</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/drishti-math/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-math/java/${mvnw}</executable>
                             <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>

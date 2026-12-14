@@ -29,6 +29,13 @@ repos:
     repo: drishti-elements
     build_dir: "-"
     install: false
+  # math: the maths library (needs nothing of the platform; the framework's compute module depends on its jars). develop_branch: --develop and the batch set use that branch for it (it has no i11/develop)
+  math:
+    repo: drishti-math
+    build_dir: java
+    install: true
+    since: i11
+    develop_branch: develop
   engine:
     repo: drishti-engine
     build_dir: java
@@ -86,7 +93,7 @@ mirror:
   drishti-genui-sample: the GenUI sample application
   drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module)
   drishti-modules: the business module catalogue
-  drishti-math: preview 0.1.0, not used by any product
+  drishti-math: high-performance maths (0.1.0-SNAPSHOT preview; the framework's drishti-compute uses it from i11)
   drishti-publication: decks, articles and posts (sources and built files); not a product, never built
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine

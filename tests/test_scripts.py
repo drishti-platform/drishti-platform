@@ -360,7 +360,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
             d.mkdir(parents=True, exist_ok=True)
             (d / "mvnw").write_text("")
             (d / "mvnw.cmd").write_text("")
-    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "engine", "api", "ai", "engines", "risk", "drishti", "genui"]
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "math", "engine", "api", "ai", "engines", "risk", "drishti", "genui"]
     names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
@@ -526,3 +526,35 @@ def test_mirror_clones_every_listed_repository_on_main(fake, monkeypatch):
 def test_real_mirror_lists_every_repository_of_repos():
     cfg = pl.load()
     assert {r["repo"] for r in cfg["repos"].values()} <= set(cfg["mirror"])
+
+
+MATH_YAML = YAML.replace("  two:\n    repo", """  mth:
+    repo: r-math
+    build_dir: java
+    install: true
+    since: i11
+    develop_branch: develop
+  two:\n    repo""")
+
+
+def test_develop_branch_repository_is_on_its_own_branch_and_left_out_of_older_releases():
+    cfg = pl.parse_yaml(MATH_YAML.format(base="x"))
+    refs = pl.refs_for(cfg, None, True, "i11/develop")
+    assert refs == {"one": "i11/develop", "mth": "develop", "two": "i11/develop", "top": "i11/develop"}
+    assert pl.refs_for(cfg, "rel", False) == {"one": "v1", "two": "v1", "top": "v1"}          # a release before i11 names no ref for it
+
+
+def test_platform_yaml_installs_math_before_the_framework():
+    cfg = pl.load()
+    names = list(cfg["repos"])
+    assert cfg["repos"]["math"]["repo"] == "drishti-math" and cfg["repos"]["math"]["install"] is True
+    assert names.index("math") < names.index("api") < names.index("drishti")
+    assert pl.refs_for(cfg, None, True, "i11/develop")["math"] == "develop"
+    assert "math" not in pl.refs_for(cfg, "i10b", False)
+
+
+def test_batch_set_takes_math_from_develop(tmp_path):
+    import quick_batch
+    cfg_index = Path(__file__).resolve().parent.parent
+    assert quick_batch.branch_overrides(cfg_index) == {"drishti-math": ["origin/develop", "develop"]}
+    assert "drishti-math" in quick_batch.repo_folders(cfg_index)

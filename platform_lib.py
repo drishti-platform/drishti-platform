@@ -86,11 +86,11 @@ def is_commit(ref: str) -> bool:
 
 
 def refs_for(cfg: dict, release: str | None, develop: bool, branch: str = "develop") -> dict:
-    """The ref (tag or branch) of every repository, in install order. ``develop``: every repository on ``branch``; a repository a later
+    """The ref (tag or branch) of every repository, in install order. ``develop``: every repository on ``branch`` (one with a ``develop_branch`` is on that branch: it has no branch per release); a repository a later
     release no longer pins (``until``) is left out."""
     names = list(cfg["repos"])
     if develop:
-        return {n: branch for n in names if "until" not in cfg["repos"][n]}
+        return {n: cfg["repos"][n].get("develop_branch", branch) for n in names if "until" not in cfg["repos"][n]}
     if not release:
         raise PlatformError("give --release <name> (or --develop); known: " + ", ".join(cfg["releases"]))
     release = resolve_release(cfg, release)
