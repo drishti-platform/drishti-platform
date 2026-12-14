@@ -16,6 +16,12 @@ export DRISHTI_LAKE_HASH=${DRISHTI_LAKE_HASH:-$(cd "$W" && python3 tools/drillki
 export DRILL_SERVER_LAKE_HEAP=
 PYT="$DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs -m"
 cd "$H" || exit 2
+if smoke; then
+  T=$(first_py_test "$H" drishti-console/tests/test_bi_studio_browser.py); [ -n "$T" ] || { say FAIL "smoke: no test collected"; exit 1; }
+  timeout 10m $DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs "$T" -n 0 > "$PL/on-smoke.log" 2>&1 && ran_tests "$PL/on-smoke.log" && say OK "smoke: $T" || { say FAIL "smoke: $T"; RED=1; }
+  rm -f modules/rupaka-*.dmod; java -jar "$JAR" module first-party modules --out modules/first-party.yaml >/dev/null 2>&1
+  exit $RED
+fi
 say INFO "ON group: console + browser tests that need the rupaka pages, -n 4 --dist loadfile, not serial"
 timeout 40m $PYT "requires_rupaka_pages and not needs_module_packs and not needs_banking_packs and not serial" drishti-console/tests -n 4 --dist loadfile > "$PL/on-main.log" 2>&1; rc1=$?; tail -5 "$PL/on-main.log" | tee -a "$PL/$LEG.transcript"
 # condition (d): test_bi_studio_browser.py must run (and be green) in this leg: it is a requires_rupaka_pages file; run it on its own as well

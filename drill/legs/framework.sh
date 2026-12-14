@@ -4,4 +4,11 @@
 # leg framework: the framework's own drill (tools/drill.sh), one run. DRILL_FW_MODE: --full (default) or --resume. The framework drill is the owner of its parts, journal and -rs.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=framework
 cd "$W" || exit 2
+if smoke; then
+  RED=0; T=$(first_java_test "$W/kernel/drishti-server"); echo "== smoke framework java $T"
+  ./mvnw -B -o test -pl kernel/drishti-server -am -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" -Ddrishti.engines.home="$DRISHTI_ENGINES_HOME" > "$PL/smoke-framework-java.log" 2>&1 && ran_tests "$PL/smoke-framework-java.log" || { echo "== smoke framework java FAILED"; RED=1; }
+  for d in drishti-console/tests tools/tests; do [ -d "$W/$d" ] || continue; T=$(first_py_test "$W" "$d"); [ -n "$T" ] || { echo "== smoke framework $d: nothing collected"; RED=1; continue; }
+    echo "== smoke framework $d $T"; "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "$T" > "$PL/smoke-framework-$(basename "$(dirname "$d")").log" 2>&1 && ran_tests "$PL/smoke-framework-$(basename "$(dirname "$d")").log" || { echo "== smoke framework $d FAILED"; RED=1; }; done
+  exit $RED
+fi
 exec tools/drill.sh "${DRILL_FW_MODE:---full}" --no-push --keep-going --mask-indexer

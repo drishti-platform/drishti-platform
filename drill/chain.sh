@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The release drill chain (i11 test plan, sections 1, 4 and 7): every leg in order, one journal line per leg, resumable. Versioned here, generic for every release.
 #
-#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--dry]
+#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
 #   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=6h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
@@ -17,6 +17,8 @@
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
+# --smoke        every leg, ONE test per part (each leg's own DRILL_SMOKE branch; a part that ran no test is red): implies --keep-going and --with-extras; journal and logs go to <DRILL_LOG_DIR>/smoke
+#                (the release journal is not touched); a quick proof that the chain, its environment and every leg still work (the B2 batch, the rehearsal's first look)
 # --resume       a leg whose last journal line has rc 0 on the SAME sha set is skipped, unless a leg before it ran again in this run
 # --from/--to/--only   run a range of legs;  --dry   check the environment, the leg files and the order, run nothing
 # Journal: <DRILL_LOG_DIR>/chain.journal.tsv, one tab-separated line per leg run: time, leg, sha-set digest, rc, seconds. Every run also appends a tier 3 line to the
@@ -26,12 +28,12 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LEGS=(libs framework homes p1b rupaka on app1 app2 ai cluster extras)
 HARD_STOP=" libs homes "
-KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
-usage() { sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; }
+SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
+usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) REL=${2:?--release needs a name (i11)}; shift;; --release=*) REL=${1#*=};;
-    --keep-going) KEEP=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;;
+    --keep-going) KEEP=1;; --smoke) SMOKE=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;;
     --from) FROM=${2:?}; shift;; --to) TO=${2:?}; shift;; --only) ONLY=${2:?}; shift;;
     -h|--help) usage; exit 0;; *) echo "chain: unknown option $1" >&2; usage >&2; exit 3;;
   esac; shift
@@ -46,6 +48,7 @@ set -a
 [ -z "${DRILL_SITE_ENV:-}" ] || . "$DRILL_SITE_ENV" || exit 3
 . "${DRILL_ENV_FILE:-$HERE/drill.env}" || exit 3
 set +a
+[ "$SMOKE" = 0 ] || { KEEP=1; EXTRAS=1; DRILL_LOG_DIR=$DRILL_LOG_DIR/smoke; export DRILL_LOG_DIR DRILL_SMOKE=1; }
 mkdir -p "$DRILL_LOG_DIR" "$DRILL_STATE" "${TMPDIR:=$DRILL_BENCH_ROOT/tmp}"; export TMPDIR
 JOURNAL=$DRILL_LOG_DIR/chain.journal.tsv; IDX="$(cd "$HERE/.." && pwd -P)"
 sha_set() { local d; for d in "$DRILL_ROOT"/*/; do [ -e "$d/.git" ] && echo "$(basename "$d") $(git -C "$d" rev-parse HEAD 2>/dev/null)"; done | sort | sha1sum | cut -c1-12; }

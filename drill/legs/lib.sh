@@ -22,3 +22,8 @@ stop_one() { ( cd "$1" && DRISHTI_ENVS=$2 python3 tools/drishti.py --settings "$
 errors() { cat "$1"/logs/*.log 2>/dev/null | grep -c " ERROR "; }
 # a dev-admin bearer token (HS256, the dev secret): export DRISHTI_TOKEN for the CLI and TOKH for curl
 mint() { export DRISHTI_TOKEN=$(cd "$W" && python3 -c "import sys;sys.path.insert(0,'tools/launch');import clusterctl,os;print(clusterctl.token('drishti-dev-admin',os.environ['DRISHTI_TOKEN_SECRET'],3000))"); TOKH="Authorization: Bearer $DRISHTI_TOKEN"; }
+# --- smoke (chain.sh --smoke exports DRILL_SMOKE=1): every leg runs, each part with ONE test; a part that ran no test is red, never a skip
+smoke() { [ "${DRILL_SMOKE:-0}" = 1 ]; }
+first_java_test() { find "$1" -path '*/src/test/java/*' -name '*Test.java' 2>/dev/null | sort | head -1 | sed 's#.*/##; s#\.java$##'; }
+first_py_test() { local d=$1; shift; ( cd "$d" && "$DRISHTI_PYTHON" -m pytest --co -q -p no:cacheprovider "$@" 2>/dev/null | grep '::' | head -1 ); }
+ran_tests() { grep -Eq "Tests run: [1-9]|[1-9][0-9]* passed" "$1"; }      # a log that shows at least one test passed

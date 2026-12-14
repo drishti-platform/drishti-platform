@@ -226,6 +226,8 @@ LANE="$(cd "$LANE" && pwd -P)" || return 1
 home() {{ if [ -d "$LANE/$1" ]; then echo "$LANE/$1"; else echo "$B/src/$1"; fi; }}
 export BATCH="$B" DRISHTI_BATCH="{doc['batch']}"
 export DRISHTI_ENVS="$LANE/envs"; mkdir -p "$DRISHTI_ENVS"
+# the set is read only: whatever writes under a framework's data folder (app.py pack, Genomics' conformance) writes into the run folder (command line > environment > settings file > default)
+export DRISHTI_DATA_DIR="${{DRISHTI_DATA_DIR:-$LANE/data}}"; mkdir -p "$DRISHTI_DATA_DIR"
 case "${{TMPDIR:-/tmp}}" in /tmp|/tmp/*) export TMPDIR="$HOME/drishti-bench-scratch/tmp";; esac; mkdir -p "${{TMPDIR:-$HOME/drishti-bench-scratch/tmp}}"
 export TMPDIR="${{TMPDIR:-$HOME/drishti-bench-scratch/tmp}}"
 export DRISHTI_PYTHON="${{DRISHTI_PYTHON:-{python}}}"
@@ -316,6 +318,10 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     set_dir.mkdir()
     (set_dir / "src").mkdir()
     (set_dir / "m2").mkdir()
+    seed = (os.environ.get("DRISHTI_BATCH_M2_SEED") or "").strip()      # a Maven repository to start from (offline machines): copied once, never written
+    if seed and Path(seed).is_dir():
+        subprocess.run(["cp", "-a", seed + "/.", str(set_dir / "m2")], check=True)
+        say(f"{name}: Maven repository seeded from {seed}")
     began = time.time()
     import platform_lib as pl
     shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")))
