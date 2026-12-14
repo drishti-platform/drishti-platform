@@ -42,7 +42,19 @@ def current_ref(folder: Path) -> str:
     return out.stdout.strip() or "?"
 
 
-def maven_command(build_dir: Path, goal: str, skip_tests: bool, repo_local: Path | None) -> list[str]:
+def api_version(parent: Path, cfg: dict) -> str | None:
+    """The version of the Drishti API checkout beside the others (its pom's own <version>), or None when there is none."""
+    spec = cfg["repos"].get("api")
+    pom = parent / spec["repo"] / spec["build_dir"] / "pom.xml" if spec else None
+    if pom is None or not pom.is_file():
+        return None
+    import xml.etree.ElementTree as ET
+    root = ET.parse(pom).getroot()
+    node = root.find("{http://maven.apache.org/POM/4.0.0}version")
+    return node.text.strip() if node is not None and node.text else None
+
+
+def maven_command(build_dir: Path, goal: str, skip_tests: bool, repo_local: Path | None, extra: list[str] | None = None) -> list[str]:
     wrapper = build_dir / ("mvnw.cmd" if os.name == "nt" else "mvnw")
     if not wrapper.is_file():
         raise pl.PlatformError(f"{wrapper} not found (is the repository complete?)")
@@ -54,7 +66,7 @@ def maven_command(build_dir: Path, goal: str, skip_tests: bool, repo_local: Path
         cmd.append("-DskipTests")
     if repo_local:
         cmd.append(f"-Dmaven.repo.local={repo_local}")
-    return cmd
+    return cmd + list(extra or [])
 
 
 def maven_env(build_dir: Path, environ: dict | None = None) -> dict:
@@ -81,7 +93,10 @@ def plan(cfg: dict, parent: Path, skip_tests: bool, repo_local: Path | None, nam
             continue
         folder = parent / spec["repo"]
         build_dir = folder / spec["build_dir"] if spec["build_dir"] else folder
-        steps.append((name, build_dir, maven_command(build_dir, "install" if spec["install"] else "verify", skip_tests, repo_local)))
+        extra = []
+        if "follows_api" in spec and api_version(parent, cfg):          # the library builds against the API checkout beside it, not the version its pom names (the drill does the same: DRILL_API_VERSION)
+            extra.append(f"-D{spec['follows_api']}={api_version(parent, cfg)}")
+        steps.append((name, build_dir, maven_command(build_dir, "install" if spec["install"] else "verify", skip_tests, repo_local, extra)))
     return steps
 
 

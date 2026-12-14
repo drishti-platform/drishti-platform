@@ -47,11 +47,13 @@ repos:
     build_dir: java
     install: true
     since: i10   # the extension API 1.0 (module API, plugin SPI, engine API and kit, Python SDK), one version; in preparation (branch i10/api-split)
+  # ai follows_api: build_all passes -D<that property>=<version of the API checkout beside it>, so the library compiles against that API (the drill does the same with DRILL_API_VERSION)
   ai:
     repo: drishti-ai
     build_dir: java
     install: true
     since: i10   # Drishti AI: providers, guards, MCP client and tool packs, out of the kernel; the server compiles against its API and the exec jar carries it unless -Ddrishti.ai.skip=true
+    follows_api: drishti.api.version
   engines:
     repo: drishti-platform-engines
     build_dir: java

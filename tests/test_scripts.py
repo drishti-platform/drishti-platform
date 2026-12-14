@@ -558,3 +558,18 @@ def test_batch_set_takes_math_from_develop(tmp_path):
     cfg_index = Path(__file__).resolve().parent.parent
     assert quick_batch.branch_overrides(cfg_index) == {"drishti-math": ["origin/develop", "develop"]}
     assert "drishti-math" in quick_batch.repo_folders(cfg_index)
+
+
+def test_ai_is_built_against_the_api_checkout_beside_it(tmp_path):
+    cfg = pl.load()
+    api = tmp_path / "drishti-api" / "java"
+    api.mkdir(parents=True)
+    (api / "pom.xml").write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><parent><version>9</version></parent><version>3.4.5</version></project>')
+    for spec in cfg["repos"].values():
+        if spec["build_dir"] != "-":
+            d = tmp_path / spec["repo"] / spec["build_dir"]
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "mvnw").write_text("")
+            (d / "mvnw.cmd").write_text("")
+    steps = {n: c for n, _, c in build_all.plan(cfg, tmp_path, True, None)}
+    assert "-Ddrishti.api.version=3.4.5" in steps["ai"] and not any("api.version" in a for a in steps["api"])
