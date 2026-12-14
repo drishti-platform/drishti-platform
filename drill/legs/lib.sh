@@ -2,7 +2,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # sourced by the legs of drill/chain.sh (p1b, on, ai, cluster, extras); chain.sh has sourced drill/drill.env with every variable exported. Never touches ~/drishti-envs: every leg has its own settings folder (DRISHTI_ENVS + --envs-dir).
 case "$-" in *e*) ;; esac
-: "${DRILL_BENCH_ROOT:?run the legs through drill/chain.sh (it loads drill/drill.env)}" "${DRILL_ROOT:?DRILL_ROOT is not set}"
+: "${DRILL_BENCH_ROOT:?run the legs through drill/chain.sh (it loads drill/drill.env)}" "${DRILL_ROOT:?DRILL_ROOT is not set}" "${DRILL_FW_M2:?DRILL_FW_M2 is not set: a leg copies it, and cp -a of an empty name copies the root folder}"
 B=$DRILL_BENCH_ROOT; D=$DRILL_LOG_DIR; PL=$D/proof-legs; ST=$DRILL_STATE; mkdir -p "$PL" "$ST" "$TMPDIR"
 W=$DRILL_ROOT/drishti
 export DRISHTI_TOKEN_SECRET=drishti-dev-only-token-secret-change-me-0123456789    # the DEV secret (doctor needs it to run the application check)
