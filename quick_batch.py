@@ -142,6 +142,10 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
         if (src / app).is_dir():
             # banking requires the rupaka module: its pack names the rupaka checkout (packed by the step before)
             steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": {**env, "DRISHTI_RUPAKA_HOME": str(src / "drishti-rupaka")}, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
+            if app == "drishti-rupaka":      # banking's tests need the rupaka jar in the Maven repository (the rupaka leg's install step)
+                steps.append({"step": "install-drishti-rupaka", "cwd": str(src / app), "env": env, "kind": "incremental",
+                              "run": f"mvn -B -o -Drevision=$(sed -n 's/^-Drevision=//p' .mvn/maven.config) -s {shlex.quote(str(src / 'drishti' / 'sdk' / 'settings.xml'))} -Dmaven.repo.local={shlex.quote(str(m2))} "
+                                     f"-Ddrishti.framework={shlex.quote(str(src / 'drishti'))} install -DskipTests -pl :drishti-rupaka -am"})
     return steps
 
 
@@ -320,8 +324,9 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     (set_dir / "m2").mkdir()
     seed = (os.environ.get("DRISHTI_BATCH_M2_SEED") or "").strip()      # a Maven repository to start from (offline machines): copied once, never written
     if seed and Path(seed).is_dir():
-        subprocess.run(["cp", "-a", seed + "/.", str(set_dir / "m2")], check=True)
-        say(f"{name}: Maven repository seeded from {seed}")
+        # not the framework group: the set builds those artefacts (a stale same-version jar there masks the build, e.g. the pre-rename items package)
+        subprocess.run(["rsync", "-a", "--exclude", "/com/ash/drishtiplatform/framework/", seed + "/", str(set_dir / "m2") + "/"], check=True)
+        say(f"{name}: Maven repository seeded from {seed} (without the framework group)")
     began = time.time()
     import platform_lib as pl
     shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")))
