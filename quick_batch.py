@@ -157,6 +157,10 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
                 steps.append({"step": "install-drishti-rupaka", "cwd": str(src / app), "env": env, "kind": "incremental",
                               "run": f"mvn -B -o -Drevision=$(sed -n 's/^-Drevision=//p' .mvn/maven.config) -s {shlex.quote(str(src / 'drishti' / 'sdk' / 'settings.xml'))} -Dmaven.repo.local={shlex.quote(str(m2))} "
                                      f"-Ddrishti.framework={shlex.quote(str(src / 'drishti'))} install -DskipTests -pl :drishti-rupaka -am"})
+    # the ONE shared demo lake, built once in the set's own clone before any part runs (never beside fw-lanes, whose pre-check refuses running Java)
+    steps.append({"step": "shared-lake", "cwd": str(src / "drishti"), "kind": "incremental",
+                  "env": {**env, "DRISHTI_LAKE_CACHE": os.environ.get("DRISHTI_LAKE_CACHE") or str(Path.home() / "drishti-bench-scratch" / "lake-cache"), "PYTHONDONTWRITEBYTECODE": "1"},
+                  "run": "python3 tools/drillkit/lake_cache.py shared"})
     return steps
 
 
@@ -213,7 +217,7 @@ def collect(set_dir: Path, name: str, ref: str, shas: dict[str, str], build: lis
             h, n = gl.tree_hash(tree, roots[0])
             pack["elements"] = {"label": roots[0].rsplit("/", 1)[-1], "tree_sha256": h}
     doc["pack"] = pack
-    lake = {"hash": None, "wheel_ref": None, "wheel_sha256": None}
+    lake = {"hash": None, "built": None, "wheel_ref": None, "wheel_sha256": None}
     pin = fw / "lib" / "lake-wheel.pin"
     if pin.is_file():
         kv = dict(re.findall(r"^(\w+)=(\S+)", pin.read_text(encoding="utf-8"), re.M))
@@ -222,6 +226,10 @@ def collect(set_dir: Path, name: str, ref: str, shas: dict[str, str], build: lis
     if lc.is_file():
         r = subprocess.run([python or sys.executable, str(lc), "hash"], cwd=fw, capture_output=True, text=True, timeout=120)
         lake["hash"] = r.stdout.strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else None
+        # the shared-lake build step's folder: `check` prints it when the lake is built for this hash (rc 1: not built, None)
+        c = subprocess.run([python or sys.executable, str(lc), "check"], cwd=fw, capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "DRISHTI_LAKE_CACHE": os.environ.get("DRISHTI_LAKE_CACHE") or str(Path.home() / "drishti-bench-scratch" / "lake-cache")})
+        lake["built"] = c.stdout.strip().splitlines()[-1] if c.returncode == 0 and c.stdout.strip() else None
     doc["lake"] = lake
     doc["m2"] = "m2"
     doc["build"] = build

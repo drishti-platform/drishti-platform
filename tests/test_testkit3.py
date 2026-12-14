@@ -221,7 +221,9 @@ def test_batch_build_steps_install_rupaka_and_risk_and_the_framework_entry_gets_
         (s / "src" / r).mkdir(parents=True)
     (s / "src" / "drishti-risk" / "java").mkdir(parents=True)
     names = [x["step"] for x in quick_batch.build_steps(ROOT, s)]
-    assert names == ["chain", "sdk", "install-drishti-risk", "pack-drishti-rupaka", "install-drishti-rupaka", "pack-drishti-banking"]
+    assert names == ["chain", "sdk", "install-drishti-risk", "pack-drishti-rupaka", "install-drishti-rupaka", "pack-drishti-banking", "shared-lake"]
+    last = quick_batch.build_steps(ROOT, s)[-1]
+    assert last["cwd"] == str(s / "src" / "drishti") and "DRISHTI_LAKE_CACHE" in last["env"] and last["run"].endswith("lake_cache.py shared")
     plan = [{"folder": "drishti", "name": "lanes", "run": "bash tools/drill.sh --lanes N-java", "heavy": "slot", "timeout": "5h"}]
     script = quick_batch.run_script(s, plan, tmp_path / "run", True, ROOT)
     assert "m2-fw" in script and "--exclude /com/ash/drishtiplatform/framework/" in script and "export RUN=" in script
@@ -234,3 +236,30 @@ def test_a_leg_refuses_to_start_without_the_framework_maven_repository_and_the_e
     assert r.returncode != 0 and "DRILL_FW_M2 is not set" in r.stderr and "reached" not in r.stdout     # cp -a "$EMPTY/." copies the root folder: it must never run
     env_file = (ROOT / "drill" / "drill.env").read_text(encoding="utf-8")
     assert ': "${DRILL_FW_M2:=$DRISHTI_LOCAL_MAVEN_REPO}"' in env_file
+
+
+def test_on_leg_names_test_files_that_exist_in_the_framework():
+    import re
+    fw = os.environ.get("DRISHTI_FRAMEWORK")
+    if not fw or not Path(fw).is_dir():
+        import pytest
+        pytest.skip("DRISHTI_FRAMEWORK is not set: the framework checkout the legs name tests of")
+    for leg in sorted((ROOT / "drill" / "legs").glob("*.sh")):
+        for rel in sorted(set(re.findall(r"drishti-console/tests/[\w./-]+\.py", leg.read_text(encoding="utf-8")))):
+            assert (Path(fw) / rel).is_file(), f"{leg.name} names {rel}, which the framework does not have"
+
+
+def test_lib_removes_settings_overrides_and_keeps_harness_variables(tmp_path):
+    lib = ROOT / "drill" / "legs" / "lib.sh"
+    env = {"PATH": os.environ["PATH"], "DRISHTI_CONSOLE__PLUGINS__DIRS": "x", "DRISHTI_PYTHON": "y", "DRILL_BENCH_ROOT": str(tmp_path), "DRILL_ROOT": str(tmp_path),
+           "DRILL_FW_M2": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "l"), "DRILL_STATE": str(tmp_path / "s"), "TMPDIR": str(tmp_path / "t"), "LEG": "t"}
+    r = subprocess.run(["bash", "-c", f'. {lib}; echo "${{DRISHTI_CONSOLE__PLUGINS__DIRS-unset}} $DRISHTI_PYTHON"'], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip().splitlines()[-1] == "unset y" and "removed from the environment: DRISHTI_CONSOLE__PLUGINS__DIRS" in r.stdout
+
+
+def test_start_one_stops_what_it_started_when_the_start_fails():
+    lib = (ROOT / "drill" / "legs" / "lib.sh").read_text(encoding="utf-8")
+    body = lib.split("start_one() {", 1)[1].split("stop_one() {", 1)[0]
+    assert body.count('stop_one "$H" "$E" "$DD"') == 2 and 'ports_free "$P" "$C"' in body
+    assert "ports_free $P $C" in (ROOT / "drill" / "legs" / "p1b.sh").read_text(encoding="utf-8")
