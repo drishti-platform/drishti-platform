@@ -5,8 +5,8 @@
 LEG=extras; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 R=$DRILL_ROOT; M2=$DRISHTI_LOCAL_MAVEN_REPO; HS=$HOME/.cache/drishti-lanes/heavy.sh
 if smoke; then
-  T=$(first_java_test "$R/drishti-rachana/java"); say INFO "smoke rachana $T"
-  ( cd "$R/drishti-rachana/java" && ./mvnw -B -o test -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$M2" > "$PL/smoke-rachana.log" 2>&1 ) && ran_tests "$PL/smoke-rachana.log" || { say FAIL "smoke rachana"; RED=1; }
+  F=$(find "$R/drishti-rachana/java" -path '*/src/test/java/*' -name '*Test.java' | sort | head -1); T=$(basename "$F" .java); MOD=${F%%/src/test/*}; MOD=${MOD#"$R/drishti-rachana/java/"}; say INFO "smoke rachana $T ($MOD)"
+  ( cd "$R/drishti-rachana/java" && ./mvnw -B -o test -pl "$MOD" -am -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$M2" > "$PL/smoke-rachana.log" 2>&1 ) && ran_tests "$PL/smoke-rachana.log" || { say FAIL "smoke rachana"; RED=1; }
   T=$(first_py_test "$R/drishti-genui-sample" .); say INFO "smoke genui $T"
   ( cd "$R/drishti-genui-sample" && "$DRISHTI_PYTHON" -m pytest -q -p no:cacheprovider -rfEs "${T:-nothing-collected}" > "$PL/smoke-genui.log" 2>&1 ) && ran_tests "$PL/smoke-genui.log" || { say FAIL "smoke genui"; RED=1; }
   exit $RED
