@@ -6,8 +6,10 @@
     python3 quick.py commit [--repo DIR] [--parent DIR] [--base REF] [--all-guards] [--jar]   tier 0: before every commit, under 60 s, no JVM, no server
     python3 quick.py merge [--repo DIR] [--base REF] [--prefix P] [--no-heavy] [--no-doctor] [--dry-run]   tier 1: the repository's merge entries, in a heavy slot where they ask for one
     python3 quick.py batch --build [--parent DIR] [--ref REF] [--skip-build] [--dry-run]       tier 2: build the chain ONCE, publish i11-batch/B<nn> (BATCH.json, env.sh)
+    python3 quick.py batch --run [--set DIR] [--only REPO,...] [--foreground] [--dry-run]       tier 2: run every repository's ``batch`` entries on that set, detached, logs in i11-batch/logs/
     python3 quick.py doctor [--repo DIR]                                                       refuse, with the reason, when the lane is not fit to run a gate
     python3 quick.py report [--since DAYS] [--lane L] [--json]                                  the measures (metrics.jsonl) and the batch set $BATCH
+    python3 quick.py skips LOG|XML|DIR... [--repo DIR]                                                a skip that tools/skips-known.txt does not list, or a skip for a missing artefact, is a red
     python3 quick.py list TIER [--repo DIR]                                                    print the entries of generators | commit | merge | batch
 
 ``commit`` runs, in this order: (a) every ``generators`` entry of the repository's gates.yaml (its ``--check`` line; an entry that needs the
@@ -53,6 +55,7 @@ sys.path.insert(0, str(HERE / "guards"))
 import guard_lib as gl  # noqa: E402
 import quick_batch  # noqa: E402
 import quick_metrics  # noqa: E402
+import quick_skips  # noqa: E402
 
 TIERS = ("generators", "commit", "merge", "batch")
 BUDGET_S = 60
@@ -195,6 +198,25 @@ def run_guard(guard: str, root: Path, name: str, parent: Path | None, all_guards
     return not mine, detail
 
 
+SLOW = re.compile(r"conformance|teavm|browser|playwright|build_js|\bverify\b", re.I)
+CROSS_REPO_GUARDS = ("sutra-levels", "pins", "vendor-refs", "pack-sha", "leg-commands")
+
+
+def slow_reason(entry: dict) -> str | None:
+    """Why a ``commit`` entry is not tier 0 (budget 60 s): it says ``tier: 1``, or its name or run line names a conformance, TeaVM, browser or
+    build suite (js-bundles-conformance ran 287 s). The merge list holds the same suite; tier 1 runs it."""
+    if str(entry.get("tier", "0")) in ("1", "merge"):
+        return "tier 1 (merge): the entry says so"
+    if SLOW.search(str(entry.get("name", "")) + " " + str(entry.get("run", ""))):
+        return "tier 1 (merge): a conformance / TeaVM / browser suite is slower than the 60 s of tier 0"
+    return None
+
+
+def missing_repos(root: Path, name: str, parent: Path) -> list[str]:
+    """The repositories the cross-repository guards compare that are not under ``parent`` (this repository, at ``root``, never counts)."""
+    return [n for n in gl.FOLDERS if n != name and not (parent / n).is_dir()]
+
+
 def step_entries(run: Run, root: Path, entries: list[dict], changed: list[str], jar: bool, label: str, parent: Path | None = None, all_guards: bool = False) -> None:
     name = root.name
     for e in entries:
@@ -202,7 +224,7 @@ def step_entries(run: Run, root: Path, entries: list[dict], changed: list[str], 
         paths = e.get("paths")
         if paths and not any(glob_match(g, p) for g in (paths if isinstance(paths, list) else [paths]) for p in changed):
             continue
-        why = runnable(e, jar, root)
+        why = runnable(e, jar, root) or (slow_reason(e) if label == "commit" else None)
         if why:
             run.add(f"{label} {e['name']}", "skipped", 0, why)
             continue
@@ -269,6 +291,11 @@ def cmd_commit(a) -> int:
     gates = load_gates(root)
     name = gates["repo"]
     parent = Path(a.parent or os.environ.get("DRISHTI_PARENT") or root.parent)
+    cross = [e for e in gates.get("commit") or [] if str(e.get("run", "")).startswith("guard ") and str(e["run"]).split(None, 1)[1].strip() in CROSS_REPO_GUARDS and not slow_reason(e)]
+    explicit = bool(a.parent or os.environ.get("DRISHTI_PARENT"))
+    if (a.all_guards or (explicit and cross)) and len(gone := missing_repos(root, name, parent)) == len([n for n in gl.FOLDERS if n != name]):
+        say(f"quick: {parent} holds none of the repositories the guards compare: {', '.join(gone)} (a guard over nothing passes for no reason; point --parent at the folder of the clones)")
+        return 2
     changed = changed_paths(root, a.base)
     say(f"{name}: {len(changed)} changed path(s)")
     began, run = time.time(), Run()
@@ -382,10 +409,38 @@ def cmd_merge(a) -> int:
     return 1 if run.failed else 0
 
 
+def batch_plan(set_dir: Path, only: list[str] | None = None) -> list[dict]:
+    """Every ``batch`` entry of every clone of the set: {repo, folder, name, run, heavy, timeout, refuse}. An entry whose ``needs`` are unmet is planned with ``refuse``
+    (the run records it as FAILED: a batch that did not run its suite is not a pass). The set's own environment (env.sh) holds the jar and the homes."""
+    plan: list[dict] = []
+    src = set_dir / "src"
+    added = [v for v in quick_batch.HOMES if v not in os.environ]      # env.sh exports every home of the set: a `needs: env:DRISHTI_*_HOME` is met in the run
+    os.environ.update({v: str(src) for v in added})
+    for folder in sorted(p for p in src.iterdir() if (p / "tools" / "gates.yaml").is_file()) if src.is_dir() else []:
+        if only and folder.name not in only:
+            continue
+        gates = load_gates(folder)
+        for e in gates.get("batch") or []:
+            why = runnable(e, True, folder, "merge")
+            plan.append({"repo": gates["repo"], "folder": folder.name, "name": e["name"], "run": str(e["run"]).strip(), "heavy": str(e.get("heavy") or "slot"),
+                         "timeout": os.environ.get("DRISHTI_BATCH_TIMEOUT") or str(e.get("timeout") or "90m"), "refuse": why})
+    for v in added:
+        os.environ.pop(v, None)
+    return plan
+
+
 def cmd_batch(a) -> int:
-    if not a.build:
-        raise SystemExit("quick: batch needs --build (the only batch action; the batch entries of a repository are listed by `list batch`)")
     index = HERE
+    if a.run:
+        set_dir = Path(a.set or os.environ.get("BATCH") or quick_batch.BATCH_ROOT / "current").resolve()
+        if not (set_dir / "BATCH.json").is_file():
+            raise SystemExit(f"quick: {set_dir} is not a batch set (no BATCH.json): run `quick.py batch --build` first")
+        plan = batch_plan(set_dir, [x for x in (a.only or "").split(",") if x])
+        if not plan:
+            raise SystemExit(f"quick: no repository of {set_dir} lists a batch entry")
+        return quick_batch.run_set(index, set_dir, plan, Path(a.logs) if a.logs else None, not a.no_heavy, a.foreground, a.dry_run, os.environ.get("DRISHTI_PYTHON"))
+    if not a.build:
+        raise SystemExit("quick: batch needs --build (make the set) or --run (run the repositories' batch entries on it)")
     parent = Path(a.parent or os.environ.get("DRISHTI_PARENT") or index.parent)
     refs = ([a.ref] if a.ref else []) + ["origin/i11/develop", "origin/i10/develop", "origin/main"]
     began = time.time()
@@ -411,6 +466,24 @@ def cmd_metric(a) -> int:
     line = quick_metrics.append(a.tier, a.repository, a.sha or "", a.run_s, a.rc, a.wait_s, a.build_kind, a.lane)
     print(json.dumps(line) if line else "quick: no metrics folder, nothing written")
     return 0
+
+
+def cmd_skips(a) -> int:
+    root = repo_root(a.repo)
+    logs = [Path(x) for x in a.logs]
+    missing_files = [str(x) for x in logs if not (x.is_file() or x.is_dir())]
+    if missing_files:
+        raise SystemExit("quick: no such log: " + ", ".join(missing_files))
+    skips = quick_skips.collect(logs)
+    known = quick_skips.load_known(root / "tools" / "skips-known.txt")
+    unknown, missing = quick_skips.judge(skips, known)
+    say(f"{len(skips)} distinct skip(s); {len(known)} known entr{'y' if len(known) == 1 else 'ies'} in {root.name}/tools/skips-known.txt")
+    for u in unknown:
+        say("UNKNOWN SKIP (a red): " + u)
+    for m in missing:
+        say("SKIP FOR A MISSING ARTEFACT (a red in a batch or release run): " + m)
+    say("ok" if not unknown and not missing else f"FAILED: {len(unknown)} unknown, {len(missing)} for a missing artefact")
+    return 1 if unknown or missing else 0
 
 
 def cmd_list(a) -> int:
@@ -499,6 +572,9 @@ def main(argv=None) -> int:
     c.add_argument("--no-generators", action="store_true")
     d = sub.add_parser("doctor", help="refuse, with the reason, when the lane is not fit to run a gate")
     d.add_argument("--repo")
+    sk = sub.add_parser("skips", help="compare the skips of a pytest -rs log or JUnit file with tools/skips-known.txt (an unknown skip is a red)")
+    sk.add_argument("logs", nargs="+")
+    sk.add_argument("--repo")
     li = sub.add_parser("list", help="print the entries of a tier")
     li.add_argument("tier", choices=TIERS)
     li.add_argument("--repo")
@@ -509,8 +585,13 @@ def main(argv=None) -> int:
     m.add_argument("--no-heavy", action="store_true", help="run the entries directly, not through heavy.sh (a test, or a light entry)")
     m.add_argument("--no-doctor", action="store_true")
     m.add_argument("--dry-run", action="store_true", help="print what would run")
-    b = sub.add_parser("batch", help="tier 2: build the batch set")
+    b = sub.add_parser("batch", help="tier 2: build the batch set, or run the repositories' batch entries on it")
     b.add_argument("--build", action="store_true")
+    b.add_argument("--run", action="store_true", help="run every repository's `batch` entries on the set, detached; logs and summary.tsv in --logs")
+    b.add_argument("--set", help="the set to run on (default $BATCH, else i11-batch/current)")
+    b.add_argument("--only", help="comma-separated repository folders (default: every repository of the set that lists batch entries)")
+    b.add_argument("--logs", help="the run's log folder (default i11-batch/logs/<set>-<time>)")
+    b.add_argument("--foreground", action="store_true", help="wait for the run (a test, or the lead's own terminal) instead of detaching")
     b.add_argument("--parent", help="the folder holding the clones the set is cloned from (default: next to the index; DRISHTI_PARENT)")
     b.add_argument("--ref", help="the first ref tried in every clone (then origin/i11/develop, origin/i10/develop, origin/main)")
     b.add_argument("--root", help="the folder of the sets (default ~/drishti-bench-scratch/i11-batch; DRISHTI_BATCH_ROOT)")
@@ -525,7 +606,7 @@ def main(argv=None) -> int:
     r.add_argument("--batch", help="a batch set folder (default $BATCH, else i11-batch/current)")
     r.add_argument("--json", action="store_true")
     mt = sub.add_parser("metric", help="append one line to metrics.jsonl (for a runner that is not quick.py)")
-    mt.add_argument("--tier", required=True, choices=("0", "1", "2"))
+    mt.add_argument("--tier", required=True, choices=("0", "1", "2", "3"), help="0 commit, 1 merge, 2 batch, 3 release (rehearsal, drill chain)")
     mt.add_argument("--repository", required=True)
     mt.add_argument("--run-s", type=float, required=True)
     mt.add_argument("--rc", type=int, default=0)
@@ -534,7 +615,7 @@ def main(argv=None) -> int:
     mt.add_argument("--lane")
     mt.add_argument("--build-kind", default="none", choices=("none", "incremental", "chain", "reactor"))
     a = ap.parse_args(argv)
-    return {"commit": cmd_commit, "merge": cmd_merge, "batch": cmd_batch, "doctor": cmd_doctor, "list": cmd_list, "report": cmd_report, "metric": cmd_metric}[a.cmd](a)
+    return {"commit": cmd_commit, "merge": cmd_merge, "batch": cmd_batch, "doctor": cmd_doctor, "list": cmd_list, "report": cmd_report, "metric": cmd_metric, "skips": cmd_skips}[a.cmd](a)
 
 
 if __name__ == "__main__":

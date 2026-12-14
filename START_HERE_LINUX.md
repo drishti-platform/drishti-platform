@@ -16,7 +16,7 @@ Ask your IT team to install these once, if they are not already there:
   never makes an environment itself: run the commands below with the Python you chose.
 - **IntelliJ IDEA** and **PyCharm** (the free Community editions are enough).
 - Step 3 needs the company network (it fetches the build tools once).
-- **At least 20 GB free** on the disk that holds the `drishti-platform` folder (the VaR engine checks before it builds its working files).
+- **At least 20 GB free** on the disk that holds the `drishti-platform` folder (the server checks before it builds its working files).
 
 **Two programs; the launcher groups say which program and which part.** IntelliJ IDEA runs the Java side: groups **IntelliJ-platform-build**
 (the platform build) and **IntelliJ-drishti-build / -run / -test** (Drishti). PyCharm runs the Python side: groups **PyCharm-console-setup / -data / -run / -check** (the console
@@ -136,7 +136,7 @@ Setup's `[FAIL]` lines, the ones people meet most:
 | `[FAIL] wheel pack … is still zipped` | the wheels zip was not unzipped | unzip it into `/home/<you>/drishti-wheels` (step 2.2) |
 | `build all` in **Next steps** | the server is not built yet | step 3 (or `python3.13 build_all.py --skip-tests`), then setup again |
 | `[FAIL] java …` | no Java 21, or an older one | install Java 21 and set `JAVA_HOME` |
-| VaR answers *not enough free disk* | less than 20 GB free | free some space (or set `drishti.disk.min-free-gb=10` in `drishti-envs/dev.ini`) |
+| a load or build answers *not enough free disk* | less than 20 GB free | free some space (or set `drishti.disk.min-free-gb=10` in `drishti-envs/dev.ini`) |
 
 Otherwise take a photo or screenshot of the whole window and send it to your Drishti contact. The step number above helps. More detail for
 technical readers: `IDE_GUIDE.md` (beside this file) and `drishti/docs/guides/IDE_GUIDE.md`. Running Drishti

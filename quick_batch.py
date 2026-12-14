@@ -41,11 +41,11 @@ BATCH_ROOT = Path.home() / "drishti-bench-scratch" / "i11-batch"
 HEAVY = Path.home() / ".cache" / "drishti-lanes" / "heavy.sh"
 KEEP = 2
 #: repositories of the set beyond platform.yaml's ``repos`` (the index itself and the applications)
-EXTRA = ("drishti-platform", "drishti-banking", "drishti-rupaka", "drishti-genomics")
+EXTRA = ("drishti-platform", "drishti-banking", "drishti-rupaka", "drishti-genomics", "drishti-risk")      # drishti-risk: Banking's own pin (0.2.6); the framework drill needs it built (tck/recorded, engine JARs)
 #: env.sh variable -> repository folder (a lane that has its own worktree of the repository uses that)
 HOMES = {"DRISHTI_FRAMEWORK": "drishti", "DRISHTI_TOOLS_HOME": "drishti-tools", "DRISHTI_AI_HOME": "drishti-ai", "DRISHTI_API_HOME": "drishti-api",
          "DRISHTI_RUPAKA_HOME": "drishti-rupaka", "DRISHTI_RISK_HOME": "drishti-risk", "DRISHTI_ENGINES_HOME": "drishti-platform-engines",
-         "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana",
+         "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana", "DRISHTI_RACHANA": "drishti-rachana",
          "DRISHTI_LAKE_HOME": "drishti-lake"}
 
 
@@ -87,12 +87,27 @@ def resolve_ref(clone: Path, refs: list[str]) -> str | None:
     return None
 
 
-def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str]) -> dict[str, str]:
-    """Detached clones at the sha the first resolvable ref names; a repository with no clone under ``parent`` is left out and said."""
+def find_clone(parent: Path, name: str, base_url: str = "") -> Path | None:
+    """The clone of repository ``name`` (platform.yaml's ``repo`` value) under ``parent``: the folder of that name, else the clone whose origin URL names the repository
+    (the host folder ``drishti-engines`` is the clone of ``drishti-platform-engines``): never resolved by folder name alone, no folder is renamed."""
+    direct = parent / name
+    if (direct / ".git").exists():
+        return direct
+    want = {name, (base_url.rstrip("/") + "/" + name) if base_url else name}
+    for d in sorted(p for p in parent.iterdir() if (p / ".git").exists()) if parent.is_dir() else []:
+        r = subprocess.run(["git", "-C", str(d), "remote", "get-url", "origin"], capture_output=True, text=True)
+        url = r.stdout.strip().removesuffix(".git").rstrip("/") if r.returncode == 0 else ""
+        if url and (url.rsplit("/", 1)[-1] == name or url in want):
+            return d
+    return None
+
+
+def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], base_url: str = "") -> dict[str, str]:
+    """Detached clones at the sha the first resolvable ref names, found by repository name or origin URL (``find_clone``); a repository with no clone under ``parent`` is left out and said."""
     shas: dict[str, str] = {}
     for name in folders:
-        src = parent / name
-        if not (src / ".git").exists():
+        src = find_clone(parent, name, base_url)
+        if src is None:
             say(f"note: no clone of {name} under {parent}: not in this set")
             continue
         sha = resolve_ref(src, refs)
@@ -104,6 +119,18 @@ def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str]) -> 
     return shas
 
 
+def place_lake_wheel(index: Path, src: Path) -> Path | None:
+    """The pinned Lake wheel (lib/lake-wheel.pin) in the framework clone's lib/wheels, built from the set's own drishti-lake clone the way the release scripts do
+    (platform_lib.build_lake_wheel: uv build of the pinned ref, SHA-256 checked against the pin); never copied from an install. None when the set has no pin."""
+    import platform_lib as pl
+    if not (src / "drishti" / "lib" / "lake-wheel.pin").is_file() or not (src / "drishti-lake" / ".git").exists():
+        return None
+    try:
+        return pl.build_lake_wheel(pl.load(index / "platform.yaml"), {"drishti": "HEAD"}, src, src / "drishti" / "lib" / "wheels")
+    except pl.PlatformError as e:
+        raise SystemExit(f"quick: the Lake wheel of the set: {e}")
+
+
 def build_steps(index: Path, set_dir: Path) -> list[dict]:
     """The chain build and what must be made against it: data, so a leg and a test read the same list (UNVERIFIED end to end: first run is B01)."""
     src, m2 = set_dir / "src", set_dir / "m2"
@@ -111,16 +138,24 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
     steps = [{"step": "chain", "cwd": str(src), "env": env, "kind": "chain",
               "run": f"python3 {shlex.quote(str(index / 'build_all.py'))} --develop --parent {shlex.quote(str(src))} --skip-tests"},
              {"step": "sdk", "cwd": str(src / "drishti"), "env": env, "kind": "incremental", "run": "python3 tools/drishti.py build sdk --framework"}]
+    if (src / "drishti-risk" / "java").is_dir():
+        steps.append({"step": "install-drishti-risk", "cwd": str(src / "drishti-risk" / "java"), "env": env, "kind": "incremental",
+                      "run": f"./mvnw -B -o install -DskipTests -Dmaven.repo.local={shlex.quote(str(m2))}"})
     for app in ("drishti-rupaka", "drishti-banking"):
         if (src / app).is_dir():
-            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": env, "kind": "incremental", "run": "python3 tools/app.py pack"})
+            # banking requires the rupaka module: its pack names the rupaka checkout (packed by the step before)
+            steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": {**env, "DRISHTI_RUPAKA_HOME": str(src / "drishti-rupaka")}, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
+            if app == "drishti-rupaka":      # banking's tests need the rupaka jar in the Maven repository (the rupaka leg's install step)
+                steps.append({"step": "install-drishti-rupaka", "cwd": str(src / app), "env": env, "kind": "incremental",
+                              "run": f"mvn -B -o -Drevision=$(sed -n 's/^-Drevision=//p' .mvn/maven.config) -s {shlex.quote(str(src / 'drishti' / 'sdk' / 'settings.xml'))} -Dmaven.repo.local={shlex.quote(str(m2))} "
+                                     f"-Ddrishti.framework={shlex.quote(str(src / 'drishti'))} install -DskipTests -pl :drishti-rupaka -am"})
     return steps
 
 
 def run_steps(steps: list[dict], heavy: bool, python: str | None) -> list[dict]:
     done = []
     for s in steps:
-        line = s["run"].replace("python3 ", (shlex.quote(python) + " ") if python else "python3 ", 1) if s["run"].startswith("python3 ") else s["run"]
+        line = s["run"].replace("python3 ", (shlex.quote(python) + " ") if python else "python3 ") if s["run"].startswith("python3 ") else s["run"]
         cmd = ["bash", "-c", line]
         if heavy and HEAVY.is_file():
             cmd = [str(HEAVY), *cmd]
@@ -198,6 +233,8 @@ LANE="$(cd "$LANE" && pwd -P)" || return 1
 home() {{ if [ -d "$LANE/$1" ]; then echo "$LANE/$1"; else echo "$B/src/$1"; fi; }}
 export BATCH="$B" DRISHTI_BATCH="{doc['batch']}"
 export DRISHTI_ENVS="$LANE/envs"; mkdir -p "$DRISHTI_ENVS"
+# the set is read only: whatever writes under a framework's data folder (app.py pack, Genomics' conformance) writes into the run folder (command line > environment > settings file > default)
+export DRISHTI_DATA_DIR="${{DRISHTI_DATA_DIR:-$LANE/data}}"; mkdir -p "$DRISHTI_DATA_DIR"
 case "${{TMPDIR:-/tmp}}" in /tmp|/tmp/*) export TMPDIR="$HOME/drishti-bench-scratch/tmp";; esac; mkdir -p "${{TMPDIR:-$HOME/drishti-bench-scratch/tmp}}"
 export TMPDIR="${{TMPDIR:-$HOME/drishti-bench-scratch/tmp}}"
 export DRISHTI_PYTHON="${{DRISHTI_PYTHON:-{python}}}"
@@ -208,6 +245,10 @@ export DRISHTI_LOCAL_MAVEN_REPO="$LANE/m2"
 export MAVEN_OPTS="${{MAVEN_OPTS:-}} -Dmaven.repo.local=$LANE/m2 -Dmaven.repo.local.tail=$B/m2"
 _pin="$DRISHTI_FRAMEWORK/lib/lake-wheel.pin"
 if [ -f "$_pin" ]; then _v="$(sed -n 's/^version=//p' "$_pin")"; export DRISHTI_LAKE_WHEEL="$DRISHTI_FRAMEWORK/lib/wheels/drishti_lake-$_v-py3-none-any.whl"; fi
+# the drill's own values (drill/drill.env): the Python overlay (pytest-xdist, Pillow ...), Playwright's browsers, and the pinned Lake wheel first on the path
+export DRILL_PYOVERLAY="${{DRILL_PYOVERLAY:-$HOME/drishti-bench-scratch/i9b-pyoverlay}}"
+export PLAYWRIGHT_BROWSERS_PATH="${{PLAYWRIGHT_BROWSERS_PATH:-${{XDG_CACHE_HOME:-$HOME/.cache}}/ms-playwright}}"
+export PYTHONPATH="${{DRISHTI_LAKE_WHEEL:+$DRISHTI_LAKE_WHEEL:}}$DRILL_PYOVERLAY${{PYTHONPATH:+:$PYTHONPATH}}"
 export DRISHTI_FRAMEWORK_VERSION="$(basename "$DRISHTI_BATCH_JAR" | sed -n 's/^drishti-server-\\(.*\\)-exec\\.jar$/\\1/p')"
 # a free block of 20 ports, started from a number the lane folder's name picks (never 18480/18791/18792/17480)
 export DRISHTI_PORT_BASE="$("${{DRISHTI_PYTHON}}" - "$LANE" <<'PY'
@@ -284,11 +325,19 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     set_dir.mkdir()
     (set_dir / "src").mkdir()
     (set_dir / "m2").mkdir()
+    seed = (os.environ.get("DRISHTI_BATCH_M2_SEED") or "").strip()      # a Maven repository to start from (offline machines): copied once, never written
+    if seed and Path(seed).is_dir():
+        # not the framework group: the set builds those artefacts (a stale same-version jar there masks the build, e.g. the pre-rename items package)
+        subprocess.run(["rsync", "-a", "--exclude", "/com/ash/drishtiplatform/framework/", seed + "/", str(set_dir / "m2") + "/"], check=True)
+        say(f"{name}: Maven repository seeded from {seed} (without the framework group)")
     began = time.time()
-    shas = clone_set(parent, set_dir / "src", folders, refs)
+    import platform_lib as pl
+    shas = clone_set(parent, set_dir / "src", folders, refs, str(pl.load(index / "platform.yaml").get("url_base", "")))
     say(f"{name}: {len(shas)} clone(s) at {', '.join(sorted({s[:8] for s in shas.values()}))}")
     build: list[dict] = []
     if not skip_build:
+        wheel = place_lake_wheel(index, set_dir / "src")
+        say(f"Lake wheel: {wheel.name if wheel else 'none (no pin or no drishti-lake clone in the set)'}")
         build = run_steps(build_steps(index, set_dir), heavy, python)
         if any(b["rc"] for b in build):
             say(f"FAILED: the build of {name} failed at step {build[-1]['step']}; {set_dir} is kept for the log, not published")
@@ -313,3 +362,64 @@ def describe(batch: Path) -> list[str]:
              f"{len(d.get('dmods') or {})} dmod(s), sdk {'yes' if d.get('sdk') else 'no'}, pack {packs}, lake {((d.get('lake') or {}).get('hash') or '?')[:12]}"]
     lines += [f"  {n:<26} {str(s)[:10]}" for n, s in sorted((d.get("repositories") or {}).items())]
     return lines
+
+
+def run_script(set_dir: Path, plan: list[dict], run_dir: Path, heavy: bool, index: Path) -> str:
+    """The detached runner: ``source env.sh``, then each planned entry in its repository's clone of the set, logged to ``<repo>--<name>.log``, one
+    ``summary.tsv`` line (repo, name, rc, seconds) and one tier 2 metrics line each. An entry that is refused is a failed line, never a skip; a red entry does not
+    stop the others (the lead reads the table)."""
+    q = shlex.quote
+    lines = ["#!/usr/bin/env bash", f"# Generated by quick.py batch --run for {set_dir.name}. Do not edit.",
+             "# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.",
+             "set -u", f"export RUN={q(str(run_dir))}", f"source {q(str(set_dir / 'env.sh'))} \"$RUN\" || exit 3",
+             "mkdir -p \"$RUN/bin\"; printf '#!/usr/bin/env bash\\nexec \"%s\" \"$@\"\\n' \"$DRISHTI_PYTHON\" > \"$RUN/bin/python3\"; chmod +x \"$RUN/bin/python3\"; export PATH=\"$RUN/bin:$PATH\"",
+             ": > \"$RUN/summary.tsv\"; FAIL=0",
+             f"HEAVY={q(str(HEAVY))}", "metric() { python3 " + q(str(index / "quick.py")) + " metric --tier 2 --repository \"$1\" --lane \"batch-$2\" --run-s \"$3\" --rc \"$4\" --wait-s \"$5\" --build-kind none >/dev/null 2>&1 || true; }"]
+    copied: set[str] = set()
+    pre: list[str] = []
+    for e in plan:
+        key = f"{e['folder']}--{e['name']}"
+        cwd = q(str(run_dir / e["folder"]))
+        if e["folder"] not in copied:
+            # the set is read only: an entry runs in a writable copy of its repository inside the run folder (env.sh's home() then prefers that copy for the repository's own variable)
+            pre.append(f"cp -a {q(str(set_dir / 'src' / e['folder']))} \"$RUN/\"{q(e['folder'])} && chmod -R u+w \"$RUN/\"{q(e['folder'])}")
+            copied.add(e["folder"])
+        if e.get("refuse"):
+            lines.append(f"echo 'REFUSED: {e['refuse'].replace(chr(39), '')}' > \"$RUN/{key}.log\"; printf '%s\\t%s\\t%s\\t%s\\n' {q(e['folder'])} {q(e['name'])} 97 0 >> \"$RUN/summary.tsv\"; FAIL=1")
+            continue
+        cmd = q(e["run"])
+        if e["folder"] == "drishti":
+            # the framework drill builds the framework itself and refuses a Maven repository that holds its revision: its own repository, the set's without the framework group
+            pre.append("[ -d \"$RUN/m2-fw\" ] || { mkdir -p \"$RUN/m2-fw\" && rsync -a --exclude /com/ash/drishtiplatform/framework/ " + q(str(set_dir / "m2")) + "/ \"$RUN/m2-fw/\" && chmod -R u+w \"$RUN/m2-fw\"; }")
+            cmd = q('export DRISHTI_LOCAL_MAVEN_REPO="$RUN/m2-fw" MAVEN_OPTS="-Dmaven.repo.local=$RUN/m2-fw"; ' + e["run"])
+        wrap = f"HEAVY_TIMEOUT={q(e['timeout'])} \"$HEAVY\" bash -c {cmd}" if heavy and HEAVY.is_file() and e["heavy"] in ("slot", "quick") else f"timeout --kill-after=60 {q(e['timeout'])} bash -c {cmd}"
+        if heavy and HEAVY.is_file() and e["heavy"] == "quick":
+            wrap = "HEAVY_QUICK=1 " + wrap
+        lines += [f"echo \"== {key} $(date '+%F %T')\"", f"t0=$(date +%s); ( cd {cwd} && {wrap} ) > \"$RUN/{key}.log\" 2>&1; rc=$?; secs=$(( $(date +%s) - t0 ))",
+                  f"printf '%s\\t%s\\t%s\\t%s\\n' {q(e['folder'])} {q(e['name'])} \"$rc\" \"$secs\" >> \"$RUN/summary.tsv\"; metric {q(e['folder'])} {q(e['name'])} \"$secs\" \"$rc\" 0; [ \"$rc\" = 0 ] || FAIL=1",
+                  f"echo \"== {key} rc=$rc ${{secs}}s\""]
+    pre.insert(0, f"[ -d \"$RUN/m2\" ] || {{ cp -a {q(str(set_dir / 'm2'))} \"$RUN/m2\" && chmod -R u+w \"$RUN/m2\"; }}   # a writable Maven repository seeded from the set's (a read-only tail is not enough: module tests need the test-jars)")
+    si = next(i for i, l in enumerate(lines) if l.startswith("source "))
+    lines[si:si] = pre   # the copies exist before env.sh is sourced (its home() looks for them)
+    lines += ["echo \"== batch run end $(date '+%F %T') failed=$FAIL\"", "echo \"$FAIL\" > \"$RUN/DONE\"", "exit $FAIL"]
+    return "\n".join(lines) + "\n"
+
+
+def run_set(index: Path, set_dir: Path, plan: list[dict], logs: Path | None, heavy: bool, foreground: bool, dry_run: bool, python: str | None) -> int:
+    logs_root = BATCH_ROOT / "logs"
+    run_dir = Path(logs) if logs else Path(os.environ.get("DRISHTI_BATCH_LOGS") or logs_root) / f"{set_dir.name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    say(f"{set_dir.name}: {len(plan)} batch entr{'y' if len(plan) == 1 else 'ies'} in {len({e['folder'] for e in plan})} repositor{'y' if len({e['folder'] for e in plan}) == 1 else 'ies'}; logs {run_dir}")
+    for e in plan:
+        say(f"  {e['folder']:<18} {e['name']:<24} [{e['heavy']}, {e['timeout']}] {e['run']}" + (f"   REFUSED: {e['refuse']}" if e.get("refuse") else ""))
+    if dry_run:
+        return 0
+    run_dir.mkdir(parents=True, exist_ok=False)
+    script = run_dir / "run.sh"
+    script.write_text(run_script(set_dir, plan, run_dir, heavy, index), encoding="utf-8")
+    env = {**os.environ, **({"DRISHTI_PYTHON": python} if python else {})}
+    if foreground:
+        return subprocess.run(["bash", str(script)], env=env, stdout=(run_dir / "run.log").open("w"), stderr=subprocess.STDOUT).returncode
+    p = subprocess.Popen(["bash", str(script)], env=env, stdin=subprocess.DEVNULL, stdout=(run_dir / "run.log").open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    (run_dir / "PID").write_text(str(p.pid) + "\n", encoding="utf-8")
+    say(f"started detached (pid {p.pid}, its own session): follow {run_dir}/run.log; done when {run_dir}/DONE exists; table in {run_dir}/summary.tsv")
+    return 0
