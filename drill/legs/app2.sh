@@ -9,6 +9,12 @@ GV=-Ddrishti.framework.version=$(basename "$(ls "$DRILL_FW_HOME_APP2"/lib/drisht
 [ -d "$DRILL_APP2_M2/com" ] || { mkdir -p "$DRILL_APP2_M2"; cp -a "$DRILL_FW_M2/." "$DRILL_APP2_M2/"; }
 mkdir -p "$DRILL_APP2_STATE/app" "$DRILL_APP2_STATE/envs"; export DRISHTI_ENGINES_BUILD="$DRILL_APP2_ENGINE_BUILD" DRISHTI_APP_HOME=$DRILL_APP2_STATE/app DRISHTI_ENVS=$DRILL_APP2_STATE/envs
 step() { local n=$1; shift; echo "== app2-$n start $(date '+%F %T')"; "$@"; local rc=$?; echo "== app2-$n end $(date '+%F %T') rc=$rc"; [ $rc = 0 ] || RED=1; }
+if smoke; then
+  step install python3 tools/app.py install --app-home "$DRILL_APP2_STATE/app" --envs "$DRILL_APP2_STATE/envs" --engines-build "$DRILL_APP2_ENGINE_BUILD"
+  step start timeout 5m "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_start.py
+  T=$(first_py_test . tests/loaders tests/tools tests/console tests/framework); step python timeout 10m "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "${T:?no python test collected}"
+  exit $RED
+fi
 step build timeout "$DRILL_APP2_TIMEOUT" python3 tools/fw.py mvn -Dmaven.repo.local.tail="$DRILL_FW_M2" $GV clean verify
 step install python3 tools/app.py install --app-home "$DRILL_APP2_STATE/app" --envs "$DRILL_APP2_STATE/envs" --engines-build "$DRILL_APP2_ENGINE_BUILD"
 step start timeout 5m "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_start.py

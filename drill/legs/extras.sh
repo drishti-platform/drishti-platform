@@ -4,6 +4,13 @@
 # extras that carry the Elements pack: Rachana `clean verify` (all modules, guards, compatibility regime) and the GenUI sample full suite
 LEG=extras; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 R=$DRILL_ROOT; M2=$DRISHTI_LOCAL_MAVEN_REPO; HS=$HOME/.cache/drishti-lanes/heavy.sh
+if smoke; then
+  T=$(first_java_test "$R/drishti-rachana/java"); say INFO "smoke rachana $T"
+  ( cd "$R/drishti-rachana/java" && ./mvnw -B -o test -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$M2" > "$PL/smoke-rachana.log" 2>&1 ) && ran_tests "$PL/smoke-rachana.log" || { say FAIL "smoke rachana"; RED=1; }
+  T=$(first_py_test "$R/drishti-genui-sample" .); say INFO "smoke genui $T"
+  ( cd "$R/drishti-genui-sample" && "$DRISHTI_PYTHON" -m pytest -q -p no:cacheprovider -rfEs "${T:-nothing-collected}" > "$PL/smoke-genui.log" 2>&1 ) && ran_tests "$PL/smoke-genui.log" || { say FAIL "smoke genui"; RED=1; }
+  exit $RED
+fi
 say INFO "rachana clean verify"; ( cd "$R/drishti-rachana/java" && HEAVY_TIMEOUT=60m "$HS" ./mvnw -B -o clean verify -Dmaven.repo.local="$M2" > "$PL/rachana-verify.log" 2>&1 ); rc=$?
 grep -E "Tests run:.*Fail|BUILD|Reactor Summary" "$PL/rachana-verify.log" | tail -3 | tee -a "$PL/$LEG.transcript"
 [ $rc = 0 ] && say OK "rachana clean verify" || { say FAIL "rachana clean verify rc $rc"; RED=1; }

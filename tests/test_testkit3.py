@@ -183,3 +183,32 @@ def test_quick_commit_with_a_parent_that_holds_none_of_the_repositories_is_an_er
         assert r.returncode == 2 and "none of the repositories" in r.stdout and "drishti-rachana" in r.stdout and "drishti-elements" in r.stdout, r.stdout + r.stderr
     write(tmp_path, {"drishti-banking/x.txt": "x"})
     assert run(ROOT / "quick.py", "commit", "--repo", repo, "--parent", tmp_path, "--all-guards").returncode != 2      # one other repository: the guards compare something (a finding is then a plain 1)
+
+
+def test_chain_smoke_runs_every_leg_with_drill_smoke_set_keeps_going_and_writes_its_own_journal(tmp_path):
+    import shutil
+    d = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n", encoding="utf-8")
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg} smoke=$DRILL_SMOKE\n" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
+    clone = tmp_path / "lanes" / "drill-t1" / "drishti"
+    clone.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    r = subprocess.run(["bash", str(d / "drill" / "chain.sh"), "--release", "t1", "--smoke"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    assert r.returncode == 1 and "chain continues" in r.stdout, r.stdout + r.stderr          # a red leg does not stop a smoke run
+    logs = tmp_path / "b" / "logs" / "t1" / "drill" / "smoke"
+    rows = [l.split("\t") for l in (logs / "chain.journal.tsv").read_text().splitlines()]
+    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"]        # extras included
+    assert (logs / "leg-cluster.log").read_text().strip() == "cluster smoke=1"
+    assert not (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").exists()          # the release journal is untouched
+
+
+def test_every_leg_has_a_smoke_branch_that_exits_and_the_batch_env_names_a_writable_data_folder():
+    for leg in ("libs", "framework", "rupaka", "on", "app1", "app2", "extras"):
+        text = (ROOT / "drill" / "legs" / f"{leg}.sh").read_text(encoding="utf-8")
+        assert "smoke" in text and "exit $RED" in text, leg
+    import quick_batch
+    env = quick_batch.env_sh({"batch": "B99", "built": "x", "jar": {"file": "drishti-server-1-exec.jar"}}, "python3")
+    assert 'export DRISHTI_DATA_DIR="${DRISHTI_DATA_DIR:-$LANE/data}"' in env

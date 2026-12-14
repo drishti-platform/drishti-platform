@@ -5,6 +5,7 @@
 # hold the data, then the Net* test group alone under the drill's port flock. Ports 18950/18951/18952, console 17950 (never the owner's stack ports).
 LEG=cluster; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 H=$DRILL_FW_HOME_PROOF; E=$ST/envs-cluster; SD=$ST/stack-cluster; DD=$H/data
+smoke && export DRILL_SKIP_NET=1      # smoke: the 3-node start and a forwarded view; the Net* group is the full run
 rm -rf "$E" "$SD" "$DD/stack" "$DD/delta/demo"; mkdir -p "$E" "$SD"; export DRISHTI_ENVS=$E
 cp -a "$W/deploy/stack/." "$SD/"; rm -f "$SD/secrets.env"
 grep -rlE '18480|18791|18792|17480' "$SD" | xargs -r sed -i -e 's/18480/18950/g; s/18791/18951/g; s/18792/18952/g; s/17480/17950/g'

@@ -10,6 +10,12 @@ export DRISHTI_FRAMEWORK=$DRILL_FW_HOME_RUPAKA DRISHTI_HOME=$DRILL_FW_HOME_RUPAK
 RA="--framework $DRILL_FW_HOME_RUPAKA --maven-repo $DRILL_RUPAKA_M2 --tail $DRILL_FW_M2 --offline"
 step() { local n=$1; shift; echo "== rupaka-$n start $(date '+%F %T')"; "$@"; local rc=$?; echo "== rupaka-$n end $(date '+%F %T') rc=$rc"; [ $rc = 0 ] || RED=1; }
 step build python3 tools/app.py $RA build
+if smoke; then
+  T=$(first_java_test "$DRILL_RUPAKA_HOME/modules/rupaka/java")
+  step pack python3 tools/app.py $RA pack
+  step it-one python3 tools/app.py $RA it -- -Dtest="$T" -Dit.test="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false -Ddrishti.framework="$DRILL_FW_HOME_RUPAKA"
+  exit $RED
+fi
 step install mvn -B -Drevision=$(sed -n "s/^-Drevision=//p" .mvn/maven.config) -s "$DRILL_FW_HOME_RUPAKA/sdk/settings.xml" -Dmaven.repo.local="$DRILL_RUPAKA_M2" -Ddrishti.framework="$DRILL_FW_HOME_RUPAKA" -Dmaven.repo.local.tail="$DRILL_FW_M2" -o install -DskipTests -pl :drishti-rupaka -am
 step pack python3 tools/app.py $RA pack
 step it python3 tools/app.py $RA it -- -Ddrishti.framework="$DRILL_FW_HOME_RUPAKA" -Drupaka.migrator.corpus="$W:$DRILL_APP1_HOME:$DRILL_RUPAKA_HOME/modules/rupaka/java/rupaka-service/src/test/resources/bi/boards-2.3-reports"

@@ -10,7 +10,13 @@ export DRISHTI_LAKE_HASH; DRISHTI_LAKE_HASH=$(cd "$W" && python3 tools/drillkit/
 export DRISHTI_RUPAKA_HOME=$DRILL_RUPAKA_HOME DRISHTI_FRAMEWORK=$DRILL_FW_HOME_APP1 DRISHTI_HOME=$DRILL_FW_HOME_APP1 DRISHTI_LOCAL_MAVEN_REPO=$DRILL_APP1_M2 DRISHTI_LAKE_CACHE=$DRILL_APP1_LAKE_CACHE
 export DRISHTI_APP_HOME=$DRILL_APP1_STATE/app DRISHTI_ENVS=$DRILL_APP1_STATE/envs APP_TEST_APP_HOME=$DRILL_APP1_STATE/app; mkdir -p "$DRISHTI_APP_HOME" "$DRISHTI_ENVS" "$DRILL_APP1_STATE/out" "$DRILL_APP1_M2"
 [ -d "$DRILL_APP1_M2/com" ] || cp -a "$DRILL_FW_M2/." "$DRILL_APP1_M2/"
+SM=""; smoke && SM=1
 D1="tools/drill.py --framework $DRILL_FW_HOME_APP1 --maven-repo $DRILL_APP1_M2 --tail $DRILL_RUPAKA_M2 --out $DRILL_APP1_STATE/out ${DRILL_APP1_ARGS:-}"
+if [ -n "$SM" ]; then
+  echo "== app1-smoke start $(date '+%F %T')"; python3 $D1 --parts preflight,build,pack || RED=1
+  T=$(first_py_test "$DRILL_APP1_HOME" tests/console); [ -n "$T" ] && { "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "$T" > "$DRILL_APP1_STATE/out/smoke-console.log" 2>&1 && ran_tests "$DRILL_APP1_STATE/out/smoke-console.log" || { echo "== app1 smoke console test FAILED"; RED=1; }; } || { echo "== app1 smoke: no console test collected"; RED=1; }
+  exit $RED
+fi
 echo "== app1-java start $(date '+%F %T')"; python3 $D1 --parts preflight,build,pack,install,start,goldens,it || { RED=1; echo "== app1-java FAILED (rc recorded; the console part still runs)"; }
 export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME
 echo "== app1-console start $(date '+%F %T')"; timeout "$DRILL_APP1_CONSOLE_TIMEOUT" python3 $D1 --parts console,browser || { RED=1; echo "== app1-console FAILED (rc recorded)"; }
