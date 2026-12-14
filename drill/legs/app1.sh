@@ -13,7 +13,8 @@ export DRISHTI_APP_HOME=$DRILL_APP1_STATE/app DRISHTI_ENVS=$DRILL_APP1_STATE/env
 SM=""; smoke && SM=1
 D1="tools/drill.py --framework $DRILL_FW_HOME_APP1 --maven-repo $DRILL_APP1_M2 --tail $DRILL_RUPAKA_M2 --out $DRILL_APP1_STATE/out ${DRILL_APP1_ARGS:-}"
 if [ -n "$SM" ]; then
-  echo "== app1-smoke start $(date '+%F %T')"; python3 $D1 --parts preflight,build,pack || RED=1
+  echo "== app1-smoke start $(date '+%F %T')"; python3 $D1 --resume --parts preflight,build,pack,install || RED=1
+  export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME
   T=$(first_py_test "$DRILL_APP1_HOME" tests/console); [ -n "$T" ] && { "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "$T" > "$DRILL_APP1_STATE/out/smoke-console.log" 2>&1 && ran_tests "$DRILL_APP1_STATE/out/smoke-console.log" || { echo "== app1 smoke console test FAILED"; RED=1; }; } || { echo "== app1 smoke: no console test collected"; RED=1; }
   exit $RED
 fi
