@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import xml.etree.ElementTree as ET
@@ -227,6 +228,14 @@ def fail_lines(t: str) -> str:
     return " | ".join(ls[:3]) or tail(t, 3)
 
 
+_MVN_LOCKS: dict[str, threading.Lock] = {}
+
+
+def mvn_lock(repo_dir: Path) -> threading.Lock:
+    """One Maven run at a time in one checkout: two runs over the same modules rewrite target/ (classes, the test JVMs' tmp folder) under each other and fail at random."""
+    return _MVN_LOCKS.setdefault(str(Path(repo_dir).resolve()), threading.Lock())
+
+
 def api_javadoc(c: Ctx) -> tuple[str, str]:
     """api_docs.py check-java: needs the Javadoc of `-P api-docs`; built here for the modules api_docs.yaml names."""
     import yaml  # the test interpreter has it; this script itself is stdlib, so import lazily
@@ -239,7 +248,8 @@ def api_javadoc(c: Ctx) -> tuple[str, str]:
     if api_mods:
         steps.append((c.src / "drishti-api" / "java", ["./mvnw", "-B", "-o", "-q", "-P", "api-docs", "-DskipTests", "-pl", ",".join(api_mods), "process-classes"]))
     for i, (cwd, cmd) in enumerate(steps):
-        rc, t = c.sh(f"api-javadoc-build-{i}", cmd, cwd, 1500, heavy=True)
+        with mvn_lock(cwd):
+            rc, t = c.sh(f"api-javadoc-build-{i}", cmd, cwd, 1500, heavy=True)
         if rc:
             return "FAIL", "javadoc build: " + tail(t, 3)
     rc, t = c.sh("api-docs-check-java", "python3 tools/api_docs.py check-java", c.fw)
@@ -388,7 +398,8 @@ def mvn_tests(c: Ctx, group: str, label: str, repo_dir: Path, classes: list[str]
     goal = "verify" if any(m.endswith("drishti-modules-it") for m in mods.values()) else "test"
     cmd = [mvnw, "-B", "-o", "-q", "-pl", ",".join(sorted(set(mods.values()))), "-am", f"-Dtest={','.join(mods)}", "-Dsurefire.failIfNoSpecifiedTests=false",
            "-Dspotless.check.skip=true", goal]
-    rc, t = c.sh(f"mvn-{label}", cmd, repo_dir, 1800, heavy=True)
+    with mvn_lock(repo_dir):
+        rc, t = c.sh(f"mvn-{label}", cmd, repo_dir, 1800, heavy=True)
     for cl, m in mods.items():
         s, d = surefire(repo_dir, m, cl)
         if s == "FAIL" and rc and "no report" in d:
