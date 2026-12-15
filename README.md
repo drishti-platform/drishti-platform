@@ -49,10 +49,10 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti](https://github.com/drishti-platform/drishti) | the framework: the domain-free server and console, the stock modules, the guides |
 | [drishti-rachana](https://github.com/drishti-platform/drishti-rachana) | the Sutra language, its compiler (Java, JavaScript, Python), fragment libraries, Data Protocol, Studio |
 | [drishti-elements](https://github.com/drishti-platform/drishti-elements) | the JavaScript libraries (grid and pivot, charts, maps, inputs, live tables) and the painter |
-| [drishti-lake](https://github.com/drishti-platform/drishti-lake) | one storage API over Delta, Iceberg, files and memory, with the loader |
+| [drishti-lake](https://github.com/drishti-platform/drishti-lake) | one storage API over Delta, Iceberg, plain files, PostgreSQL, Aerospike and memory, with the loader and a parity kit |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | shared, domain-free Java utilities |
 | [drishti-api](https://github.com/drishti-platform/drishti-api) | how to extend Drishti: the module API, plug-in SPI, analytics API, Module SDK, engine API with its kit, Python SDK |
-| [drishti-ai](https://github.com/drishti-platform/drishti-ai) | providers, guards, MCP client and tool packs; optional, off until configured |
+| [drishti-ai](https://github.com/drishti-platform/drishti-ai) | model providers, guards and the MCP client; optional, off until configured |
 | [drishti-platform-engines](https://github.com/drishti-platform/drishti-platform-engines) | the first-party platform engines the server loads from `lib/engines` |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | market and counterparty risk engines (the Banking application's pin) |
 | [drishti-modules](https://github.com/drishti-platform/drishti-modules) | the module catalogue: content for domains beyond the framework's stock modules |
@@ -60,10 +60,10 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-banking](https://github.com/drishti-platform/drishti-banking) | the Banking application: market risk, counterparty exposure and the trading-system source modules |
 | [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | the Genomics application: variants, genes, samples and cohorts |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Drishti GenUI: a standalone FastAPI sample that turns a question into a live dashboard |
-| [drishti-math](https://github.com/drishti-platform/drishti-math) | Drishti Math: high-performance maths, statistics and quant maths for large data (Java, Arrow, native libraries); a preview, not used by any product yet |
+| [drishti-math](https://github.com/drishti-platform/drishti-math) | Drishti Math: maths, statistics, optimisation, simulation and frames for large data, on views over memory the host owns (Java, Arrow, optional native BLAS); the framework's compute and the platform engines use it. Finance formulas are not here: they are Drishti Quant's, in drishti-risk |
 | [drishti-publication](https://github.com/drishti-platform/drishti-publication) | decks (PowerPoint and PDF) for the platform and each product, the Medium article and the LinkedIn post; public, every figure checked against its source |
 
-`drishti-modules` and `drishti-math` are not part of a release row. `drishti-engine` (the engine API and kit) is retired: its contents live in
+`drishti-modules` is not part of a release row. `drishti-engine` (the engine API and kit) is retired: its contents live in
 `drishti-api`. The Rachana fragment libraries are part of each Rachana release; `drishti-rachana-libraries` is an archived repository.
 [drishti-publication](https://github.com/drishti-platform/drishti-publication) (decks, articles and posts: sources and built files) is not a
 product: it is only mirrored by `clone_all.py --mirror`, and nothing is built from it.
@@ -75,6 +75,8 @@ flowchart LR
   T[Drishti Tools] --> R[Drishti Rachana]
   T --> L[Drishti Lake]
   T --> A[Drishti API]
+  M[Drishti Math] --> A
+  M --> D
   R --> A
   L --> A
   A --> AI[Drishti AI]
@@ -92,7 +94,7 @@ flowchart LR
   K -. engine JARs .-> APP
 ```
 
-Rachana, Lake and the API build on Tools; Drishti builds on Rachana, Lake and the API, carries Drishti AI and the platform engines, and
+Rachana, Lake and the API build on Tools; Drishti Math needs nothing of the platform and the API's engine kit and the framework use it; Drishti builds on Rachana, Lake, Math and the API, carries Drishti AI and the platform engines, and
 vendors the Elements bundles (Elements has no Java build). Applications build against the framework's SDK, pinned exactly. Banking
 pins Drishti Risk and installs its two engine JARs into its own folder.
 
@@ -129,6 +131,16 @@ is [platform.yaml](platform.yaml). A product a release does not touch keeps its 
 > and download **`drishti-platform-<release>-source.zip`**: every product's source at its release tag, the platform `pom.xml` and its IntelliJ launchers (`run-configs/`), Drishti's pinned Lake Python wheel already in `drishti/lib/wheels/`, `build_all.py` and checksums.
 > Then follow **`START_HERE_WINDOWS.pdf`** (or `_LINUX`, `_MACOS`) at the top of the zip. With git installed you can instead run
 > `python clone_all.py --release <release>` from this index.
+
+## What the platform does today
+
+- **Data and storage.** One lake API over five stores that behave the same (Delta, Iceberg, plain files, PostgreSQL, Aerospike), a loader with an inbox, retention and undo, and an in-memory lake.
+- **Compute on the server.** Every figure is computed in Java on the server. Packs declare Python functions that people, engines and other functions call as the person asking; frames (Polars or Java) run a table's `steps:` over tables and files, also larger than memory; an engine's kept build streams to disk and queues for a slot.
+- **Screens.** Rachana's Sutra language (level 1.8: chart looks, a map that drills, table steps) painted by Elements; Rūpaka builds reports and boards on them; live tables can follow MCP streaming tools.
+- **Maths.** Drishti Math for statistics, linear algebra, optimisation, simulation and frames; Drishti Quant (in drishti-risk) for the finance formulas.
+- **Operations.** Counters, health and an Admin page for pack functions, per-pack logs and a memory limit that is enforced; one build queue for engines; a drill kit that checks the generated documents, the pins and the vendored trees before a release.
+
+Where each is documented: the [framework README](https://github.com/drishti-platform/drishti) and its guides.
 
 ## What you can run
 
@@ -240,15 +252,15 @@ An application: `python clone_all.py --application drishti.genomics` clones the 
 
 ## Install order and layout
 
-Tools, Rachana, Lake, the API, Drishti AI, the platform engines, then Drishti: each installs its jars into the Maven repository
+Tools, Rachana, Lake, Math, the API, Drishti AI, the platform engines, then Drishti: each installs its jars into the Maven repository
 (`~/.m2`) and the next one finds them there. Rūpaka, Banking and Genomics are built with their own `tools/app.py`. All repositories sit
 side by side in one parent folder:
 
 ```
 ~/IdeaProjects/drishti-platform/            (Windows: C:\Users\<you>\IdeaProjects\drishti-platform\)
     pom.xml  build_all.py  run-configs/  START_HERE_*.pdf  IDE_GUIDE.md
-    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-api/  drishti-ai/  drishti-platform-engines/  drishti/
-    (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/  drishti-modules/  drishti-math/)
+    drishti-tools/  drishti-rachana/  drishti-lake/  drishti-elements/  drishti-math/  drishti-api/  drishti-ai/  drishti-platform-engines/  drishti/
+    (beside them, not built here: drishti-rupaka/  drishti-risk/  drishti-genui-sample/  drishti-banking/  drishti-genomics/  drishti-modules/)
 ```
 
 ## Test kit (quick.py and the guards)
@@ -260,6 +272,7 @@ side by side in one parent folder:
 | `python3 quick.py commit` | before every commit, under 60 s, no JVM and no server: the generators' `--check` lines, the four guards below, the licence header, a parse of changed Python, `pytest --collect-only` of changed tests, `node --check` of changed JavaScript, then the `commit` entries whose paths changed |
 | `python3 quick.py doctor` | refuses, with the reason, a lane that would write the owner's settings folder or `~/.m2`, uses `/tmp` for work, or holds a jar that is not the batch's |
 | `python3 quick.py list TIER` | prints the entries of `generators`, `commit`, `merge` or `batch` |
+| `python3 drill/drill_ready.py --src <folder with one checkout per repository> --out <log folder>` | the pre-drill check, about 15 minutes: the generated documents and PDFs current, documents' commands and links, the pins and `-dev` labels, Sutra levels, the vendored trees and pack hashes, the Spring context boot and the guard tests ([drill/DRILL_READY.md](drill/DRILL_READY.md)) |
 | `python3 quick.py batch --build` / `--run` | `--build` makes the read-only batch set (`i11-batch/B<nn>`); `--run` starts, detached, every repository's `batch` entries on that set (one log per entry and `summary.tsv` in `i11-batch/logs/<set>-<time>`, one tier 2 measure each; an entry whose needs are unmet is a failure) |
 | `python3 quick.py skips LOG...` | compares the skips of a `pytest -rs` log or JUnit file with the repository's `tools/skips-known.txt`; an unknown skip, or a skip for a missing file, pack or checkout, exits 1 |
 | `python3 quick.py metric --tier 0..3` | appends one measure line (3 = the release chain) |
