@@ -381,8 +381,10 @@ def mvn_tests(c: Ctx, group: str, label: str, repo_dir: Path, classes: list[str]
             old.unlink()
     t0 = time.time()
     mvnw = "./mvnw" if (repo_dir / "mvnw").is_file() else "../mvnw"
+    # testing/drishti-modules-it runs its tests in the integration-test phase (its pom: they need the packaged modules and the exec jar): `test` runs none of them
+    goal = "verify" if any(m.endswith("drishti-modules-it") for m in mods.values()) else "test"
     cmd = [mvnw, "-B", "-o", "-q", "-pl", ",".join(sorted(set(mods.values()))), "-am", f"-Dtest={','.join(mods)}", "-Dsurefire.failIfNoSpecifiedTests=false",
-           "-Dspotless.check.skip=true", "test"]
+           "-Dspotless.check.skip=true", goal]
     rc, t = c.sh(f"mvn-{label}", cmd, repo_dir, 1800, heavy=True)
     for cl, m in mods.items():
         s, d = surefire(repo_dir, m, cl)
