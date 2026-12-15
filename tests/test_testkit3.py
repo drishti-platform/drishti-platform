@@ -85,7 +85,8 @@ def chain_env(tmp_path):
     site = tmp_path / "site.env"
     site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
                     f"DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n", encoding="utf-8")
-    return {"DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRILL_NO_INDEXER_MASK": "1"}
+    return {"DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRILL_NO_INDEXER_MASK": "1",
+            "DRILL_START_MIN_FREE_GB": "0", "DRILL_CLEAN": "0"}      # the disk guard and the clean-up have their own tests (test_testkit4.py)
 
 
 def test_chain_dry_run_lists_the_legs_in_order_and_checks_the_leg_files(tmp_path):
@@ -103,7 +104,8 @@ def test_chain_journals_every_leg_keeps_going_past_a_red_and_resume_skips_the_gr
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
     for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
-        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
+        mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
     clone.mkdir(parents=True)
     subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)

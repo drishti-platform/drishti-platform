@@ -21,6 +21,13 @@
 #                (the release journal is not touched); a quick proof that the chain, its environment and every leg still work (the B2 batch, the rehearsal's first look)
 # --resume       a leg whose last journal line has rc 0 on the SAME sha set is skipped, unless a leg before it ran again in this run
 # --from/--to/--only   run a range of legs;  --dry   check the environment, the leg files and the order, run nothing
+# Disk guard (owner 2026-12-15, the last drill consumed the whole disk): the chain refuses to START under DRILL_START_MIN_FREE_GB (default 100) and stops a leg (TERM to its own
+# process tree, by PID; rc 28) when free space falls under DRILL_STOP_FREE_GB (default 40); `df` is logged per leg in <DRILL_LOG_DIR>/disk.log; after a leg's rc is recorded,
+# drill/clean.py deletes what a GREEN leg made and no later leg reads (home copies, state, Maven copies, SDK copies; text logs stay; a red leg keeps its state while the disk has room); a GREEN whole chain also removes the drill's Maven
+# repository; at the start the home copies and repositories of OTHER releases go (keep the latest only). DRILL_CLEAN=0 deletes nothing (diagnosis), DRILL_DISK_PATH names the disk.
+# Skips are findings (test-kit review B4): after a leg, every skip in the logs the leg wrote is compared with the repository's tools/skips-known.txt (quick.py skips); an unknown
+# skip, or one that says a file, pack or checkout is missing, turns a green leg red (rc 1, list in <DRILL_LOG_DIR>/skips-<leg>.txt). The framework leg (the pristine world skips
+# the Rupaka pages by design, its ON leg runs them) is advisory; DRILL_SKIPS=off|advisory|strict overrides every leg.
 # Journal: <DRILL_LOG_DIR>/chain.journal.tsv, one tab-separated line per leg run: time, leg, sha-set digest, rc, seconds. Every run also appends a tier 3 line to the
 # metrics file through quick.py metric. Settings: DRILL_SITE_ENV (a file that sets the site's roots, the interpreter and the application checkouts) is sourced first, then
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
@@ -53,6 +60,22 @@ mkdir -p "$DRILL_LOG_DIR" "$DRILL_STATE" "${TMPDIR:=$DRILL_BENCH_ROOT/tmp}"; exp
 JOURNAL=$DRILL_LOG_DIR/chain.journal.tsv; IDX="$(cd "$HERE/.." && pwd -P)"
 sha_set() { local d; for d in "$DRILL_ROOT"/*/; do [ -e "$d/.git" ] && echo "$(basename "$d") $(git -C "$d" rev-parse HEAD 2>/dev/null)"; done | sort | sha1sum | cut -c1-12; }
 last_rc() { [ -f "$JOURNAL" ] && awk -F'\t' -v l="$1" -v s="$2" '$2==l && $3==s {rc=$4} END {print rc}' "$JOURNAL"; }
+# skips_check LEG START-MARK: the skip judge over the logs a leg wrote; prints the verdict, returns 1 on a finding
+skips_check() {
+  local leg=$1 mark=$2 repo logs=() mode=${DRILL_SKIPS:-}
+  [ "$mode" != off ] && [ "$SMOKE" = 0 ] && [ -f "$IDX/quick.py" ] || return 0
+  [ -n "$mode" ] || case "$leg" in framework|libs|homes|extras) mode=advisory;; *) mode=strict;; esac
+  case "$leg" in
+    framework|on|p1b|ai|cluster) repo=$DRILL_ROOT/drishti;; rupaka) repo=$DRILL_RUPAKA_HOME;; app1) repo=$DRILL_APP1_HOME;; app2) repo=$DRILL_APP2_HOME;; *) repo=$DRILL_ROOT/drishti;;
+  esac
+  while IFS= read -r f; do logs+=("$f"); done < <({ echo "$DRILL_LOG_DIR/leg-$leg.log"
+    find "$DRILL_LOG_DIR/proof-legs" -maxdepth 1 \( -name '*.log' -o -name '*.txt' \) -newer "$mark" 2>/dev/null
+    case "$leg" in framework) find "$DRILL_ROOT/drishti/data/drill" -maxdepth 1 \( -name '*.log' -o -name 'console-*.txt' \) -newer "$mark" 2>/dev/null;;
+      app1) find "$DRILL_APP1_STATE/out" -maxdepth 1 \( -name '*.log' -o -name '*.txt' \) -newer "$mark" 2>/dev/null;; esac; } | sort -u)
+  python3 "$IDX/quick.py" skips "${logs[@]}" --repo "$repo" > "$DRILL_LOG_DIR/skips-$leg.txt" 2>&1; local src=$?
+  if [ "$src" != 0 ]; then echo "== leg $leg skips ($mode): $(grep -c . "$DRILL_LOG_DIR/skips-$leg.txt") line(s) in $DRILL_LOG_DIR/skips-$leg.txt"; head -8 "$DRILL_LOG_DIR/skips-$leg.txt"; [ "$mode" = strict ] && return 1; fi
+  return 0
+}
 enabled() { [ "$1" != extras ] || [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ]; }
 
 problems=0
@@ -74,6 +97,16 @@ fi
 [ "$problems" = 0 ] || exit 3
 [ -d "$DRILL_ROOT" ] || { echo "chain: $DRILL_ROOT does not exist: make the clones of the frozen shas first" >&2; exit 2; }
 
+# disk guard: the other releases' copies go first, then the free space is judged
+free_gb() { python3 "$HERE/clean.py" free "${DRILL_DISK_PATH:-$DRILL_BENCH_ROOT}" 2>/dev/null || echo 0; }
+[ "$SMOKE" = 1 ] || python3 "$HERE/clean.py" others --release "$REL" | tail -3
+f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR/disk.log"
+[ "$f" -ge "${DRILL_START_MIN_FREE_GB:-100}" ] || { echo "chain: REFUSED: ${f} GB free is under ${DRILL_START_MIN_FREE_GB:-100} GB (clean the scratch folder: drill/clean.py)" >&2; exit 28; }
+kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
+# the home copies are made by leg homes and deleted after the legs that use them: a later leg needs them (--from homes, or the whole chain)
+needs_homes() { case "$1" in p1b|on|app1|app2|ai|cluster) return 0;; *) return 1;; esac; }
+homes_present() { local h; for h in "${DRILL_FW_HOME_RUPAKA:-}" "${DRILL_FW_HOME_APP1:-}" "${DRILL_FW_HOME_APP2:-}" "${DRILL_FW_HOME_PROOF:-}"; do [ -d "$h" ] || return 1; done; }
+
 # the desktop indexer stays masked for the whole chain and is restored at the end
 # (DRILL_NO_INDEXER_MASK=1: leave the desktop alone, for tests of the chain itself; every systemctl call is time-limited)
 sc() { timeout 20 systemctl --user "$@" >/dev/null 2>&1; }
@@ -85,14 +118,30 @@ FAIL=0; RERAN=0; SHAS=$(sha_set)
 echo "== chain start $(date '+%F %T') release $REL sha set $SHAS keep-going=$KEEP resume=$RESUME"
 for i in "${!LEGS[@]}"; do
   leg=${LEGS[$i]}; { [ "$i" -ge "$LO" ] && [ "$i" -le "$HI" ] && enabled "$leg"; } || continue
-  if [ "$RESUME" = 1 ] && [ "$RERAN" = 0 ] && [ "$(last_rc "$leg" "$SHAS")" = 0 ]; then echo "== leg $leg skipped (rc 0 on sha set $SHAS in the journal)"; continue; fi
+  if [ "$RESUME" = 1 ] && [ "$RERAN" = 0 ] && [ "$(last_rc "$leg" "$SHAS")" = 0 ] && { [ "$leg" != homes ] || homes_present; }; then echo "== leg $leg skipped (rc 0 on sha set $SHAS in the journal)"; continue; fi
+  if needs_homes "$leg" && ! homes_present && [ "$(rank homes)" -lt "$LO" ]; then
+    echo "== leg $leg NOT run: the home copies are gone (deleted after their legs): run from leg homes (--from homes)" >&2; exit 3
+  fi
   RERAN=1; mask_idx
   echo "== leg $leg start $(date '+%F %T')"; t0=$(date +%s)
-  bash "$HERE/legs/$leg.sh" > "$DRILL_LOG_DIR/leg-$leg.log" 2>&1; rc=$?
+  echo "$(date '+%F %T') leg $leg start free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
+  stopf="$DRILL_LOG_DIR/disk-stop-$leg.flag"; rm -f "$stopf"; : > "$DRILL_LOG_DIR/leg-start-$leg.mark"
+  bash "$HERE/legs/$leg.sh" > "$DRILL_LOG_DIR/leg-$leg.log" 2>&1 & lpid=$!
+  trap 'echo "chain: interrupted: stopping leg $leg (pid $lpid)" >&2; kill_tree "$lpid"; wait "$lpid" 2>/dev/null; exit 130' INT TERM
+  ( while sleep "${DRILL_DISK_POLL:-30}"; do g=$(free_gb)
+      if [ "$g" -lt "${DRILL_STOP_FREE_GB:-40}" ]; then : > "$stopf"; echo "== DISK GUARD: ${g} GB free is under ${DRILL_STOP_FREE_GB:-40} GB: stopping leg $leg (pid $lpid)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"; kill_tree "$lpid"; break; fi
+    done ) & wd=$!
+  wait "$lpid"; rc=$?
+  pkill -P "$wd" 2>/dev/null; kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; trap - INT TERM
+  [ -e "$stopf" ] && { rc=28; rm -f "$stopf"; }
+  echo "$(date '+%F %T') leg $leg end rc=$rc free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
   secs=$(( $(date +%s) - t0 ))
+  if [ "$rc" = 0 ] && ! skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark"; then rc=1; fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$leg" "$SHAS" "$rc" "$secs" >> "$JOURNAL"
   python3 "$IDX/quick.py" metric --tier 3 --repository drishti-platform --lane "chain-$leg" --run-s "$secs" --rc "$rc" >/dev/null 2>&1 || true
   echo "== leg $leg end $(date '+%F %T') rc=$rc ${secs}s (log $DRILL_LOG_DIR/leg-$leg.log)"
+  # after the rc is recorded: what the leg made and no later leg reads. A RED leg keeps its state (diagnosis, `--only` re-run) while the disk has room
+  if [ "$rc" = 0 ] || [ "$(free_gb)" -lt "${DRILL_START_MIN_FREE_GB:-100}" ]; then python3 "$HERE/clean.py" leg "$leg" | tail -4 >> "$DRILL_LOG_DIR/clean.log" 2>&1; fi
   if [ "$rc" != 0 ]; then
     FAIL=1
     if [[ "$HARD_STOP" == *" $leg "* ]]; then echo "== leg $leg FAILED: the chain stops (every later leg builds on it)"; exit 1; fi
@@ -100,4 +149,6 @@ for i in "${!LEGS[@]}"; do
     echo "== leg $leg FAILED (rc recorded, chain continues)"
   fi
 done
+if [ "$FAIL" = 0 ] && [ -z "$FROM$TO$ONLY" ] && [ "$SMOKE" = 0 ]; then python3 "$HERE/clean.py" chain-end | tail -3; fi    # a green whole chain: its Maven repository goes (a red one keeps it for --resume)
+echo "$(date '+%F %T') chain end free=$(free_gb)GB failed=$FAIL" >> "$DRILL_LOG_DIR/disk.log"
 echo "== chain end $(date '+%F %T') failed=$FAIL"; exit $FAIL

@@ -1,0 +1,253 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""Test-kit review (i11, 2026-12-15): heavy.sh (re-entrant, fair queue, disk guard), the disk guard and clean-up of the chain (drill/clean.py), the cluster leg's
+command-line ports, the chain's resume and rc recording. Pure Python and bash: no Maven, no server, no network."""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HEAVY = ROOT / "drill" / "heavy.sh"
+CLEAN = ROOT / "drill" / "clean.py"
+sys.path.insert(0, str(ROOT / "drill"))
+import clean  # noqa: E402
+
+
+def heavy(tmp_path, *cmd, env=None, timeout=60):
+    e = {**os.environ, "HEAVY_HOME": str(tmp_path / "hv"), "HEAVY_DURING_DRILL": "1", "HEAVY_POLL": "1", "HEAVY_DISK_PATH": str(tmp_path), "HEAVY_MIN_FREE_GB": "0",
+         "HEAVY_STOP_FREE_GB": "0", "HOME": str(tmp_path), **(env or {})}
+    return subprocess.run(["bash", str(HEAVY), *cmd], capture_output=True, text=True, env=e, timeout=timeout)
+
+
+# ------------------------------------------------------------------------------------------------------------------- heavy.sh
+def test_a_heavy_job_inside_a_heavy_job_runs_under_the_slot_it_already_holds(tmp_path):
+    """B03: drill.sh started inside a heavy.sh job waited for, and was refused by, its own slot (three slots, all held: the nested call must not wait)."""
+    inner = f"bash {HEAVY} echo nested-ran"
+    r = heavy(tmp_path, "bash", "-c", inner, env={"HEAVY_SLOTS": "1"}, timeout=30)
+    assert r.returncode == 0 and "nested-ran" in r.stdout, r.stdout + r.stderr
+    assert r.stderr.count("slot 1 taken") == 1                       # one slot taken, the nested call took none
+
+
+def test_a_forged_slot_marker_that_is_not_an_ancestor_is_ignored(tmp_path):
+    r = heavy(tmp_path, "echo", "ran", env={"HEAVY_SLOT_HELD": "1"})
+    assert r.returncode == 0 and "slot 1 taken" in r.stderr
+
+
+def test_heavy_refuses_to_start_under_the_free_space_floor_and_stops_a_job_under_the_stop_floor(tmp_path):
+    r = heavy(tmp_path, "echo", "x", env={"HEAVY_MIN_FREE_GB": "100000000"})
+    assert r.returncode == 28 and "REFUSED" in r.stderr and "x" not in r.stdout
+    t0 = time.time()
+    r = heavy(tmp_path, "sleep", "40", env={"HEAVY_STOP_FREE_GB": "100000000", "HEAVY_DISK_POLL": "1"})
+    assert r.returncode == 28 and "DISK GUARD" in r.stderr and time.time() - t0 < 30
+    assert "df at start" in r.stderr and "df at end" in r.stderr
+
+
+def test_the_oldest_waiting_job_takes_the_next_free_slot(tmp_path):
+    """B03: jobs polled for a free slot at random, so a batch runner starved behind lane jobs; the queue is FIFO within a priority."""
+    out = tmp_path / "order.txt"
+    e = {**os.environ, "HEAVY_HOME": str(tmp_path / "hv"), "HEAVY_DURING_DRILL": "1", "HEAVY_POLL": "1", "HEAVY_DISK_PATH": str(tmp_path), "HEAVY_MIN_FREE_GB": "0",
+         "HEAVY_STOP_FREE_GB": "0", "HOME": str(tmp_path), "HEAVY_SLOTS": "1"}
+    holder = subprocess.Popen(["bash", str(HEAVY), "sleep", "4"], env=e, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    waiters = []
+    for name in ("first", "second", "third"):
+        waiters.append(subprocess.Popen(["bash", str(HEAVY), "bash", "-c", f"echo {name} >> {out}; sleep 0.3"], env=e, stderr=subprocess.DEVNULL))
+        time.sleep(0.5)
+    for w in waiters + [holder]:
+        w.wait(timeout=60)
+    assert out.read_text().split() == ["first", "second", "third"]
+
+
+def test_a_higher_priority_job_goes_before_older_waiting_ones(tmp_path):
+    out = tmp_path / "order.txt"
+    e = {**os.environ, "HEAVY_HOME": str(tmp_path / "hv"), "HEAVY_DURING_DRILL": "1", "HEAVY_POLL": "1", "HEAVY_DISK_PATH": str(tmp_path), "HEAVY_MIN_FREE_GB": "0",
+         "HEAVY_STOP_FREE_GB": "0", "HOME": str(tmp_path), "HEAVY_SLOTS": "1"}
+    holder = subprocess.Popen(["bash", str(HEAVY), "sleep", "4"], env=e, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    lane = subprocess.Popen(["bash", str(HEAVY), "bash", "-c", f"echo lane >> {out}"], env=e, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    batch = subprocess.Popen(["bash", str(HEAVY), "bash", "-c", f"echo batch >> {out}"], env={**e, "HEAVY_PRIORITY": "1"}, stderr=subprocess.DEVNULL)
+    for w in (lane, batch, holder):
+        w.wait(timeout=60)
+    assert out.read_text().split() == ["batch", "lane"]
+
+
+def test_a_dead_waiters_ticket_does_not_block_the_queue(tmp_path):
+    q = tmp_path / "hv" / "queue"
+    q.mkdir(parents=True)
+    (q / "1-0000000000000000001-999999").write_text("999999 ghost\n")
+    r = heavy(tmp_path, "echo", "ran", timeout=30)
+    assert r.returncode == 0 and "ran" in r.stdout
+
+
+def test_the_slot_owner_file_names_the_holder_while_the_job_runs(tmp_path):
+    r = heavy(tmp_path, "bash", "-c", f"cat {tmp_path}/hv/locks/heavy-1.owner")
+    assert r.returncode == 0 and r.stdout.split()[0].isdigit()
+    assert not (tmp_path / "hv" / "locks" / "heavy-1.owner").exists()          # removed with the slot
+
+
+# ------------------------------------------------------------------------------------------------------------------- clean.py
+def test_clean_removes_a_read_only_tree_inside_the_roots_and_refuses_anything_else(tmp_path, monkeypatch):
+    root = tmp_path / "scratch" / "bench"
+    home = root / "drill-t1-home-app1"
+    (home / "sdk" / "lib").mkdir(parents=True)
+    (home / "sdk" / "lib" / "a.jar").write_text("x")
+    os.chmod(home / "sdk" / "lib" / "a.jar", 0o444)
+    os.chmod(home / "sdk" / "lib", 0o555)
+    roots = [root.resolve()]
+    assert clean.remove(home, roots) >= 0 and not home.exists()
+    outside = tmp_path / "elsewhere" / "keep"
+    outside.mkdir(parents=True)
+    assert clean.remove(outside, roots) == 0 and outside.exists()
+    assert clean.remove(root, roots) == 0 and root.exists()                    # a root itself is never deleted
+    assert not clean.safe(Path.home(), [Path.home().parent])
+
+
+def test_clean_leg_deletes_what_the_leg_made_when_the_chain_environment_names_it(tmp_path):
+    b = tmp_path / "scratch" / "bench"
+    for n in ("drill-t1-home-app1", "drill-t1-state/app1", "drill-t1-state/m2/app1", "drill-t1-home-proof", "drill-t1-state/envs-p1b", "lake-cache-app1/abc"):
+        (b / n).mkdir(parents=True)
+        (b / n / "f").write_text("x")
+    (b / "drill-t1-state" / "app1" / "x.log").write_text("log")
+    env = {**os.environ, "DRILL_BENCH_ROOT": str(b), "DRILL_LANES_ROOT": str(tmp_path / "lanes"), "DRILL_STATE": str(b / "drill-t1-state"), "DRILL_ROOT": str(tmp_path / "lanes" / "d"),
+           "DRILL_FW_HOME_APP1": str(b / "drill-t1-home-app1"), "DRILL_APP1_STATE": str(b / "drill-t1-state" / "app1"), "DRILL_APP1_M2": str(b / "drill-t1-state" / "m2" / "app1"),
+           "DRILL_APP1_LAKE_CACHE": str(b / "lake-cache-app1"), "DRILL_FW_HOME_PROOF": str(b / "drill-t1-home-proof")}
+    r = subprocess.run([sys.executable, str(CLEAN), "leg", "app1"], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert not (b / "drill-t1-home-app1").exists() and not (b / "drill-t1-state" / "m2" / "app1").exists() and not (b / "drill-t1-state" / "app1").exists()
+    assert (b / "lake-cache-app1" / "abc").exists()                            # the lake cache is one per kind and stays
+    assert (b / "drill-t1-home-proof").exists() and (b / "drill-t1-state" / "envs-p1b").exists()      # another leg's, not this one's
+    r = subprocess.run([sys.executable, str(CLEAN), "leg", "cluster"], capture_output=True, text=True, env={**env, "DRILL_CLEAN": "0"})
+    assert "nothing deleted" in r.stdout and (b / "drill-t1-home-proof").exists()
+
+
+def test_clean_others_keeps_only_the_named_release(tmp_path):
+    b = tmp_path / "scratch" / "bench"
+    for n in ("drill-t1-home-app1", "drill-t1-m2", "drill-t2-home-app1", "drill-t2-m2", "drill-t2-state", "lake-cache"):
+        (b / n).mkdir(parents=True)
+    env = {**os.environ, "DRILL_BENCH_ROOT": str(b)}
+    subprocess.run([sys.executable, str(CLEAN), "others", "--release", "t2"], check=True, capture_output=True, env=env)
+    assert sorted(p.name for p in b.iterdir()) == ["drill-t2-home-app1", "drill-t2-m2", "drill-t2-state", "lake-cache"]
+
+
+def test_clean_batch_logs_keeps_the_text_logs_and_the_newest_batch_whole(tmp_path):
+    logs = tmp_path / "scratch" / "logs"
+    for b in ("B07", "B08"):
+        d = logs / f"{b}-apps"
+        (d / "drishti-rupaka" / "target").mkdir(parents=True)
+        (d / "drishti-rupaka" / "target" / "a.jar").write_text("jar")
+        (d / "m2").mkdir()
+        (d / "m2" / "x.pom").write_text("pom")
+        (logs / f"{b}-fw" / "drishti" / "data" / "drill").mkdir(parents=True)
+        (logs / f"{b}-fw" / "drishti" / "data" / "drill" / "part-N.log").write_text("red")
+        (logs / f"{b}-state.log").write_text("text")
+    subprocess.run([sys.executable, str(CLEAN), "batch-logs", "--root", str(logs), "--keep", "1"], check=True, capture_output=True)
+    assert (logs / "B07-state.log").exists() and not (logs / "B07-apps" / "m2").exists() and not (logs / "B07-fw" / "drishti").exists()
+    assert list((logs / "B07-fw" / "kept-logs").iterdir())[0].read_text() == "red"      # the framework drill's text log was copied out first
+    assert (logs / "B08-apps" / "m2" / "x.pom").exists() and (logs / "B08-fw" / "drishti").exists()      # the newest batch is whole
+
+
+# ------------------------------------------------------------------------------------------------------------------- the chain
+def chain_setup(tmp_path, legs_rc=None, clean_on=False):
+    import shutil
+    d = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n", encoding="utf-8")
+    legs_rc = legs_rc or {}
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+        mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}exit {legs_rc.get(leg, 0)}\n", encoding="utf-8")
+    clone = tmp_path / "lanes" / "drill-t1" / "drishti"
+    clone.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    site = tmp_path / "site.env"
+    site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
+                    f"DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n", encoding="utf-8")
+    env = {**os.environ, "DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRILL_NO_INDEXER_MASK": "1", "DRILL_START_MIN_FREE_GB": "0"}
+    if not clean_on:
+        env["DRILL_CLEAN"] = "0"
+    return d, env
+
+
+def run_chain(d, env, *args):
+    return subprocess.run(["bash", str(d / "drill" / "chain.sh"), "--release", "t1", *args], capture_output=True, text=True, env=env, timeout=120)
+
+
+def test_the_chain_refuses_to_start_under_the_free_space_floor_and_logs_df_per_leg(tmp_path):
+    d, env = chain_setup(tmp_path)
+    r = run_chain(d, {**env, "DRILL_START_MIN_FREE_GB": "100000000"})
+    assert r.returncode == 28 and "REFUSED" in r.stderr
+    r = run_chain(d, env, "--keep-going", "--to", "libs")
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = (tmp_path / "b" / "logs" / "t1" / "drill" / "disk.log").read_text()
+    assert "leg libs start free=" in log and "leg libs end rc=0 free=" in log and "chain end free=" in log
+
+
+def test_the_chain_stops_a_leg_under_the_stop_floor_by_pid_and_records_rc_28(tmp_path):
+    d, env = chain_setup(tmp_path)
+    (d / "drill" / "legs" / "framework.sh").write_text("#!/usr/bin/env bash\nsleep 40 &\nwait\n", encoding="utf-8")
+    t0 = time.time()
+    r = run_chain(d, {**env, "DRILL_STOP_FREE_GB": "100000000", "DRILL_DISK_POLL": "1"}, "--keep-going", "--only", "framework")
+    assert "DISK GUARD" in r.stdout and time.time() - t0 < 30, r.stdout + r.stderr
+    rows = [l.split("\t") for l in (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text().splitlines()]
+    assert rows[-1][1] == "framework" and rows[-1][3] == "28"                    # the rc is in the journal
+    time.sleep(0.5)
+    assert subprocess.run(["pgrep", "-f", "sleep 40"], capture_output=True).returncode != 0      # the leg's own children were stopped too
+
+
+def test_an_unknown_or_missing_file_skip_turns_a_green_strict_leg_red_and_the_framework_leg_is_advisory(tmp_path):
+    import shutil
+    d, env = chain_setup(tmp_path)
+    for f in ROOT.glob("quick*.py"):
+        shutil.copy(f, d / f.name)
+    shutil.copytree(ROOT / "guards", d / "guards", ignore=shutil.ignore_patterns("__pycache__"))
+    skip = "echo 'SKIPPED [1] tests/test_w.py:9: the sample is not found (stale path)'\n"
+    for leg in ("on", "framework"):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text("#!/usr/bin/env bash\n" + skip, encoding="utf-8")
+    r = run_chain(d, env, "--keep-going", "--to", "on")
+    rows = {l.split("\t")[1]: l.split("\t")[3] for l in (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text().splitlines()}
+    assert rows["on"] == "1" and rows["framework"] == "0", r.stdout + r.stderr
+    assert "stale path" in (tmp_path / "b" / "logs" / "t1" / "drill" / "skips-on.txt").read_text()
+    r = run_chain(d, {**env, "DRILL_SKIPS": "off"}, "--keep-going", "--only", "on")
+    assert r.returncode == 0
+
+
+def test_a_legs_nonzero_rc_is_what_the_journal_and_the_exit_code_record(tmp_path):
+    d, env = chain_setup(tmp_path, {"framework": 7})
+    r = run_chain(d, env, "--keep-going", "--to", "homes")
+    rows = {l.split("\t")[1]: l.split("\t")[3] for l in (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text().splitlines()}
+    assert r.returncode == 1 and rows["framework"] == "7" and rows["homes"] == "0" and "rc=7" in r.stdout
+
+
+def test_resume_with_nothing_left_to_run_exits_zero(tmp_path):
+    """The chain's own rc on a resume that skips every leg is 0 (the framework drill's 'nothing left to run' is rc 0 too: test_drill_resume_nothing_left.py)."""
+    d, env = chain_setup(tmp_path)
+    assert run_chain(d, env, "--keep-going", "--to", "ai").returncode == 0
+    r = run_chain(d, env, "--keep-going", "--resume", "--to", "ai")
+    assert r.returncode == 0 and r.stdout.count("skipped") == 9, r.stdout + r.stderr
+
+
+def test_a_green_leg_deletes_its_homes_a_red_one_keeps_them_and_resume_remakes_the_homes(tmp_path):
+    d, env = chain_setup(tmp_path, {"app2": 1}, clean_on=True)
+    b = tmp_path / "b"
+    r = run_chain(d, env, "--keep-going", "--to", "app2")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert not (b / "drill-t1-home-rupaka").exists() and not (b / "drill-t1-home-app1").exists()       # deleted after their green legs
+    assert (b / "drill-t1-home-app2").exists()                                                          # the red leg's home is kept
+    r = run_chain(d, env, "--keep-going", "--from", "app1", "--to", "app1")
+    assert r.returncode == 3 and "home copies are gone" in r.stderr                                      # a later leg alone cannot find its home
+    r = run_chain(d, env, "--keep-going", "--resume", "--to", "app1")
+    assert r.returncode == 0 and "leg homes start" in r.stdout and "leg libs skipped" in r.stdout        # resume re-makes the homes, skips the rest
+
+
+# ------------------------------------------------------------------------------------------------------------------- the cluster leg
+def test_the_cluster_leg_gives_its_ports_on_the_command_line_and_renumbers_no_file():
+    s = (ROOT / "drill" / "legs" / "cluster.sh").read_text(encoding="utf-8")
+    assert "sed -i" not in s and "--port drishti-main=18950" in s and "--console-port 17950" in s
+    for verb in ("start cluster", "status --cluster", "stop cluster"):
+        line = next(l for l in s.splitlines() if verb in l and "tools/drishti.py" in l)
+        assert '"${PORTS[@]}"' in line, verb
+    assert "DRISHTI_STACK_(PORT" in s            # the caller's port overrides are removed from the leg's environment (command line > environment > file)
