@@ -251,3 +251,31 @@ def test_the_cluster_leg_gives_its_ports_on_the_command_line_and_renumbers_no_fi
         line = next(l for l in s.splitlines() if verb in l and "tools/drishti.py" in l)
         assert '"${PORTS[@]}"' in line, verb
     assert "DRISHTI_STACK_(PORT" in s            # the caller's port overrides are removed from the leg's environment (command line > environment > file)
+
+
+# ------------------------------------------------------------------------------------------------------------------- the batch set
+def test_a_stale_same_version_jar_of_the_seed_in_a_rebuilt_group_is_found_and_a_group_not_built_here_is_left_alone(tmp_path):
+    sys.path.insert(0, str(ROOT))
+    import quick_batch
+    m2 = tmp_path / "m2"
+    base = m2 / "com" / "ash" / "drishtiplatform"
+    for rel in ("engines/engine-a/1.0/engine-a-1.0.jar", "engines/engine-b/1.0/engine-b-1.0.jar", "engines/engine-c/0.9/engine-c-0.9.jar", "rupaka/rupaka-x/1.0/rupaka-x-1.0.jar"):
+        f = base / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"jar")
+        os.utime(f, (1000, 1000))                                # the seed's age
+    os.utime(base / "engines/engine-a/1.0/engine-a-1.0.jar", None)   # the build rebuilt engine-a
+    stale = quick_batch.stale_seed(m2, time.time() - 60)
+    assert stale == ["com/ash/drishtiplatform/engines/engine-b/1.0/engine-b-1.0.jar"]      # same group, same version, not rebuilt; engine-c is another version, rupaka was not built
+
+
+def test_the_rupaka_on_leg_refuses_a_home_without_what_the_group_reads_and_says_which(tmp_path):
+    """i10b attempt 4: the ON home lacked config/tables/bi (a copy made before the tables existed); the leg now checks the home first."""
+    home, rup = tmp_path / "home", tmp_path / "rupaka"
+    (home / "modules").mkdir(parents=True)
+    (rup / "target" / "dmod").mkdir(parents=True)
+    (rup / "target" / "dmod" / "rupaka-1.0.0.dmod").write_bytes(b"x")
+    env = {**os.environ, "DRILL_BENCH_ROOT": str(tmp_path), "DRILL_ROOT": str(tmp_path / "root"), "DRILL_FW_M2": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "log"),
+           "DRILL_STATE": str(tmp_path / "state"), "TMPDIR": str(tmp_path), "DRILL_FW_HOME_RUPAKA": str(home), "DRILL_RUPAKA_HOME": str(rup), "DRISHTI_PYTHON": sys.executable}
+    r = subprocess.run(["bash", str(ROOT / "drill" / "legs" / "on.sh")], capture_output=True, text=True, env=env, timeout=60)
+    assert r.returncode == 1 and "lacks config/tables/bi/region-economics.model.yaml" in r.stdout, r.stdout + r.stderr

@@ -6,6 +6,12 @@
 LEG=on; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 H=$DRILL_FW_HOME_RUPAKA; R=$DRILL_RUPAKA_HOME; cd "$H" || exit 2
 DM=$(ls "$R"/target/dmod/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod in $R/target/dmod (leg 3 pack)"; exit 1; }
+# the home is a COPY of the framework made by leg homes (rsync --delete): what the ON group reads must be in it, never assumed (i10b attempt 4: no config/tables/bi, a stale
+# read-only servers state, 21 reds that were the home's, not the product's)
+for need in config/tables/bi/region-economics.model.yaml config/tables/bi/world-economics.model.yaml vendor/drishti-elements drishti-console/tests/conftest.py pytest.ini; do
+  [ -e "$H/$need" ] || { say FAIL "the Rupaka-ON home lacks $need: leg homes did not copy the whole framework (or the checkout lacks it)"; exit 1; }
+done
+rm -rf "$H/data/tmp/on-servers" 2>/dev/null; chmod -R u+w "$H/data/tmp" 2>/dev/null; rm -rf "$H/data/tmp/drill" 2>/dev/null     # no state of an earlier ON run: a server registry from before reads as running servers
 cp -f "$DM" modules/ && say INFO "dmod $(basename "$DM") sha $(sha256sum "$DM" | cut -c1-16) joins $H/modules"
 JAR=$H/$(ls lib/drishti-server-*-exec.jar | head -1); export DRISHTI_HOME=$H
 chk "first-party list covers the stock modules and rupaka" java -jar "$JAR" module first-party modules --out modules/first-party.yaml

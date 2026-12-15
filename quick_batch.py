@@ -341,6 +341,10 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     set_dir.mkdir()
     (set_dir / "src").mkdir()
     (set_dir / "m2").mkdir()
+    logs = root / "logs"
+    if logs.is_dir() and os.environ.get("DRILL_CLEAN", "1") != "0":     # disk guard 2 (owner 2026-12-15): only the latest earlier batch keeps its homes, lakes, m2s and SDK copies
+        r = subprocess.run([sys.executable, str(HERE / "drill" / "clean.py"), "batch-logs", "--root", str(logs), "--keep", "1"], capture_output=True, text=True)
+        say(f"{name}: older batches' heavy folders removed: {(r.stdout.strip().splitlines() or ['nothing'])[-1]}")
     seed = (os.environ.get("DRISHTI_BATCH_M2_SEED") or "").strip()      # a Maven repository to start from (offline machines): copied once, never written
     if seed and Path(seed).is_dir():
         # not the framework group: the set builds those artefacts (a stale same-version jar there masks the build, e.g. the pre-rename items package)
@@ -358,6 +362,11 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
         if any(b["rc"] for b in build):
             say(f"FAILED: the build of {name} failed at step {build[-1]['step']}; {set_dir} is kept for the log, not published")
             return 1
+        stale = stale_seed(set_dir / "m2", began)
+        if stale:
+            say(f"FAILED: {len(stale)} jar(s) of the Maven seed sit in a group this build rebuilt, at a version it produced, and were not rebuilt (a stale jar masks the build): "
+                + ", ".join(stale[:5]) + (" ..." if len(stale) > 5 else "") + f"; remove them from the seed ({seed or 'DRISHTI_BATCH_M2_SEED'}) or from {set_dir / 'm2'}")
+            return 1
     doc = collect(set_dir, name, refs[0], shas, build, python)
     (set_dir / "BATCH.json").write_text(json.dumps(doc, indent=2, sort_keys=False) + "\n", encoding="utf-8")
     (set_dir / "env.sh").write_text(env_sh(doc, shlex.quote(python or sys.executable)), encoding="utf-8")
@@ -365,6 +374,25 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     gone = publish(root, set_dir)
     say(f"{name} published as {root / 'current'} in {time.time() - began:.0f}s" + (f"; removed {', '.join(gone)}" if gone else ""))
     return 0
+
+
+def stale_seed(m2: Path, since: float) -> list[str]:
+    """Jars of the seed that this build did not rebuild but that sit in a group it DID rebuild, at a version the build produced: the same-version jar the Maven resolver
+    would take instead of the checkout's (test-kit review 2026-12-15, item 8: stale seed m2 false reds). A group none of whose jars is newer than ``since`` was not built
+    here (its repository is pinned from the seed) and is left alone."""
+    base = m2 / "com" / "ash" / "drishtiplatform"
+    fresh: dict[str, set[str]] = {}
+    old: list[tuple[str, str, Path]] = []
+    for jar in base.rglob("*.jar"):
+        rel = jar.relative_to(base).parts
+        if len(rel) < 4:
+            continue
+        group, version = rel[0], rel[-2]
+        if jar.stat().st_mtime >= since:
+            fresh.setdefault(group, set()).add(version)
+        else:
+            old.append((group, version, jar))
+    return sorted(str(j.relative_to(m2)) for g, v, j in old if v in fresh.get(g, ()))
 
 
 def describe(batch: Path) -> list[str]:
