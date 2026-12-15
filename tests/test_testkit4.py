@@ -279,3 +279,10 @@ def test_the_rupaka_on_leg_refuses_a_home_without_what_the_group_reads_and_says_
            "DRILL_STATE": str(tmp_path / "state"), "TMPDIR": str(tmp_path), "DRILL_FW_HOME_RUPAKA": str(home), "DRILL_RUPAKA_HOME": str(rup), "DRISHTI_PYTHON": sys.executable}
     r = subprocess.run(["bash", str(ROOT / "drill" / "legs" / "on.sh")], capture_output=True, text=True, env=env, timeout=60)
     assert r.returncode == 1 and "lacks config/tables/bi/region-economics.model.yaml" in r.stdout, r.stdout + r.stderr
+
+
+def test_drill_ready_is_versioned_here_and_reports_the_disk():
+    r = subprocess.run([sys.executable, str(ROOT / "drill" / "drill_ready.py"), "--help"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "--src" in r.stdout
+    text = (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")
+    assert "def disk_row" in text and '"disk: free space and scratch size"' in text
