@@ -38,10 +38,13 @@ HOMES = {"DRISHTI_FRAMEWORK": "drishti", "DRISHTI_TOOLS_HOME": "drishti-tools", 
          "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana",
          "DRISHTI_RACHANA": "drishti-rachana", "DRISHTI_LAKE_HOME": "drishti-lake"}
 # the framework guard tests (class names; the module is found by searching the checkout)
-GUARD_TESTS = ["BrandingLiteralTest", "ArchitectureRulesTest", "ModuleArchitectureRulesTest", "MicrokernelBoundaryGuardsTest", "MicrokernelReachGuardsTest",
+GUARD_TESTS = ["BrandingLiteralTest", "ArchitectureRulesTest", "MicrokernelBoundaryGuardsTest", "MicrokernelReachGuardsTest",
                "MicrokernelLauncherAndMemoryGuardsTest", "MicrokernelThreadGuardsTest", "MicrokernelDocTest", "NoBiProductInKernelGuardTest",
                "TokenScopeGuardTest", "TestPathsGuardTest", "LaunchRootsTest"]
-BOOT_TESTS = ["ModuleHealthTest", "KernelWithoutModulesTest"]      # @SpringBootTest: the full context (all capabilities + market_data) and the bare kernel
+BOOT_TESTS = ["KernelWithoutModulesTest"]      # @SpringBootTest: the bare kernel
+# testing/drishti-modules-it: its tests run in the integration-test phase (`verify`, which repackages the modules and the exec jar), so they run ALONE, after every other Maven
+# run in the framework checkout (the full context boot with all capabilities + market_data; the module architecture rules)
+MODULES_IT_TESTS = ["ModuleHealthTest", "ModuleArchitectureRulesTest"]
 GUARDS = {"sutra-levels": "sutra_levels", "pins": "pins", "vendor-refs": "vendor_refs", "pack-sha": "pack_sha", "generator-registry": "generator_registry",
           "leg-commands": "leg_commands", "parse": "parse_check"}
 
@@ -595,6 +598,8 @@ def main() -> int:
                 fs.append(ex.submit(api_surface, c))
             for f in fs:
                 f.result()
+        if not a.no_maven:
+            mvn_tests(c, "6", "framework modules-it", fw, MODULES_IT_TESTS)
     c.check("7", ".dmod carries lib/rachana-brief (if built)", dmods, c)
     if a.build_apps:
         shutil.rmtree(c.fw / "sdk", ignore_errors=True)
