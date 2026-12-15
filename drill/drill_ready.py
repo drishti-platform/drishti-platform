@@ -31,7 +31,7 @@ from pathlib import Path
 HOME = Path.home()
 HEAVY = Path(os.environ.get("HEAVY_HOME") or HOME / ".cache" / "drishti-lanes") / "heavy.sh"
 SCRATCH = HOME / "drishti-bench-scratch"
-REPOS = ("drishti", "drishti-tools", "drishti-rachana", "drishti-lake", "drishti-api", "drishti-ai", "drishti-platform-engines", "drishti-risk",
+REPOS = ("drishti", "drishti-tools", "drishti-rachana", "drishti-lake", "drishti-math", "drishti-api", "drishti-ai", "drishti-platform-engines", "drishti-risk",
          "drishti-rupaka", "drishti-banking", "drishti-elements", "drishti-genui-sample", "drishti-genomics", "drishti-modules", "drishti-platform")
 HOMES = {"DRISHTI_FRAMEWORK": "drishti", "DRISHTI_TOOLS_HOME": "drishti-tools", "DRISHTI_AI_HOME": "drishti-ai", "DRISHTI_API_HOME": "drishti-api",
          "DRISHTI_RUPAKA_HOME": "drishti-rupaka", "DRISHTI_RISK_HOME": "drishti-risk", "DRISHTI_ENGINES_HOME": "drishti-platform-engines",
@@ -232,9 +232,9 @@ def api_javadoc(c: Ctx) -> tuple[str, str]:
     api_mods = [m for m in mods if (c.src / "drishti-api" / "java" / m).is_dir()]
     steps = []
     if fw_mods:
-        steps.append((c.fw, ["./mvnw", "-B", "-o", "-q", "-P", "api-docs", "-DskipTests", "-pl", ",".join(":" + m for m in fw_mods), "process-classes"]))
+        steps.append((c.fw, ["./mvnw", "-B", "-o", "-q", "-P", "api-docs", "-DskipTests", "-pl", ",".join(":" + m for m in fw_mods), "-am", "process-classes"]))
     if api_mods:
-        steps.append((c.src / "drishti-api" / "java", ["./mvnw", "-B", "-o", "-q", "-P", "api-docs", "-DskipTests", "-pl", ",".join(":" + m for m in api_mods), "process-classes"]))
+        steps.append((c.src / "drishti-api" / "java", ["./mvnw", "-B", "-o", "-q", "-P", "api-docs", "-DskipTests", "-pl", ",".join(api_mods), "process-classes"]))
     for i, (cwd, cmd) in enumerate(steps):
         rc, t = c.sh(f"api-javadoc-build-{i}", cmd, cwd, 1500, heavy=True)
         if rc:
@@ -381,7 +381,7 @@ def mvn_tests(c: Ctx, group: str, label: str, repo_dir: Path, classes: list[str]
             old.unlink()
     t0 = time.time()
     mvnw = "./mvnw" if (repo_dir / "mvnw").is_file() else "../mvnw"
-    cmd = [mvnw, "-B", "-o", "-q", "-pl", ",".join(sorted(set(mods.values()))), f"-Dtest={','.join(mods)}", "-Dsurefire.failIfNoSpecifiedTests=false",
+    cmd = [mvnw, "-B", "-o", "-q", "-pl", ",".join(sorted(set(mods.values()))), "-am", f"-Dtest={','.join(mods)}", "-Dsurefire.failIfNoSpecifiedTests=false",
            "-Dspotless.check.skip=true", "test"]
     rc, t = c.sh(f"mvn-{label}", cmd, repo_dir, 1800, heavy=True)
     for cl, m in mods.items():
@@ -469,7 +469,7 @@ def build(c: Ctx) -> bool:
     c.m2.mkdir(parents=True, exist_ok=True)
     seed = Path(a.m2_seed).expanduser() if a.m2_seed else SCRATCH / "i11-batch" / "current" / "m2"
     if seed.is_dir() and not any(c.m2.iterdir()):
-        subprocess.run(["rsync", "-a", "--exclude", "/com/ash/drishtiplatform/framework/", f"{seed.resolve()}/", f"{c.m2}/"], check=True)
+        subprocess.run(["rsync", "-a", "--chmod=Du+w,Fu+w", "--exclude", "/com/ash/drishtiplatform/framework/", f"{seed.resolve()}/", f"{c.m2}/"], check=True)
     wheel = ""
     if (c.fw / "lib" / "lake-wheel.pin").is_file() and not list((c.fw / "lib" / "wheels").glob("*.whl")):
         sys.path.insert(0, str(c.index))
