@@ -286,3 +286,23 @@ def test_drill_ready_is_versioned_here_and_reports_the_disk():
     assert r.returncode == 0 and "--src" in r.stdout
     text = (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")
     assert "def disk_row" in text and '"disk: free space and scratch size"' in text
+
+
+# ------------------------------------------------------------------------------------------------------------------- legs in separate invocations (--only)
+def test_a_leg_run_alone_checks_only_its_own_home_and_the_framework_leg_starts_without_the_framework_group(tmp_path):
+    d, env = chain_setup(tmp_path, clean_on=True)
+    b = tmp_path / "b"
+    m2 = b / "m2"
+    fw = m2 / "com" / "ash" / "drishtiplatform" / "framework" / "drishti-engine-host"
+    lib = m2 / "com" / "ash" / "drishtiplatform" / "api" / "x"
+    fw.mkdir(parents=True)
+    lib.mkdir(parents=True)
+    env = {**env, "DRISHTI_LOCAL_MAVEN_REPO": str(m2)}
+    r = run_chain(d, env, "--keep-going", "--only", "framework")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not fw.exists() and lib.exists()                                    # the framework group went, the libraries stayed
+    r = run_chain(d, env, "--keep-going", "--from", "homes", "--to", "app1")
+    assert r.returncode == 0, r.stdout + r.stderr                              # app1 ran with its home; the earlier legs' clean-up took the others'
+    assert not (b / "drill-t1-home-app1").exists() and (b / "drill-t1-home-app2").exists()
+    r = run_chain(d, env, "--keep-going", "--only", "app2")                    # a separate invocation: app2's home is there, app1's is gone, and that is fine
+    assert r.returncode == 0 and "NOT run" not in r.stderr, r.stdout + r.stderr

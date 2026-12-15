@@ -6,6 +6,8 @@
     clean.py free [PATH]                      free GB of the disk holding PATH (default: DRILL_BENCH_ROOT, else the home folder)
     clean.py leg LEG [--dry]                  delete what leg LEG created and no later leg needs (its server homes, Maven copies, SDK copies), by the
                                               chain's environment (DRILL_*); a text log is never deleted; DRILL_CLEAN=0 deletes nothing
+    clean.py fw-installs [--dry]              before the framework leg: the framework group (com/ash/drishtiplatform/framework) of the drill's Maven repository
+                                              (a seed or an earlier build's installs would mask the checkout's jars); the libraries stay
     clean.py chain-end [--dry]                after a GREEN chain: the drill's Maven repository (a red chain keeps it for --resume); the lake caches stay (one per kind)
     clean.py others --release R [--dry]       at a chain's start: the home copies, state and Maven repositories of every OTHER release (keep the latest only)
     clean.py batch-logs --root DIR [--keep N] [--dry]   the i11-batch/logs folder: of every batch but the latest N, delete the heavy folders (homes, lakes, m2s,
@@ -154,7 +156,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("free"); f.add_argument("path", nargs="?")
-    for name in ("leg", "chain-end", "others", "batch-logs"):
+    for name in ("leg", "fw-installs", "chain-end", "others", "batch-logs"):
         s = sub.add_parser(name); s.add_argument("--dry", action="store_true")
         if name == "leg":
             s.add_argument("leg")
@@ -178,6 +180,9 @@ def main(argv: list[str]) -> int:
             paths = leg_paths(a.leg)
         elif a.cmd == "others":
             paths = other_release_paths(a.release)
+        elif a.cmd == "fw-installs":
+            m2 = env_path("DRISHTI_LOCAL_MAVEN_REPO")
+            paths = [m2 / "com" / "ash" / "drishtiplatform" / "framework"] if m2 else []
         else:
             paths = [p for p in (env_path("DRISHTI_LOCAL_MAVEN_REPO"), env_path("DRILL_FW_M2")) if p]      # the lake caches stay: one per kind, keyed by hash inside
         for p in dict.fromkeys(paths):
