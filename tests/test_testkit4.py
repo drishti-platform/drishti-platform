@@ -306,3 +306,30 @@ def test_a_leg_run_alone_checks_only_its_own_home_and_the_framework_leg_starts_w
     assert not (b / "drill-t1-home-app1").exists() and (b / "drill-t1-home-app2").exists()
     r = run_chain(d, env, "--keep-going", "--only", "app2")                    # a separate invocation: app2's home is there, app1's is gone, and that is fine
     assert r.returncode == 0 and "NOT run" not in r.stderr, r.stdout + r.stderr
+
+
+# ------------------------------------------------------------------------------------------------------------------- drill_ready --build-apps
+def _ctx(tmp_path):
+    sys.path.insert(0, str(ROOT / "drill"))
+    sys.path.insert(0, str(ROOT))
+    import types
+    import drill_ready
+    c = types.SimpleNamespace(src=tmp_path / "src", m2=tmp_path / "m2", index=ROOT)
+    c.fw = c.src / "drishti"
+    return drill_ready, c
+
+
+def test_build_apps_installs_rupaka_into_the_m2_between_its_pack_and_banking(tmp_path):
+    dr, c = _ctx(tmp_path)
+    steps = dr.app_steps(c)
+    names = [n for n, _, _ in steps]
+    assert names == ["sdk", "risk", "rupaka", "rupaka-install", "banking"]
+    cwd, line = [(w, l) for n, w, l in steps if n == "rupaka-install"][0]
+    assert cwd == c.src / "drishti-rupaka"
+    assert " install " in line and "-pl :drishti-rupaka" in line and f"-Dmaven.repo.local={c.m2}" in line and "~/.m2" not in line
+
+
+def test_build_apps_keeps_the_framework_sdk_and_does_not_check_for_its_absence():
+    text = (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")
+    assert 'rmtree(c.fw / "sdk"' not in text and "rmtree" not in text.split("def main")[1]
+    assert "if not a.build_apps:" in text and "sdk_absent, c)" in text

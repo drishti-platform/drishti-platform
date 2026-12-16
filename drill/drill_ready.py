@@ -475,6 +475,17 @@ def git_clean(c: Ctx, before: dict) -> tuple[str, str]:
 
 
 # ------------------------------------------------------------------------------------------------------------------------ build
+def app_steps(c: Ctx) -> list[tuple[str, Path, str]]:
+    """The --build-apps steps, in order: sdk, risk, rupaka (pack, then install into --m2: Banking resolves drishti-rupaka there), banking."""
+    sys.path.insert(0, str(c.index))
+    import quick_batch
+    return [("sdk", c.fw, "python3 tools/drishti.py build sdk --framework"),
+            ("risk", c.src / "drishti-risk" / "java", f"./mvnw -B -o install -DskipTests -Dmaven.repo.local={c.m2}"),
+            ("rupaka", c.src / "drishti-rupaka", "python3 tools/app.py build && python3 tools/app.py pack"),
+            ("rupaka-install", c.src / "drishti-rupaka", quick_batch.rupaka_install_line(c.src, c.m2)),
+            ("banking", c.src / "drishti-banking", "python3 tools/app.py build && python3 tools/app.py pack")]
+
+
 def build(c: Ctx) -> bool:
     a = c.a
     jar = c.jar()
@@ -514,11 +525,7 @@ def build(c: Ctx) -> bool:
         except Exception as e:
             c.add("B", "Maven seed stale check", "FAIL", 0, str(e)[:200])
     if a.build_apps and s == "PASS":
-        steps = [("sdk", c.fw, "python3 tools/drishti.py build sdk --framework"),
-                 ("risk", c.src / "drishti-risk" / "java", f"./mvnw -B -o install -DskipTests -Dmaven.repo.local={c.m2}"),
-                 ("rupaka", c.src / "drishti-rupaka", "python3 tools/app.py build && python3 tools/app.py pack"),
-                 ("banking", c.src / "drishti-banking", "python3 tools/app.py build && python3 tools/app.py pack")]
-        for n, cwd, line in steps:
+        for n, cwd, line in app_steps(c):
             t2 = time.time()
             rc2, tt = c.sh("build-app-" + n, line, cwd, 1800, env={**c.env, "DRISHTI_RUPAKA_HOME": str(c.src / "drishti-rupaka")}, heavy=True)
             c.add("B", f"build {n}", "PASS" if rc2 == 0 else "FAIL", time.time() - t2, "" if rc2 == 0 else tail(tt, 3))
@@ -543,7 +550,7 @@ def main() -> int:
     ap.add_argument("--m2-seed", help="read-only Maven repository copied into an empty --m2 (default: i11-batch/current/m2 when it exists)")
     ap.add_argument("--python", default=os.environ.get("DRISHTI_PYTHON", ""), help="the test interpreter (default DRISHTI_PYTHON)")
     ap.add_argument("--skip-build", action="store_true", help="use the server jar already in drishti/lib and the m2 as it is")
-    ap.add_argument("--build-apps", action="store_true", help="also build sdk + Rupaka + Banking .dmod (+5 min) so rachana-brief is checked in them; removes the sdk/ it made")
+    ap.add_argument("--build-apps", action="store_true", help="also build sdk + Rupaka + Banking .dmod (+5 min) so rachana-brief is checked in them; installs rupaka into --m2; keeps the sdk/ it made (no sdk-absent check then)")
     ap.add_argument("--no-heavy", action="store_true", help="call Maven directly (only when the caller already holds a heavy.sh slot)")
     ap.add_argument("--no-maven", action="store_true", help="static subset only (about 3 min): no build, no JUnit; those rows are SKIP. Needs a server jar in drishti/lib (--skip-build semantics)")
     ap.add_argument("--skip-api-javadoc", action="store_true", help="skip the Javadoc build + api_docs.py check-java")
@@ -612,9 +619,8 @@ def main() -> int:
         if not a.no_maven:
             mvn_tests(c, "6", "framework modules-it", fw, MODULES_IT_TESTS)
     c.check("7", ".dmod carries lib/rachana-brief (if built)", dmods, c)
-    if a.build_apps:
-        shutil.rmtree(c.fw / "sdk", ignore_errors=True)
-    c.check("7", "no generated sdk/ in a worktree", sdk_absent, c)
+    if not a.build_apps:             # --build-apps leaves the framework's sdk/ in place on purpose (the next steps of the batch build against it)
+        c.check("7", "no generated sdk/ in a worktree", sdk_absent, c)
     c.check("7", "git status --porcelain clean after the run", git_clean, c, before)
     return finish(c, began)
 
