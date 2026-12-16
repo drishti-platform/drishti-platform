@@ -325,8 +325,8 @@ def lake_pin(c: Ctx) -> tuple[str, str]:
     if pin.get("version") != ver:
         probs.append(f"pin version {pin.get('version')} != Lake {ver}")
     head = c.heads.get("drishti-lake", "")
-    if c.release and not re.match(r"^\d", pin.get("ref", "")):
-        probs.append(f"pin ref {pin.get('ref', '')[:10]} is a commit, not the release tag")
+    if c.release and pin.get("ref", "") != "v" + str(pin.get("version", "")):
+        probs.append(f"pin ref {pin.get('ref', '')[:10]} is not the release tag v{pin.get('version', '')}")
     if not c.release and head and not pin.get("ref", "").startswith(head[:7]) and pin.get("ref", "")[:7] != head[:7]:
         probs.append(f"note: pin ref {pin.get('ref', '')[:10]} is not Lake HEAD {head[:10]}")
     hard = [p for p in probs if not p.startswith("note")]

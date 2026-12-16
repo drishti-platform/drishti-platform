@@ -173,13 +173,27 @@ def lake_pin(cfg: dict, refs: dict, parent: Path) -> dict:
 
 def build_lake_wheel(cfg: dict, refs: dict, parent: Path, out: Path) -> Path:
     """Build the pinned Lake wheel from the Lake checkout at the pin's ref (uv build is reproducible), check its SHA-256 against the
-    pin, and leave it in <out>."""
+    pin, and leave it in <out>. One path: the ref is resolved in the checkout; only a tag-form ref (v<digit>...) that does not exist yet,
+    for a develop set (refs["drishti"] == "HEAD"), is built from the checkout's HEAD instead. The sha256 check always decides."""
     pin = lake_pin(cfg, refs, parent)
+    missing = [k for k in ("ref", "version", "sha256") if not pin.get(k)]
+    if missing:
+        raise PlatformError(f"lib/lake-wheel.pin lacks {', '.join(missing)}: the Lake wheel is never built unchecked")
     lake = parent / cfg["repos"]["lake"]["repo"]
+    ref, what = pin["ref"], pin["ref"]
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=lake, capture_output=True).returncode != 0:
+        tag_form = bool(re.match(r"^v\d", ref))
+        if not (tag_form and refs.get("drishti") == "HEAD"):
+            raise PlatformError(f"{lake.name}: pinned ref '{ref}' does not exist" + ("; a release is built from its tag or not at all" if tag_form else ""))
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=lake, capture_output=True, text=True)
+        if head.returncode != 0:
+            raise PlatformError(f"{lake.name}: no HEAD to build from (tag {ref} not cut yet)")
+        ref, what = "HEAD", f"HEAD {head.stdout.strip()[:10]}; tag {pin['ref']} not cut yet"
+        print(f"build_lake_wheel: built from {what}")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "lake"
-        with tarfile.open(fileobj=io.BytesIO(archive(lake, pin["ref"]))) as tar:
+        with tarfile.open(fileobj=io.BytesIO(archive(lake, ref))) as tar:
             tar.extractall(src, filter="data")
         built = Path(tmp) / "wheels"
         r = subprocess.run(["uv", "build", "--wheel", str(src / "python"), "--out-dir", str(built)], capture_output=True, text=True)
@@ -188,7 +202,7 @@ def build_lake_wheel(cfg: dict, refs: dict, parent: Path, out: Path) -> Path:
         wheel = built / f"drishti_lake-{pin['version']}-py3-none-any.whl"
         data = wheel.read_bytes()
     if hashlib.sha256(data).hexdigest() != pin["sha256"]:
-        raise PlatformError(f"the Lake wheel built from {pin['ref']} is not the one Drishti pins (sha256 {pin['sha256']})")
+        raise PlatformError(f"the Lake wheel built from {what} is not the one Drishti pins (sha256 {pin['sha256']})")
     target = out / wheel.name
     target.write_bytes(data)
     return target
