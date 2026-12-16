@@ -10,6 +10,7 @@ else [ -n "$JAR" ] && [ "$(stat -c %Y "$JAR")" -ge "$(stat -c %Y "$DRILL_LOG_DIR
 python3 tools/drishti.py build sdk --framework || exit 1
 for h in "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"; do
   mkdir -p "$h"; rsync -a --delete --exclude .git --exclude 'data/tmp' --exclude 'drishti-console/.venv' "$W/" "$h/" || exit 1
+  sed -i "s#file://$W/sdk/repo#file://$h/sdk/repo#" "$h/sdk/settings.xml" || exit 1      # the clone's sdk is removed after a green leg (clean.py): each home's settings name its own repo
 done
 for h in "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"; do
   echo "home $h jar $(sha256sum "$h"/lib/drishti-server-*-exec.jar | cut -c1-16)"
