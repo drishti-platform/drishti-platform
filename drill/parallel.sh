@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The drill chain in waves: drill/chain.sh run per group, each group with its own log folder and journal (DRILL_LOG_DIR/<group>). Run it as the ONE unit drishti-drill.
 #   drill/parallel.sh --release i11 [--smoke]
-# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (app1 | on | p1b -> ai -> cluster). rc 0 = every leg green on ONE sha set.
+# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (Banking alone: its load guard refuses above the core count). rc 0 = every leg green on ONE sha set.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -26,7 +26,8 @@ grp spine "" --from framework --to homes >> "$BASE/spine.out" 2>&1
 [ "$(last_rc spine homes)" = 0 ] || { echo "== homes red: no home copies, wave 2 not run"; finish; }
 ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 &
 grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
-( grp on 1 --only on ) > "$BASE/on.out" 2>&1 &
-( grp proof 1 --only p1b; grp proof 1 --only ai; grp proof 1 --only cluster ) > "$BASE/proof.out" 2>&1 &
+( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!
+( grp proof 1 --only p1b; grp proof 1 --only ai; grp proof 1 --only cluster ) > "$BASE/proof.out" 2>&1 & ppr=$!
+wait "$pon" "$ppr"   # Banking's leg must not start under another heavy leg
 grp apps "" --only app1 >> "$BASE/apps.out" 2>&1
 finish

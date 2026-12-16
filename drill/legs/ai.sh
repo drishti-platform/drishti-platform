@@ -17,7 +17,7 @@ run() { # $1 = with|without
     code=$(curl -s -o "$PL/ai-$1.out" -w '%{http_code}' -m 20 -H "$TOKH" "$S$u"); say INFO "$1: GET $u -> $code $(head -c 300 "$PL/ai-$1.out" | tr '\n' ' ')"
     if [ "$1" = without ]; then grep -q -e "DRS-4019" -e "DRS-4015" -e '"enabled":false' "$PL/ai-$1.out" || { say FAIL "without: $u does not refuse in words (DRS-4015 off / DRS-4019)"; RED=1; }; else [ "$code" = 200 ] || say INFO "with: $u answered $code (no model configured is allowed, a bare 404 is not)"; fi
   done
-  stop_one "$H" "$E" "$DD"; n=$(errors "$DD"); say INFO "$1: ERROR lines $n"; [ "$n" = 0 ] || { say FAIL "$1: $n ERROR lines"; RED=1; }; cp -f "$DD"/logs/*.log "$PL/ai-$1-server.log" 2>/dev/null
+  stop_one "$H" "$E" "$DD"; grep -h " ERROR " "$DD"/logs/*.log 2>/dev/null | head -20 >> "$PL/$LEG.transcript"; n=$(errors "$DD"); say INFO "$1: ERROR lines $n"; [ "$n" = 0 ] || { say FAIL "$1: $n ERROR lines"; RED=1; }; for f in "$DD"/logs/*.log; do cp -f "$f" "$PL/ai-$1-$(basename "$f")"; done 2>/dev/null
 }
 run without
 mkdir -p "$H/lib/ext"; cp "$AIJAR" "$H/lib/ext/"
