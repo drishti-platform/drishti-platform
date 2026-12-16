@@ -207,6 +207,36 @@ def test_chain_smoke_runs_every_leg_with_drill_smoke_set_keeps_going_and_writes_
     assert not (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").exists()          # the release journal is untouched
 
 
+def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fails_the_unit(tmp_path):
+    import shutil
+    d = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n", encoding="utf-8")
+    legs = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras")
+    def stubs(red):
+        for leg in legs:
+            mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
+            (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}" + ("exit 1\n" if leg == red else ""), encoding="utf-8")
+    clone = tmp_path / "lanes" / "drill-t1" / "drishti"
+    clone.mkdir(parents=True)
+    subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    cmd = ["bash", str(d / "drill" / "parallel.sh"), "--release", "t1"]
+    assert subprocess.run(["bash", "-n", str(d / "drill" / "parallel.sh")]).returncode == 0
+    assert subprocess.run(cmd + ["--bogus"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)}).returncode == 3
+    base = tmp_path / "b" / "logs" / "t1" / "drill"
+    stubs(None)
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    assert r.returncode == 0 and "failed=0" in r.stdout and "sha sets on the journal: 1" in r.stdout, r.stdout + r.stderr
+    rows = [l.split("\t") for l in (base / "chain.journal.tsv").read_text().splitlines()]
+    assert sorted(x[1] for x in rows) == sorted(legs) and {x[3] for x in rows} == {"0"}
+    assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "on", "proof", "app2", "extras"))
+    shutil.rmtree(tmp_path / "b")
+    stubs("app1")
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    assert r.returncode == 1 and "RED or not run: app1" in r.stdout and "failed=1" in r.stdout, r.stdout + r.stderr
+
+
 def test_every_leg_has_a_smoke_branch_that_exits_and_the_batch_env_names_a_writable_data_folder():
     for leg in ("libs", "framework", "rupaka", "on", "app1", "app2", "extras"):
         text = (ROOT / "drill" / "legs" / f"{leg}.sh").read_text(encoding="utf-8")
