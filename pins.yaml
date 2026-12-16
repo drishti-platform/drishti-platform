@@ -3,7 +3,7 @@
 #
 # The ONE table of pin sites (i11 test plan, section 3): every place a repository writes the version of another product, or of itself.
 # guards/pins.py reads it: for each product the sites must agree (the first site is the authority; a site whose repository is not
-# present is skipped), each value must be a release label (no -dev or SNAPSHOT with --release; never a bare commit id).
+# present is skipped), each value must be a release label (no development or snapshot label with --release; never a bare commit id).
 # guards/pack_sha.py reads "packs:". Subset of YAML only (see guards/guard_lib.py parse_mini_yaml).
 #
 # Site kinds (repo = the folder name of the repository; file/root are paths inside it):
@@ -134,6 +134,28 @@ products:
       - repo: drishti-tools
         kind: pom-version
         file: java/pom.xml
+  math:
+    platform_key: math
+    sites:
+      - repo: drishti
+        kind: pom
+        file: pom.xml
+        key: drishti.math.version
+      - repo: drishti-api
+        kind: pom
+        file: java/pom.xml
+        key: drishti.math.version
+      - repo: drishti-engines
+        kind: pom
+        file: java/pom.xml
+        key: drishti.math.version
+      - repo: drishti-risk
+        kind: pom
+        file: java/pom.xml
+        key: drishti.math.version
+      - repo: drishti-math
+        kind: pom-version
+        file: java/pom.xml
   api:
     platform_key: api
     sites:
@@ -186,17 +208,17 @@ packs:
     sites:
       - repo: drishti
         root: vendor/drishti-elements/*
-        tree_sha256: ""
+        tree_sha256: "cca2a5a77d416dd960e4143c4454359927b4f23689dfa2840e247c4fa68c67c4"
         commit_file: drishti-console/web/static/vendor/VENDOR.md
         commit_pattern: "Drishti Elements\\*\\*.*?commit ([0-9a-f]{7,40})"
       - repo: drishti-rachana
         root: js/vendor/drishti-elements/*
-        tree_sha256: ""
+        tree_sha256: "515d9c49363f00091b474a6572a2b8880c6a40bb2f63ecc13db7235981738751"
       - repo: drishti-rupaka
         root: standalone/vendor/drishti-elements/*
-        tree_sha256: ""
+        tree_sha256: "0809f63c267c73c2006372909f5bc9065e1f15e3190611f2652cf6279f140a89"
       - repo: drishti-genui-sample
         root: vendor/drishti-elements/*
-        tree_sha256: ""
+        tree_sha256: "0809f63c267c73c2006372909f5bc9065e1f15e3190611f2652cf6279f140a89"
         commit_file: vendor/VERSIONS.json
         commit_pattern: "\"elements\": \\{[^}]*\"commit\": \"([0-9a-f]{7,40})\""

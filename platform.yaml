@@ -95,14 +95,28 @@ mirror:
   drishti-genui-sample: the GenUI sample application
   drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module)
   drishti-modules: the business module catalogue
-  drishti-math: high-performance maths (0.1.0-SNAPSHOT preview; the framework's drishti-compute uses it from i11)
+  drishti-math: high-performance maths (first pinned release 0.2.0 in i11; the framework's drishti-compute uses it from i11)
   drishti-publication: decks, articles and posts (sources and built files); not a product, never built
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
-# 0.1.0-SNAPSHOT and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,
+# an untagged 0.1.0 snapshot and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i11:
+    status: pending
+    date: 2026-12-15
+    note: "Drishti i11: Rachana 1.9.0 (language level 1.8), Elements 4.1.0, Lake 0.10.0 (PostgreSQL and Aerospike stores), Drishti Math 0.2.0 (first pinned), Drishti API 0.11.0 (pre-1.0; 1.0.0 follows with the Python SDK and the closed published surface), Drishti AI 0.9.1, the platform engines 0.4.0, Tools 1.2.0 unchanged, the GenUI sample 1.4.0; Banking 1.3.0 (requires Drishti Risk 0.3.0), Genomics 0.1.4 and Rūpaka 0.11.0 are the separate applications (see applications:); ship with Drishti v2.9.11.i_11"
+    tools: v1.2.0
+    rachana: v1.9.0
+    lake: v0.10.0
+    elements: v4.1.0
+    math: v0.2.0
+    api: v0.11.0
+    ai: v0.9.1
+    engines: v0.4.0
+    drishti: v2.9.11.i_11
+    genui: v1.4.0
   i10b.2:
     status: released
     date: 2026-12-13
@@ -225,7 +239,7 @@ releases:
   i8:
     status: released
     date: 2026-11-29
-    note: "the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (0.1.0-SNAPSHOT, pinned by the develop commit of the release day)"
+    note: "the production release: Drishti Risk 0.1.0 bundled; Drishti Engine untagged (an untagged 0.1.0 snapshot, pinned by the develop commit of the release day)"
     tools: v1.1.0-ide3
     rachana: v1.1.2
     lake: v0.9.2
@@ -308,6 +322,11 @@ applications:
     title: Drishti Genomics
     distribution: distribution/drishti.genomics.yaml
     releases:
+      0.1.4:
+        status: pending
+        note: "rebuilt and pinned on framework i11: Elements 4.1.0, Drishti Platform Engines 0.4.0, Drishti API 0.11.0; documentation"
+        framework: i11
+        module: v0.1.4
       0.1.3:
         status: released
         note: "rebuilt and pinned on framework i10b: the Elements 4 libraries; documentation"
@@ -335,6 +354,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.3.0:
+        status: pending
+        note: "on framework i11: Drishti Quant for every finance formula, the rate index mnemonic RIX, the bi folders renamed rupaka, the Aerospike examples through the Lake loader; requires Drishti Risk 0.3.0 and the Rūpaka module (0.11.0, which Banking's install adds)"
+        framework: i11
+        module: v1.3.0
+        requires:
+          risk: v0.3.0
       1.2.1:
         status: released
         note: "patch on framework i10b: the Smoothed tail point on the VaR page (Standard figures unchanged); guides, README and Help corrected; requires Drishti Risk 0.2.6 and the Rūpaka module (0.10.0)"
@@ -369,6 +395,11 @@ applications:
     # the BI product as the module rupaka, on the framework (the standalone application that hosts it by itself is later)
     distribution: distribution/drishti.rupaka.yaml
     releases:
+      0.11.0:
+        status: pending
+        note: "on framework i11: the Sutra painter folds the report path, host kind rupaka.live-chart removed, the bi names are rupaka names; Elements 4.1.0"
+        framework: i11
+        module: v0.11.0
       0.10.0:
         status: released
         note: "on framework i10b: the Studio canvas and the Sutra painter (a preview on the report page; reports are drawn as in 0.9.0); Banking 1.2.0 requires it"
