@@ -19,6 +19,6 @@ if [ -n "$SM" ]; then
   exit $RED
 fi
 echo "== app1-java start $(date '+%F %T')"; python3 $D1 --parts preflight,build,pack,install,start,goldens,it || { RED=1; echo "== app1-java FAILED (rc recorded; the console part still runs)"; }
-export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME
+export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME DRISHTI_FIGURES_OUT="$DRILL_APP1_STATE/out/figures"          # the figures file (before-and-after tool) runs with only the output folder set: it writes the figures, no baseline to compare
 echo "== app1-console start $(date '+%F %T')"; timeout "$DRILL_APP1_CONSOLE_TIMEOUT" python3 $D1 --parts console,browser || { RED=1; echo "== app1-console FAILED (rc recorded)"; }
 exit $RED

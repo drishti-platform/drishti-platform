@@ -32,6 +32,6 @@ curl -s -m 60 -c "$CJ" -b "$CJ" -o /dev/null -L --data-urlencode "user=drishti-d
 code=$(curl -s -m 90 -c "$CJ" -b "$CJ" -o "$PL/p1b-admin-tokens.html" -w '%{http_code}' "http://127.0.0.1:$C/admin/tokens")
 if [ "$code" = 200 ] && ! grep -q "RCH-\|Sutra error\|Traceback" "$PL/p1b-admin-tokens.html" && ! grep -qi 'name="password"' "$PL/p1b-admin-tokens.html"; then say OK "CONDITION-C /admin/tokens 200 signed in, no RCH error"; else say FAIL "CONDITION-C /admin/tokens -> $code (or RCH error / sign-in form)"; RED=1; fi
 python3 tools/drishti.py --settings "$E/dev.ini" stop all --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1
-n=$(cat "$DD"/logs/*.log 2>/dev/null | grep -c " ERROR "); say INFO "ERROR lines in the logs: $n"; [ "$n" = 0 ] || { say FAIL "$n ERROR lines"; RED=1; }
+n=$(cat "$DD"/logs/*.log 2>/dev/null | grep -c " ERROR "); say INFO "ERROR lines in the logs: $n"; [ "$n" = 0 ] || { say FAIL "$n ERROR lines"; grep -h " ERROR " "$DD"/logs/*.log | head -20 | tee -a "$PL/$LEG.transcript"; RED=1; }          # the lines themselves, kept: the next run needs no second look to learn the cause
 cp -f "$DD"/logs/*.log "$PL/" 2>/dev/null
 exit $RED

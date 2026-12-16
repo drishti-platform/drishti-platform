@@ -142,7 +142,8 @@ for i in "${!LEGS[@]}"; do
   [ -e "$stopf" ] && { rc=28; rm -f "$stopf"; }
   echo "$(date '+%F %T') leg $leg end rc=$rc free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
   secs=$(( $(date +%s) - t0 ))
-  if [ "$rc" = 0 ] && ! skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark"; then rc=1; fi
+  if [ "$rc" = 0 ]; then skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark" || rc=1
+  else skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark" >/dev/null || true; fi          # a red leg's skips are written too (skips-<leg>.txt); its rc stays
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$leg" "$SHAS" "$rc" "$secs" >> "$JOURNAL"
   python3 "$IDX/quick.py" metric --tier 3 --repository drishti-platform --lane "chain-$leg" --run-s "$secs" --rc "$rc" >/dev/null 2>&1 || true
   echo "== leg $leg end $(date '+%F %T') rc=$rc ${secs}s (log $DRILL_LOG_DIR/leg-$leg.log)"
