@@ -365,7 +365,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
     assert old == ["tools", "rachana", "lake", "drishti"]
-    assert pl.refs_for(cfg, "i9f", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "latest", False)
+    assert pl.refs_for(cfg, "i9f", False)["engine"] == "v0.1.3" and pl.refs_for(cfg, "i9d", False)["risk"] == "v0.2.3" and "risk" not in pl.refs_for(cfg, "i10b", False) and pl.refs_for(cfg, "i11", False)["risk"] == "v0.3.0"
     assert "engine" not in pl.refs_for(cfg, "i10b", False) and pl.refs_for(cfg, "i10b", False)["api"] == "v0.10.0"      # from i10a the API replaces Engine, and the platform engines and AI are pinned
     assert pl.refs_for(cfg, "i10b", False)["engines"] == "v0.3.0" and pl.refs_for(cfg, "i10b", False)["ai"] == "v0.9.0"
     assert pl.refs_for(cfg, "latest", False)["rachana"] == cfg["releases"][pl.resolve_release(cfg, "latest")]["rachana"]
