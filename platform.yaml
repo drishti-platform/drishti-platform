@@ -103,6 +103,21 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i11.2:
+    status: released
+    date: 2026-12-16
+    note: "Drishti i11.2: console only, the Explain panel links are underlined and \"How this view was built\" opens a read-only Sutra view; server jar and framework modules unchanged; Banking 1.3.1 carries the VaR card actions (also runs on i11 and i11.1). Drishti i11.1: the i11 release with the phone command line. Drishti i11: see the i11 row"
+    tools: v1.2.0
+    rachana: v1.9.0
+    lake: v0.10.0
+    elements: v4.1.0
+    math: v0.2.0
+    api: v0.11.0
+    ai: v0.9.1
+    engines: v0.4.0
+    drishti: v2.9.11.i_11.2
+    genui: v1.4.0
+    risk: v0.3.0
   i11.1:
     status: released
     date: 2026-12-16
@@ -370,6 +385,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.3.1:
+        status: released
+        note: "the VaR and ES cards carry one row of actions (What if, Explain, Playground, Scenario matrix, Download XLSX); the Explain workbook download works again through the module proxy; also runs on framework i11 and i11.1 (the underlined Explain links need i11.2)"
+        framework: i11
+        module: v1.3.1
+        requires:
+          risk: v0.3.0
       1.3.0:
         status: released
         note: "on framework i11: Drishti Quant for every finance formula, the rate index mnemonic RIX, the bi folders renamed rupaka, the Aerospike examples through the Lake loader; requires Drishti Risk 0.3.0 and the Rūpaka module (0.11.0, which Banking's install adds)"
