@@ -117,6 +117,7 @@ releases:
     engines: v0.4.0
     drishti: v2.9.11.i_11
     genui: v1.4.0
+    risk: v0.3.0
   i10b.2:
     status: released
     date: 2026-12-13
