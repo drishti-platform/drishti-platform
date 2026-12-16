@@ -20,6 +20,7 @@ Drishti never creates a Python environment and never installs packages: you inst
 | `drishti-tools\java\pom.xml` | IntelliJ IDEA | **IntelliJ-tools-build / -test / -check / -install** |
 | `drishti-rachana\java\pom.xml` (Python: `drishti-rachana\python`) | IntelliJ IDEA (PyCharm) | **IntelliJ-rachana-build / -run / -test / -check / -install** (**PyCharm-rachana-run / -test / -check**) |
 | `drishti-lake\java\pom.xml` (Python: `drishti-lake\python`) | IntelliJ IDEA (PyCharm) | **IntelliJ-lake-build / -run / -test / -check / -install** (**PyCharm-lake-test / -check**) |
+| `drishti-math\java\pom.xml` | IntelliJ IDEA | open it with the Maven wrapper in `java\`; it needs nothing of the platform |
 | `drishti-elements` | IntelliJ IDEA / PyCharm | **IntelliJ-elements-run / -test**, **PyCharm-elements-build / -test / -check** |
 
 Every group is named **IDE-part-purpose**. The launchers live in ordinary `run-configs\` folders (`*.run.xml`), which both IDEs read
@@ -33,7 +34,7 @@ ones. IntelliJ IDEA may list PyCharm groups, under **Unknown** when it has no Py
 3. Group **IntelliJ-platform-build** → **platform-clean-install** (Linux and macOS: **platform-clean-install (Linux, macOS)**) → **Run**.
    *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\` and the stock `.dmod` packages in `drishti\modules\` (an application, such as Drishti Banking or Drishti Genomics, is built and installed by its own guide, into its own folder).
 
-It builds and installs tools, Rachana, Lake, Engine and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
+It builds and installs tools, Rachana, Lake, Math, the API, Drishti AI, the platform engines and Drishti in that order, tests skipped; on Windows it trusts the Windows certificate store
 (a company proxy's root is accepted) and runs Rachana's small Python step with `py`. **Command line, same result:**
 `py -3.13 build_all.py --skip-tests` in `drishti-platform`.
 
