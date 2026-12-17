@@ -118,6 +118,11 @@ releases:
     drishti: v2.9.11.i_11.2
     genui: v1.4.0
     risk: v0.3.0
+    banking: v1.3.1
+    genomics: v0.1.4
+    rupaka: v0.11.0
+    modules: i11.2
+    publication: i11.2
   i11.1:
     status: released
     date: 2026-12-16
