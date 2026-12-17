@@ -15,65 +15,122 @@ url_base: https://github.com/drishti-platform
 repos:
   tools:
     repo: drishti-tools
+    title: Drishti Tools
+    what: "shared Java utilities"
     build_dir: java
     install: true
   rachana:
     repo: drishti-rachana
+    title: Rachana
+    what: "Sutra, its compiler and Studio"
     build_dir: java
     install: true
   lake:
     repo: drishti-lake
+    title: Drishti Lake
+    what: "one storage API over Delta, Iceberg, files, memory, PostgreSQL and Aerospike"
     build_dir: java
     install: true
   elements:
     repo: drishti-elements
+    title: Drishti Elements
+    what: "JavaScript libraries for data-heavy screens"
     build_dir: "-"
     install: false
   # math: the maths library (needs nothing of the platform; the framework's compute module depends on its jars). develop_branch: --develop and the batch set use that branch for it (it has no i11/develop)
   math:
     repo: drishti-math
+    title: Drishti Math
+    what: "high-performance maths"
     build_dir: java
     install: true
     since: i11
     develop_branch: develop
   engine:
     repo: drishti-engine
+    title: Drishti Engine
+    what: "the engine API and kit (i9f and older)"
     build_dir: java
     install: true
     since: i8
     until: i9f   # the last framework release that pins it: from i10 the engine API is part of drishti-api (api: below)
   api:
     repo: drishti-api
+    title: Drishti API
+    what: "the extension API (module API, engine API and kit, Python SDK)"
     build_dir: java
     install: true
     since: i10   # the extension API 1.0 (module API, plugin SPI, engine API and kit, Python SDK), one version; in preparation (branch i10/api-split)
   # ai follows_api: build_all passes -D<that property>=<version of the API checkout beside it>, so the library compiles against that API (the drill does the same with DRILL_API_VERSION)
   ai:
     repo: drishti-ai
+    title: Drishti AI
+    what: "providers, guards, MCP client and tool packs"
     build_dir: java
     install: true
     since: i10   # Drishti AI: providers, guards, MCP client and tool packs, out of the kernel; the server compiles against its API and the exec jar carries it unless -Ddrishti.ai.skip=true
     follows_api: drishti.api.version
   engines:
     repo: drishti-platform-engines
+    title: Drishti Platform Engines
+    what: "capacity, indicators, query, Python and analytics engines"
     build_dir: java
     install: true
     since: i10   # the platform engines: Drishti's build copies their JARs into lib/engines, so the checkout is built before Drishti (it was drishti-engines until the i10 rename)
   risk:
     repo: drishti-risk
+    title: Drishti Risk
+    what: "Drishti Risk engines (the Banking application's pin)"
     build_dir: java
     install: true
     since: i8
     until: i9d   # the last framework release that pins it: from i9e Drishti Risk is the Banking application's own pin (applications: requires:)
   drishti:
     repo: drishti
+    title: Drishti
+    what: "the framework: server, console and stock modules"
     build_dir: ""
     install: false
   genui:
     repo: drishti-genui-sample
+    title: GenUI sample
+    what: "the GenUI sample application"
     build_dir: "-"
     install: false
     since: i9d
+
+# Pinned by every release row besides repos: (key = the row key). kind: application (its own repository and releases, see applications:),
+# catalogue or publication (unversioned repositories: the release script tags their main with the release name, never moved).
+# live repositories = the mirror: list minus the index and the repositories a row no longer pins (until:); a release row must name a ref for each (tests/test_release_one_place.py).
+extras:
+  banking:
+    repo: drishti-banking
+    kind: application
+    app: drishti.banking
+    title: Drishti Banking
+    what: "the Banking application (requires Drishti Risk)"
+  genomics:
+    repo: drishti-genomics
+    kind: application
+    app: drishti.genomics
+    title: Drishti Genomics
+    what: "the Genomics application"
+  rupaka:
+    repo: drishti-rupaka
+    kind: application
+    app: drishti.rupaka
+    title: Drishti Rupaka
+    what: "BI and GenBI (the rupaka module)"
+  modules:
+    repo: drishti-modules
+    kind: catalogue
+    title: Drishti Modules
+    what: "the business module catalogue"
+  publication:
+    repo: drishti-publication
+    kind: publication
+    title: Drishti Publications
+    what: "decks, articles, posts (not built)"
 
 # The GitHub organisation as one folder: `python clone_all.py --mirror --parent <folder>` clones or updates every repository below
 # on main, side by side, so the folder looks exactly like https://github.com/drishti-platform (main of every repository is its latest

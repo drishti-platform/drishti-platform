@@ -4,6 +4,8 @@
 platform_lib.py, platform.yaml, COMPATIBILITY.md and SHA-256SUMS.
 
 python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
+python make_bundle.py --release i11.3 --everything [--profile <profile README>] [--extra <folder of built documents>]
+    drishti-everything-<release>-source.zip: every live repository at the row's pins + RELEASE.yaml, RELEASE_PAGE.md, DOCS.md (bundle_everything.py)
 python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
     one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
     module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application repository>-<release>-source.zip (drishti-banking-1.1.0-source.zip).
@@ -103,6 +105,9 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release")
+    p.add_argument("--everything", action="store_true", help="with --release: drishti-everything-<release>-source.zip, every live repository (bundle_everything.py)")
+    p.add_argument("--profile", type=Path, help="with --everything: the organisation profile README (.github/profile/README.md), stored as org-profile/README.md")
+    p.add_argument("--extra", type=Path, help="with --everything: a folder of built documents, stored under docs-built/")
     p.add_argument("--application", help="an application id from platform.yaml, such as drishti.genomics")
     p.add_argument("--app-release", help="the application's release (default: the newest released)")
     p.add_argument("--parent", type=Path, default=pl.default_parent())
@@ -112,6 +117,13 @@ def main(argv: list[str] | None = None) -> int:
         cfg = pl.load()
         if bool(a.application) == bool(a.release):
             raise pl.PlatformError("give --release <name> or --application <id>, not both and not neither")
+        if a.everything:
+            if a.application or not a.release:
+                raise pl.PlatformError("--everything needs --release <name> (and no --application)")
+            import bundle_everything
+            target = bundle_everything.build(cfg, pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), a.profile, extra=a.extra)
+            print(f"{target} ({target.stat().st_size} bytes)")
+            return 0
         app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
         target = build(cfg, None if app else pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), app)
     except pl.PlatformError as e:

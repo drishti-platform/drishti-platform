@@ -206,3 +206,32 @@ def build_lake_wheel(cfg: dict, refs: dict, parent: Path, out: Path) -> Path:
     target = out / wheel.name
     target.write_bytes(data)
     return target
+
+
+# ---- one place per release: every live repository pinned by a release row (platform.yaml repos: + extras:) ----------------------------
+
+def pinned(cfg: dict, release: str) -> list[dict]:
+    """Every repository the release row pins, in install order then the extras: key, repo, ref, kind, title, what. Raises when the
+    row names no ref for a live repository (see missing_live), so a release is never built or published with a repository missing."""
+    release = resolve_release(cfg, release)
+    if release not in cfg["releases"]:
+        raise PlatformError(f"unknown release '{release}'; known: " + ", ".join(cfg["releases"]))
+    row = cfg["releases"][release]
+    out = []
+    for n, ref in refs_for(cfg, release, False).items():
+        spec = cfg["repos"][n]
+        out.append({"key": n, "repo": spec["repo"], "ref": ref, "kind": "framework", "title": spec.get("title", spec["repo"]), "what": spec.get("what", "")})
+    for k, spec in cfg.get("extras", {}).items():
+        if k in row:
+            out.append({"key": k, "repo": spec["repo"], "ref": row[k], "kind": spec["kind"], "title": spec.get("title", spec["repo"]), "what": spec.get("what", ""), "app": spec.get("app")})
+    gone = missing_live(cfg, release, {p["repo"] for p in out})
+    if gone:
+        raise PlatformError(f"release '{release}' pins no ref for the live repositories: {', '.join(gone)} (add them to the row in platform.yaml)")
+    return out
+
+
+def missing_live(cfg: dict, release: str, have: set[str]) -> list[str]:
+    """Live repositories (mirror: minus the index and the ones a row no longer pins, until:) that ``have`` does not contain."""
+    retired = {s["repo"] for s in cfg["repos"].values() if "until" in s}
+    index = next(iter(cfg["mirror"]))                                         # the first mirror entry is the index repository
+    return [r for r in cfg["mirror"] if r != index and r not in retired and r not in have]

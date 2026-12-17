@@ -54,6 +54,11 @@ def current(cfg: dict) -> str:
     for n, spec in cfg["repos"].items():
         if n in rel:
             lines.append(f"| [{spec['repo']}]({cfg['url_base']}/{spec['repo']}) | {version(rel[n]) if n != 'drishti' else rel[n].lstrip('v')} | `{rel[n]}` |")
+    for k, spec in cfg.get("extras", {}).items():                           # the applications, the module catalogue and the publication, pinned by the same row
+        if k in rel:
+            lines.append(f"| [{spec['repo']}]({cfg['url_base']}/{spec['repo']}) | {version(rel[k])} | `{rel[k]}` |")
+    lines += ["", f"Everything in one place: the [{rname} release page]({cfg['url_base']}/drishti-platform/releases/tag/{rname}) "
+              f"(every product, document and publication) and its `drishti-everything-{rname}-source.zip` (every repository above at these pins)."]
     return "\n".join(lines)
 
 

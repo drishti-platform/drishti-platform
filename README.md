@@ -30,7 +30,7 @@ fetch, build and bundle them. No product code lives here.
 ## In this README
 
 [What the platform is](#what-the-platform-is) · [The repositories](#the-repositories) · [How they fit](#how-they-fit) ·
-[Current release](#current-release) · [Get the code](#get-the-code) · [Build](#build) · [Run it](#run-it) ·
+[Current release](#current-release) · [Releasing](#releasing-one-place-per-tagged-release) · [Get the code](#get-the-code) · [Build](#build) · [Run it](#run-it) ·
 [Folder layout](#folder-layout) · [IDE launchers](#ide-launchers) · [Test kit](#test-kit) · [Scripts](#the-scripts-in-this-repository)
 
 ## What the platform is
@@ -155,10 +155,30 @@ installs its two engine JARs into its own folder.
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | 0.4.0 | `v0.4.0` |
 | [drishti](https://github.com/drishti-platform/drishti) | 2.9.11.i_11.3 | `v2.9.11.i_11.3` |
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | 1.4.0 | `v1.4.0` |
+| [drishti-banking](https://github.com/drishti-platform/drishti-banking) | 1.4.0 | `v1.4.0` |
+| [drishti-genomics](https://github.com/drishti-platform/drishti-genomics) | 0.1.4 | `v0.1.4` |
+| [drishti-rupaka](https://github.com/drishti-platform/drishti-rupaka) | 0.11.0 | `v0.11.0` |
+| [drishti-modules](https://github.com/drishti-platform/drishti-modules) | i11.3 | `i11.3` |
+| [drishti-publication](https://github.com/drishti-platform/drishti-publication) | i11.3 | `i11.3` |
+
+Everything in one place: the [i11.3 release page](https://github.com/drishti-platform/drishti-platform/releases/tag/i11.3) (every product, document and publication) and its `drishti-everything-i11.3-source.zip` (every repository above at these pins).
 <!-- platform:current:end -->
 
 Every earlier release, and the rules for combining versions: [COMPATIBILITY.md](COMPATIBILITY.md). The machine-readable source of
 both is [platform.yaml](platform.yaml). A product a release does not touch keeps its version in that release's row.
+
+## Releasing (one place per tagged release)
+
+Every release and every patch has ONE page, `Drishti Platform <release>` on this repository's Releases (marked Latest), and ONE
+`drishti-everything-<release>-source.zip` holding every live repository at the row's pins. The page is generated, never typed.
+
+1. The row in `platform.yaml` (`status: pending`) names a ref for every live repository (the `repos:` and `extras:` keys); `python make_compatibility.py`; `pytest tests` green.
+2. The owner's OK and the Fable release gate, then the product tags.
+3. `python make_bundle.py --release <r> --everything --parent <folder of clones> --out <assets>`, `python make_bundle.py --release <r>` (framework zip), `python make_wheels.py --target all`. The everything zip fails when a live repository is missing from the row or the zip.
+4. `python make_release_page.py --release <r> --parent <folder> --sizes <assets>`: read the page once.
+5. `python publish_release.py --release <r> --assets <assets>` is a DRY RUN: read the command list; `--execute --work <folder>` changes GitHub (tags of modules and publication, product titles and footers, the index release last with `--latest`).
+6. `python check_release.py --release <r>` must print OK (GET only; it lists the everything zip by range requests). Then `unzip -l` the zip once.
+7. Row to `status: released`, regenerate the tables, commit; the patch releases follow the same steps.
 
 ## Get the code
 
@@ -294,10 +314,11 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 |---|---|
 | `clone_all.py` | clones or updates every repository at a release's tags (`--release`), at a develop branch (`--develop [--branch B]`), as the whole organisation on main (`--mirror`) or for one application (`--application`); places `pom.xml`, `run-configs/` and the guides |
 | `build_all.py [--release R \| --develop \| --bundle DIR] [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
-| `make_bundle.py --release R` (or `--application ID`) | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders) |
+| `make_bundle.py --release R` (or `--application ID`, or `--everything`) | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders); `--everything`: every live repository of the organisation, RELEASE.yaml, RELEASE_PAGE.md, DOCS.md |
 | `make_wheels.py --release R --target <os>` | the offline wheel pack: every wheel the console and the server's Python work need on that system, Python 3.13 |
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template |
 | `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
+| `make_release_page.py`, `publish_release.py`, `check_release.py` | the release page generated from `platform.yaml`; the publisher (dry run unless `--execute`); the GET-only checker of a published release (see Releasing) |
 | `quick.py`, `drill/`, `guards/` | the test kit above |
 
 ## Links
