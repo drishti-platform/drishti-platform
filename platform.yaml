@@ -103,6 +103,26 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i11.3:
+    status: released
+    date: 2026-12-17
+    note: "Drishti i11.3: ISDA SIMM is removed from the platform (owner decision 2026-12-17): Drishti Risk 0.4.0 (the ccr engine 0.3.0 no longer computes SIMM), Banking 1.4.0 (needs Risk 0.4.0 and Drishti i11.3 or later; its SIMM engine, pages, words and contracts are gone and the SIMM_* market-risk columns and the simmBucket field are retired), Drishti v2.9.11.i_11.3 (the demo lake and the customer decks carry no SIMM). Elements 4.1.1 is tagged (comments and fixture texts only) but not re-vendored: this row keeps Elements v4.1.0, what Drishti, Rupaka, the GenUI sample and Rachana vendor. Rachana, Genomics and Rupaka are not released here. Earlier release zips (up to i11.2) still contain SIMM. Drishti i11.2: console only, the Explain panel links are underlined and \"How this view was built\" opens a read-only Sutra view"
+    tools: v1.2.0
+    rachana: v1.9.0
+    lake: v0.10.0
+    elements: v4.1.0
+    math: v0.2.0
+    api: v0.11.0
+    ai: v0.9.1
+    engines: v0.4.0
+    drishti: v2.9.11.i_11.3
+    genui: v1.4.0
+    risk: v0.4.0
+    banking: v1.4.0
+    genomics: v0.1.4
+    rupaka: v0.11.0
+    modules: i11.3
+    publication: i11.3
   i11.2:
     status: released
     date: 2026-12-16
