@@ -61,6 +61,7 @@ the `applications:` section of [platform.yaml](platform.yaml); `python clone_all
 | Drishti Genomics (`drishti.genomics`) | 0.1.2 | i10a | `v0.1.2` | none | `drishti-genomics/distribution/drishti.genomics.yaml` | released |
 | Drishti Genomics (`drishti.genomics`) | 0.1.1 | i9f | `v0.1.1` | none | `drishti-genomics/distribution/drishti.genomics.yaml` | released |
 | Drishti Genomics (`drishti.genomics`) | 0.1.0 | i9e | `v0.1.0` | none | `drishti-genomics/distribution/drishti.genomics.yaml` | released |
+| Drishti Banking (`drishti.banking`) | 1.4.0 | i11.3 | `v1.4.0` | drishti-risk `v0.4.0` | `drishti-banking/distribution/drishti.banking.yaml`, `drishti-banking/distribution/drishti.risk.yaml` | released |
 | Drishti Banking (`drishti.banking`) | 1.3.1 | i11 | `v1.3.1` | drishti-risk `v0.3.0` | `drishti-banking/distribution/drishti.banking.yaml`, `drishti-banking/distribution/drishti.risk.yaml` | released |
 | Drishti Banking (`drishti.banking`) | 1.3.0 | i11 | `v1.3.0` | drishti-risk `v0.3.0` | `drishti-banking/distribution/drishti.banking.yaml`, `drishti-banking/distribution/drishti.risk.yaml` | released |
 | Drishti Banking (`drishti.banking`) | 1.2.1 | i10b | `v1.2.1` | drishti-risk `v0.2.6` | `drishti-banking/distribution/drishti.banking.yaml`, `drishti-banking/distribution/drishti.risk.yaml` | released |

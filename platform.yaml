@@ -410,6 +410,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.4.0:
+        status: released
+        note: "ISDA SIMM removed from the platform (owner decision 2026-12-17): no SIMM page, API or playground; the SIMM_* risk-factor columns are optional, accepted and ignored; the guides, contracts and decks no longer mention it; requires Drishti Risk 0.4.0 and runs on framework i11.3"
+        framework: i11.3
+        module: v1.4.0
+        requires:
+          risk: v0.4.0
       1.3.1:
         status: released
         note: "the VaR and ES cards carry one row of actions (What if, Explain, Playground, Scenario matrix, Download XLSX); the Explain workbook download works again through the module proxy; also runs on framework i11 and i11.1 (the underlined Explain links need i11.2)"
