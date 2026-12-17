@@ -11,4 +11,8 @@ if smoke; then
     echo "== smoke framework $d $T"; "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "$T" > "$PL/smoke-framework-$(basename "$(dirname "$d")").log" 2>&1 && ran_tests "$PL/smoke-framework-$(basename "$(dirname "$d")").log" || { echo "== smoke framework $d FAILED"; RED=1; }; done
   exit $RED
 fi
+# a resume skips the gate whose build (-P api-docs) makes the Javadoc the N-tools part checks (api_docs.py check-java): build it first, with the code of drill_ready.py (one way)
+if [ "${DRILL_FW_MODE:---full}" = --resume ]; then
+  "$DRISHTI_PYTHON" "$(dirname "$(readlink -f "$0")")/../drill_ready.py" --only-api-javadoc --src "$DRILL_ROOT" --out "$PL/api-javadoc" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" > "$PL/api-javadoc.log" 2>&1 || { echo "== api Javadoc build FAILED (see $PL/api-javadoc.log)"; exit 1; }
+fi
 exec tools/drill.sh "${DRILL_FW_MODE:---full}" --no-push --keep-going --mask-indexer
