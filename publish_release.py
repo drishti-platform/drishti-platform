@@ -8,7 +8,8 @@ Order (the index release is created LAST, with --latest, so it is never visible 
   1. tag drishti-modules and drishti-publication `main` with the release name (annotated; skipped when the tag exists; a tag is never moved)
   2. every product release page gets the standard title and the footer line (body edits only; no page is created; none is marked latest)
   3. SHA256SUMS.txt over every zip asset and RELEASE.yaml; the index release is created (or its missing assets uploaded; none replaced)
-  4. check_release.py --release <r> must print OK
+  4. the previous index release page gets the generated first line "Superseded by <release>" (body only)
+  5. check_release.py --release <r> must print OK
 The dry run only reads GitHub (gh api GET). Commands that delete, move a tag or force anything are refused. Writes need --execute.
 """
 from __future__ import annotations
@@ -109,6 +110,17 @@ def plan(cfg: dict, release: str, assets: Path | None) -> list[dict]:
         add(f"index release {release} exists: title {title!r}, body regenerated, upload {len(new)} missing assets (none replaced)", ["gh", "release", "edit", release, "-R", f"{ORG}/drishti-platform", "--latest", "--title", title, "--notes-file", "<page>"], body=body)
         if new:
             add(f"upload {', '.join(new)}", ["gh", "release", "upload", release, "-R", f"{ORG}/drishti-platform"] + new)
+    names_all = list(cfg["releases"])
+    older = names_all[names_all.index(release) + 1] if names_all.index(release) + 1 < len(names_all) else None
+    prev = gh_get(f"repos/{ORG}/drishti-platform/releases/tags/{older}") if older else None
+    if prev is not None:
+        line = page.superseded_line(cfg, older)
+        pbody = prev.get("body") or ""
+        new_body = page.with_superseded(pbody, line)
+        if new_body.rstrip("\n") == pbody.rstrip("\n"):
+            add(f"previous index release {older}: first line already says it is superseded by {release}", write=False)
+        else:
+            add(f"previous index release {older}: body gets the first line {line!r} (body only; title, assets and latest untouched)", ["gh", "release", "edit", older, "-R", f"{ORG}/drishti-platform", "--notes-file", "<notes>"], body=new_body)
     add("check", [sys.executable, "check_release.py", "--release", release], write=False)
     return steps
 

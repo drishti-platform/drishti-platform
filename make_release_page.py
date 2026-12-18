@@ -56,6 +56,27 @@ def remote_docs(items: list[dict]) -> dict[str, list[str]]:
     return out
 
 
+def doc_title(path: str) -> str:
+    """Deployment_And_QA-guide.pdf -> 'Deployment And QA guide': the file name without folder and suffix, separators as spaces."""
+    return re.sub(r"[_\-]+", " ", Path(path).stem).strip()
+
+
+def superseded_line(cfg: dict, release: str) -> str | None:
+    """The generated first line of the PREVIOUS release's page: 'Superseded by <next release>' (None for the newest row)."""
+    names = list(cfg["releases"])
+    i = names.index(pl.resolve_release(cfg, release))
+    if i == 0:
+        return None
+    newer = names[i - 1]
+    return f"Superseded by [{newer}]({cfg['url_base']}/drishti-platform/releases/tag/{newer})"
+
+
+def with_superseded(body: str, line: str) -> str:
+    """The body with the line as its first line (replaced when an earlier 'Superseded by' line is there, unchanged when already right)."""
+    rest = body.split("\n", 1)[1].lstrip("\n") if body.startswith("Superseded by ") else body
+    return line + "\n\n" + rest
+
+
 def downloads(release: str, sizes: dict[str, int] | None, apps: list[str]) -> list[tuple[str, str, str]]:
     """(file, what, size) rows. Without ``sizes`` the expected set (no per-application zips: the everything zip holds them)."""
     sz = sizes or {}
@@ -104,12 +125,12 @@ def page(cfg: dict, release: str, docs: dict[str, list[str]] | None = None, size
           "## Products in this release", "| Product | Version | Tag | What it is | Release notes |", "|---|---|---|---|---|"]
     for p in items:
         L.append(f"| {p['title']} | {ver(p['ref'])} | {p['ref']} | {p['what']} | {release_url(cfg, p)} |")
-    L += ["", "## Documents and publications", "| Product | Documents (at the tag) |", "|---|---|"]
-    L.append("| platform | " + " · ".join(f"[{o}]({base}/drishti-platform/blob/{release}/START_HERE_{o.upper()}.pdf)" for o in ("Windows", "Linux", "macOS")) + " |")
+    L += ["", "## Documents and publications", "| Document | Product | Link (at the tag) |", "|---|---|---|"]
+    for o in ("Windows", "Linux", "macOS"):
+        L.append(f"| Start here ({o}) | platform | [START_HERE_{o.upper()}.pdf]({base}/drishti-platform/blob/{release}/START_HERE_{o.upper()}.pdf) |")
     for p in items:
-        files = (docs or {}).get(p["repo"], [])
-        if files:
-            L.append(f"| {p['title']} | " + " · ".join(f"[{f}]({base}/{p['repo']}/blob/{p['ref']}/{f})" for f in files) + " |")
+        for f in (docs or {}).get(p["repo"], []):
+            L.append(f"| {doc_title(f)} | {p['title']} | [{f}]({base}/{p['repo']}/blob/{p['ref']}/{f}) |")
     L += ["Every document is also inside the everything zip.", "", "## Compatibility", compatibility(cfg, release, items), "", "## Build",
           f"`unzip drishti-everything-{release}-source.zip && python build_all.py` (then START_HERE for your operating system), or `python clone_all.py --release {release} --parent <folder>`.",
           "", "## Checksums", "SHA256SUMS.txt (every zip asset and RELEASE.yaml) · inside each zip: SHA-256SUMS (every member)", ""]

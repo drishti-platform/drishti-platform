@@ -172,10 +172,10 @@ both is [platform.yaml](platform.yaml). A product a release does not touch keeps
 Every release and every patch has ONE page, `Drishti Platform <release>` on this repository's Releases (marked Latest), and ONE
 `drishti-everything-<release>-source.zip` holding every live repository at the row's pins. The page is generated, never typed.
 
-1. The row in `platform.yaml` (`status: pending`) names a ref for every live repository (the `repos:` and `extras:` keys); `python make_compatibility.py`; `pytest tests` green.
+1. The row in `platform.yaml` (`status: pending`) names a ref for every live repository (the `repos:` and `extras:` keys); `python make_compatibility.py` (one table: frameworks, applications, catalogue, publication; `--profile <.github checkout>/profile/README.md` writes the organisation profile block); `pytest tests` green.
 2. The owner's OK and the Fable release gate, then the product tags.
 3. `python make_bundle.py --release <r> --everything --parent <folder of clones> --out <assets>`, `python make_bundle.py --release <r>` (framework zip), `python make_wheels.py --target all`. The everything zip fails when a live repository is missing from the row or the zip.
-4. `python make_release_page.py --release <r> --parent <folder> --sizes <assets>`: read the page once.
+4. `python make_release_page.py --release <r> --parent <folder> --sizes <assets>`: read the page once (its documents are one table row per document). The dry run of step 5 also lists the one generated first line "Superseded by <r>" that the previous release page gets (body only).
 5. `python publish_release.py --release <r> --assets <assets>` is a DRY RUN: read the command list; `--execute --work <folder>` changes GitHub (tags of modules and publication, product titles and footers, the index release last with `--latest`).
 6. `python check_release.py --release <r>` must print OK (GET only; it lists the everything zip by range requests). Then `unzip -l` the zip once.
 7. Row to `status: released`, regenerate the tables, commit; the patch releases follow the same steps.

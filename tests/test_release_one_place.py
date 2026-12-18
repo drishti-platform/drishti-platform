@@ -186,3 +186,41 @@ def test_checker_names_what_is_missing(world, monkeypatch):
     text = "\n".join(r.fails)
     assert "title is 'Platform r2'" in text and "asset missing: drishti-everything-r2-source.zip" in text and "SHA256SUMS.txt" in text
     assert "section '## Download'" in text and "link does not resolve" in text and "tag r2 does not exist" in text
+
+
+def test_one_compatibility_table_holds_frameworks_and_applications_and_the_profile_block(world, tmp_path):
+    import make_compatibility as mc
+    cfg, _ = world
+    head, r2, r1 = mc.table(cfg).splitlines()[0], *[l for l in mc.table(cfg).splitlines() if l.startswith(("| r2", "| r1"))]
+    assert head == "| Platform release | core | old | Demo App | Pubs | Status |"
+    assert "| 2.0.0 (`v2.0.0`) | n/a | 1.0.0 (`v1.0.0`) | `r2` |" in r2 and "| n/a | n/a | n/a |" in r1
+    prof = tmp_path / "profile.md"
+    prof.write_text("hello\n" + mc.BEGIN.format("profile") + "\nx\n" + mc.END.format("profile") + "\nbye\n", encoding="utf-8")
+    assert mc.profile(cfg).startswith("**Latest platform release: [r2]") and "| [Demo App](https://github.com/drishti-platform/r-app) | 1.0.0 | an app |" in mc.profile(cfg)
+    new = mc.splice(prof.read_text(encoding="utf-8"), "profile", mc.profile(cfg))
+    assert new.startswith("hello\n") and new.endswith("bye\n") and "Demo App" in new
+
+
+def test_the_previous_release_page_gets_one_generated_superseded_line(world, monkeypatch, capsys):
+    cfg, _ = world
+    line = page.superseded_line(cfg, "r1")
+    assert line == "Superseded by [r2](https://github.com/drishti-platform/drishti-platform/releases/tag/r2)" and page.superseded_line(cfg, "r2") is None
+    once = page.with_superseded("# Old page\nbody", line)
+    assert once.splitlines()[0] == line and once.endswith("# Old page\nbody") and page.with_superseded(once, line) == once
+    assert page.with_superseded("Superseded by [r0](x)\n\nbody", line) == line + "\n\nbody"
+    monkeypatch.setattr(publish_release, "gh_get", lambda path: {"body": "# Old page"} if path.endswith("releases/tags/r1") else None)
+    monkeypatch.setattr(publish_release.page, "remote_docs", lambda items: {})
+    monkeypatch.setattr(publish_release.subprocess, "run", lambda *a, **k: pytest.fail("a dry run runs no command"))
+    monkeypatch.setattr(publish_release.pl, "load", lambda: cfg)
+    steps = publish_release.plan(cfg, "r2", None)
+    edit = next(s for s in steps if "previous index release r1" in s["what"])
+    assert edit["write"] and edit["argv"][:4] == ["gh", "release", "edit", "r1"] and "--title" not in edit["argv"] and edit["body"].startswith(line)
+
+
+def test_release_page_documents_are_one_row_each(world):
+    cfg, parent = world
+    text = page.page(cfg, "r2", page.local_docs(parent, pl.pinned(cfg, "r2")))
+    assert "| Document | Product | Link (at the tag) |" in text
+    assert "| Start here (Linux) | platform | [START_HERE_LINUX.pdf]" in text
+    assert "| G | Core | [docs/G.pdf](https://github.com/drishti-platform/r-core/blob/v2.0.0/docs/G.pdf) |" in text
+    assert "| D | Pubs | [decks/D.pptx]" in text and page.doc_title("docs/Deployment_And-QA.pdf") == "Deployment And QA"
