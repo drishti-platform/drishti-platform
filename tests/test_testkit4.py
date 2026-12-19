@@ -333,3 +333,16 @@ def test_build_apps_keeps_the_framework_sdk_and_does_not_check_for_its_absence()
     text = (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")
     assert 'rmtree(c.fw / "sdk"' not in text and "rmtree" not in text.split("def main")[1]
     assert "if not a.build_apps:" in text and "sdk_absent, c)" in text
+
+
+# ------------------------------------------------------------------------------------------------------------------- i12 kit gaps
+def test_the_extras_smoke_runs_its_mvn_and_pytest_through_heavy_sh():
+    # i11 drill: the extras smoke built beside a sibling heavy job without a slot, so it never saw that job refuse the framework
+    smoke = (ROOT / "drill" / "legs" / "extras.sh").read_text(encoding="utf-8").split("if smoke; then")[1].split("\nfi\n")[0]
+    assert '"$HS" ./mvnw' in smoke and '"$HS" "$DRISHTI_PYTHON" -m pytest' in smoke
+
+
+def test_the_framework_leg_builds_the_api_javadoc_with_drill_readys_code_on_resume_only():
+    leg = (ROOT / "drill" / "legs" / "framework.sh").read_text(encoding="utf-8")
+    assert "drill_ready.py" in leg and "--only-api-javadoc" in leg and leg.index("--only-api-javadoc") < leg.index("exec tools/drill.sh")
+    assert "--only-api-javadoc" in (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")     # the flag exists in the CLI

@@ -553,6 +553,7 @@ def main() -> int:
     ap.add_argument("--build-apps", action="store_true", help="also build sdk + Rupaka + Banking .dmod (+5 min) so rachana-brief is checked in them; installs rupaka into --m2; keeps the sdk/ it made (no sdk-absent check then)")
     ap.add_argument("--no-heavy", action="store_true", help="call Maven directly (only when the caller already holds a heavy.sh slot)")
     ap.add_argument("--no-maven", action="store_true", help="static subset only (about 3 min): no build, no JUnit; those rows are SKIP. Needs a server jar in drishti/lib (--skip-build semantics)")
+    ap.add_argument("--only-api-javadoc", action="store_true", help="run only the Javadoc build + api_docs.py check-java (the framework leg on --resume, where the gate that makes the Javadoc is skipped)")
     ap.add_argument("--skip-api-javadoc", action="store_true", help="skip the Javadoc build + api_docs.py check-java")
     a = ap.parse_args()
     if not a.python:
@@ -561,6 +562,9 @@ def main() -> int:
     c = Ctx(a)
     c.logs.mkdir(parents=True, exist_ok=True)
     began = time.time()
+    if a.only_api_javadoc:
+        c.check("1", "API reference: Javadoc build + api_docs.py check-java", api_javadoc, c)
+        return finish(c, began)
     print(f"drill_ready {time.strftime('%Y-%m-%d %H:%M:%S')} src={c.src} out={c.out} mode={'RELEASE' if a.release else 'develop'}")
     probs = doctor(c)
     if probs:
