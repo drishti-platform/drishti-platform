@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-# leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these).
+# leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these). Then (i12 B5) the Lake containers part and the parity kit on PostgreSQL and Aerospike in Docker: Docker unusable = this leg RED.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=libs; RED=0
 LIBS="drishti-lake drishti-api drishti-engines drishti-risk drishti-ai"; [ -d "$DRILL_ROOT/drishti-math/java" ] && LIBS="drishti-math $LIBS"   # the framework's compute module builds against the math jars
 if smoke; then
@@ -18,4 +18,12 @@ for r in $LIBS; do
   echo "== lib $r $(date '+%F %T') commit $(git -C "$DRILL_ROOT/$r" rev-parse --short HEAD)"
   ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o clean install $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
 done
+[ "$RED" = 0 ] || exit $RED
+# the containers legs (i12 B5): PostgreSQL and Aerospike run the Lake's own containers part and the parity kit on their pinned images. Docker unusable = RED, never a skip
+# (tools/ci/check.py --containers and tools/tck/tck.py --containers both fail in words when the daemon is not usable). The Lake is built above (--skip-build).
+if [ -d "$DRILL_ROOT/drishti-lake/tools/ci" ]; then
+  echo "== lake containers $(date '+%F %T')"
+  ( cd "$DRILL_ROOT/drishti-lake" && python3 tools/ci/check.py --skip-build --containers ) > "$PL/lake-containers-check.log" 2>&1 || { echo "== lake containers check FAILED (see $PL/lake-containers-check.log)"; RED=1; }
+  ( cd "$DRILL_ROOT/drishti-lake" && python3 tools/tck/tck.py --containers --stores postgres,aerospike --out "$PL/lake-containers-kit.jsonl" ) > "$PL/lake-containers-kit.log" 2>&1 || { echo "== lake containers kit FAILED (see $PL/lake-containers-kit.log)"; RED=1; }
+fi
 exit $RED
