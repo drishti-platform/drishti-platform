@@ -156,7 +156,7 @@ def chain_setup(tmp_path, legs_rc=None, clean_on=False):
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
     legs_rc = legs_rc or {}
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}exit {legs_rc.get(leg, 0)}\n", encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
@@ -227,7 +227,7 @@ def test_resume_with_nothing_left_to_run_exits_zero(tmp_path):
     d, env = chain_setup(tmp_path)
     assert run_chain(d, env, "--keep-going", "--to", "ai").returncode == 0
     r = run_chain(d, env, "--keep-going", "--resume", "--to", "ai")
-    assert r.returncode == 0 and r.stdout.count("skipped") == 9, r.stdout + r.stderr
+    assert r.returncode == 0 and r.stdout.count("skipped") == 10, r.stdout + r.stderr
 
 
 def test_a_green_leg_deletes_its_homes_a_red_one_keeps_them_and_resume_remakes_the_homes(tmp_path):

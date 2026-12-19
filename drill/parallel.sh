@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The drill chain in waves: drill/chain.sh run per group, each group with its own log folder and journal (DRILL_LOG_DIR/<group>). Run it as the ONE unit drishti-drill.
 #   drill/parallel.sh --release i11 [--smoke]
-# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (Banking alone: its load guard refuses above the core count). rc 0 = every leg green on ONE sha set.
+# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 -> stores (Banking alone: its load guard refuses above the core count). rc 0 = every leg green on ONE sha set.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -14,7 +14,7 @@ grp() { local g=$1 nomask=$2; shift 2      # grp GROUP NOMASK(""|1) chain-argume
   DRILL_LOG_DIR="$BASE/$g" DRILL_NO_INDEXER_MASK=${nomask:-${DRILL_NO_INDEXER_MASK:-}} bash "$HERE/chain.sh" --release "$REL" --keep-going ${PARALLEL_RESUME:+--resume} $SMOKE "$@"; }
 last_rc() { awk -F'\t' -v l="$2" '$2==l {rc=$4} END {print rc}' "$BASE/$1$SUB/chain.journal.tsv" 2>/dev/null; }
 finish() { wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE"/*"$SUB"/chain.journal.tsv 2>/dev/null | sort > "$out"
-  awk -F'\t' '{rc[$2]=$4; d[$3]=1} END {n=0; for (k in d) n++; bad=(n!=1); m=split("libs framework homes p1b rupaka on app1 app2 ai cluster extras",L," ")
+  awk -F'\t' '{rc[$2]=$4; d[$3]=1} END {n=0; for (k in d) n++; bad=(n!=1); m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; print "== sha sets on the journal: " n; exit bad}' "$out"; local rc=$?
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
@@ -30,4 +30,5 @@ grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 ( grp proof 1 --only p1b; grp proof 1 --only ai; grp proof 1 --only cluster ) > "$BASE/proof.out" 2>&1 & ppr=$!
 wait "$pon" "$ppr"   # Banking's leg must not start under another heavy leg
 grp apps "" --only app1 >> "$BASE/apps.out" 2>&1
+grp apps "" --only stores >> "$BASE/apps.out" 2>&1   # the whole stack on every store: after Banking, alone (it starts a server and containers)
 finish
