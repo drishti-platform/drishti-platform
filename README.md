@@ -299,7 +299,7 @@ and runs the tier-0 checks:
 | `python3 quick.py skips LOG...` | compares the skips of a `pytest -rs` log or JUnit file with the repository's `tools/skips-known.txt`; an unknown skip, or a skip for a missing file, pack or checkout, exits 1 |
 | `python3 quick.py metric --tier 0..3` | appends one measure line (3 = the release chain) |
 | `python3 drill/drill_ready.py --src <folder with one checkout per repository> --out <log folder>` | the pre-release check: the generated documents and PDFs current, the documents' commands and links, the pins and `-dev` labels, Sutra levels, the vendored trees and pack hashes, the Spring context boot and the guard tests ([drill/DRILL_READY.md](drill/DRILL_READY.md)) |
-| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--dry]` | the release chain: the legs in `drill/legs/`, the environment in `drill/drill.env`, one journal line per leg |
+| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--with-extras] [--with-java25] [--dry]` | the release chain: the legs in `drill/legs/`, the environment in `drill/drill.env` (it pins every leg to JDK 21: `JAVA21_HOME`), one journal line per leg; `--with-java25` adds the report-only Java 25 leg (the libraries' tests on JDK 25, `JAVA25_HOME`; no JDK 25 = reported "NOT RUNNABLE", rc 0) |
 
 The guards (`guards/`, each reads files only and takes `--parent DIR` and `--ref origin/<branch>` to read the clones at a git ref
 with no checkout): `sutra_levels.py` (a Sutra that uses a fragment written for a higher level), `pins.py` (one table, `pins.yaml`,

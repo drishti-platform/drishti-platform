@@ -156,7 +156,7 @@ def chain_setup(tmp_path, legs_rc=None, clean_on=False):
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
     legs_rc = legs_rc or {}
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "java25"):
         mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}exit {legs_rc.get(leg, 0)}\n", encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"

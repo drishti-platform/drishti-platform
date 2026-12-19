@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The release drill chain (i11 test plan, sections 1, 4 and 7): every leg in order, one journal line per leg, resumable. Versioned here, generic for every release.
 #
-#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
+#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--with-java25] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
 #   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=6h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
@@ -16,6 +16,8 @@
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
+#   java25     (only with --with-java25 or --only java25) the libraries' Java tests again on JDK 25 (javac target stays 21 until i14): REPORT-ONLY, rc 0; a red test is a finding in
+#              <DRILL_LOG_DIR>/proof-legs/java25-report.txt (triaged as i14 prep); no JDK 25 (JAVA25_HOME) = "NOT RUNNABLE" in that report, still rc 0. Everything else runs on JDK 21 (drill.env pins JAVA_HOME)
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
 # --smoke        every leg, ONE test per part (each leg's own DRILL_SMOKE branch; a part that ran no test is red): implies --keep-going and --with-extras; journal and logs go to <DRILL_LOG_DIR>/smoke
@@ -35,14 +37,14 @@
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)
+LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras java25)
 HARD_STOP=" libs homes "
-SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
-usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
+SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; J25=0; REL="${DRILL_RELEASE:-}"
+usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) REL=${2:?--release needs a name (i11)}; shift;; --release=*) REL=${1#*=};;
-    --keep-going) KEEP=1;; --smoke) SMOKE=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;;
+    --keep-going) KEEP=1;; --smoke) SMOKE=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;; --with-java25) J25=1;;
     --from) FROM=${2:?}; shift;; --to) TO=${2:?}; shift;; --only) ONLY=${2:?}; shift;;
     -h|--help) usage; exit 0;; *) echo "chain: unknown option $1" >&2; usage >&2; exit 3;;
   esac; shift
@@ -66,7 +68,7 @@ last_rc() { [ -f "$JOURNAL" ] && awk -F'\t' -v l="$1" -v s="$2" '$2==l && $3==s 
 skips_check() {
   local leg=$1 mark=$2 repo logs=() mode=${DRILL_SKIPS:-}
   [ "$mode" != off ] && [ "$SMOKE" = 0 ] && [ -f "$IDX/quick.py" ] || return 0
-  [ -n "$mode" ] || case "$leg" in framework|libs|homes|extras) mode=advisory;; *) mode=strict;; esac
+  [ -n "$mode" ] || case "$leg" in framework|libs|homes|extras|java25) mode=advisory;; *) mode=strict;; esac
   case "$leg" in
     framework|on|p1b|ai|cluster) repo=$DRILL_ROOT/drishti;; rupaka) repo=$DRILL_RUPAKA_HOME;; app1) repo=$DRILL_APP1_HOME;; app2) repo=$DRILL_APP2_HOME;; *) repo=$DRILL_ROOT/drishti;;
   esac
@@ -78,7 +80,7 @@ skips_check() {
   if [ "$src" != 0 ]; then echo "== leg $leg skips ($mode): $(grep -c . "$DRILL_LOG_DIR/skips-$leg.txt") line(s) in $DRILL_LOG_DIR/skips-$leg.txt"; head -8 "$DRILL_LOG_DIR/skips-$leg.txt"; [ "$mode" = strict ] && return 1; fi
   return 0
 }
-enabled() { [ "$1" != extras ] || [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ]; }
+enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; java25) [ "$J25" = 1 ] || [ "$ONLY" = java25 ];; *) true;; esac; }
 
 problems=0
 for leg in "${LEGS[@]}"; do
