@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="COMPATIBILITY.md"><img alt="platform release" src="https://img.shields.io/badge/versions-COMPATIBILITY.md-1f6feb"></a>
-  <img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange">
+  <img alt="Java 25" src="https://img.shields.io/badge/Java-25-orange">
   <img alt="Python 3.13" src="https://img.shields.io/badge/Python-3.13-3776ab">
   <img alt="Windows | Linux | macOS" src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux%20%7C%20macOS-555">
   <img alt="licence" src="https://img.shields.io/badge/licence-proprietary-lightgrey">
@@ -41,7 +41,8 @@ application** is a framework plus the modules of one field. Banking risk is the 
 platform; Genomics runs on the same framework with no finance at all.
 
 - **Data and storage.** One lake API over five stores that behave the same (Delta, Iceberg, plain files, PostgreSQL, Aerospike), a
-  loader with an inbox, retention and undo, and an in-memory lake.
+  loader (JSON Lines and Parquet) with an inbox, retention and undo, and an in-memory lake. A hot memory keeps the newest dates of a
+  table as one mapped file each, under every store, and a reader never says which tier answered.
 - **Compute on the server.** Every figure is computed in Java on the server. Packs declare Python functions that people, engines and
   other functions call as the person asking; frames (Polars or Java) run a table's `steps:` over tables and files, also larger than
   memory; an engine's kept build streams to disk and queues for a slot.
@@ -91,7 +92,7 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-lake](https://github.com/drishti-platform/drishti-lake) | one storage API over Delta, Iceberg, plain files, PostgreSQL, Aerospike and memory, with the loader and a parity kit |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | shared, domain-free Java utilities |
 | [drishti-math](https://github.com/drishti-platform/drishti-math) | maths, statistics, optimisation, simulation and frames for large data, on views over memory the host owns (Java, Arrow, optional native BLAS). Finance formulas are not here: they are Drishti Quant's, in drishti-risk |
-| [drishti-api](https://github.com/drishti-platform/drishti-api) | how to extend Drishti: the module API, plug-in SPI, analytics API, Module SDK, engine API with its kit, Python SDK |
+| [drishti-api](https://github.com/drishti-platform/drishti-api) | how to extend Drishti, as one API 1.0 promise: the module API, plug-in SPI, analytics API, Module SDK, engine API with its kit, the Python SDK and the published HTTP surface |
 | [drishti-ai](https://github.com/drishti-platform/drishti-ai) | model providers, guards and the MCP client; optional, off until configured |
 | [drishti-platform-engines](https://github.com/drishti-platform/drishti-platform-engines) | the first-party platform engines the server loads from `lib/engines` |
 | [drishti-risk](https://github.com/drishti-platform/drishti-risk) | market and counterparty risk engines and Drishti Quant (the Banking application's pin) |
@@ -188,7 +189,7 @@ python build_all.py --skip-tests            # every repository of the release, i
 Each repository installs its jars into the Maven repository and the next one finds them there, in the order of
 [platform.yaml](platform.yaml): Tools, Rachana, Lake, Math, the API, Drishti AI, the platform engines, then Drishti. Elements has no
 Java build; Rūpaka, Banking and Genomics are built with their own `tools/app.py`. `--repo-local` uses a dedicated Maven repository
-`<parent>/.m2-drishti` instead of `~/.m2`. Only Java 21 and Python 3.13 are needed: each repository carries its Maven wrapper, there
+`<parent>/.m2-drishti` instead of `~/.m2`. Only Java 25 and Python 3.13 are needed: each repository carries its Maven wrapper, there
 is no bash and no `.exe`. `pom.xml` here is the same build for Maven and IntelliJ (`mvn -DskipTests` in the parent folder).
 
 ## Run it
