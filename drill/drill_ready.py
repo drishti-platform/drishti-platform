@@ -148,6 +148,20 @@ def disk_row(c: Ctx) -> tuple[str, str]:
     return ("FAIL", f"{detail}: under 100 GB free (heavy.sh and the chain refuse to start): run drill/clean.py batch-logs and remove merged lanes' m2 folders") if free < 100 else ("PASS", detail)
 
 
+STORE_LAKES = 5          # the stores leg's lakes at 10K trades (delta, iceberg, files, postgres, aerospike), each about this many GB (measured in the T5 runs)
+STORE_LAKE_GB = 6
+
+
+def docker_row(c: Ctx) -> tuple[str, str]:
+    """The stores leg (i12 T6b) and the libs leg's containers part need a usable Docker; free disk for the leg's five lakes beside the 100 GB the chain keeps."""
+    r = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=60) if shutil.which("docker") else None
+    if r is None or r.returncode != 0:
+        return "FAIL", "Docker is not usable (docker info failed): the stores leg and the libs leg's containers part are red without it"
+    free = shutil.disk_usage(SCRATCH).free / 2**30
+    need = 100 + STORE_LAKES * STORE_LAKE_GB
+    return ("FAIL", f"Docker {r.stdout.strip()}; {free:.0f} GB free, the stores leg needs {need} GB (100 kept + {STORE_LAKES} lakes)") if free < need else ("PASS", f"Docker {r.stdout.strip()}; {free:.0f} GB free for the {STORE_LAKES} store lakes")
+
+
 def dirty(c: Ctx) -> dict[str, str]:
     out = {}
     for r in REPOS:
@@ -570,6 +584,7 @@ def main() -> int:
     print("heads: " + " ".join(f"{k.replace('drishti-', '')}={v}" for k, v in c.heads.items()))
     before = dirty(c)
     c.check("0", "disk: free space and scratch size", disk_row, c)
+    c.check("0", "docker usable and disk for the stores leg's lakes", docker_row, c)
     c.add("0", "worktrees clean at start", "FAIL" if before else "PASS", 0, "; ".join(f"{r}: {v.splitlines()[0].strip()}" for r, v in before.items()))
 
     # static phase: nothing here needs a build

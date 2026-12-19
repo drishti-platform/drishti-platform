@@ -93,7 +93,7 @@ def test_chain_dry_run_lists_the_legs_in_order_and_checks_the_leg_files(tmp_path
     r = subprocess.run(["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
     assert r.returncode == 0, r.stdout + r.stderr
     legs = [l.split()[2].rstrip(":") for l in r.stdout.splitlines() if l.startswith("chain: leg ")]
-    assert legs == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster"] and "dry run ok" in r.stdout
+    assert legs == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster"] and "dry run ok" in r.stdout
     r = subprocess.run(["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry", "--only", "nope"], capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
     assert r.returncode == 3 and "no leg nope" in r.stderr
 
@@ -103,7 +103,7 @@ def test_chain_journals_every_leg_keeps_going_past_a_red_and_resume_skips_the_gr
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
@@ -116,7 +116,7 @@ def test_chain_journals_every_leg_keeps_going_past_a_red_and_resume_skips_the_gr
     journal = tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv"
     assert r.returncode == 1 and "chain continues" in r.stdout, r.stdout + r.stderr
     rows = [l.split("\t") for l in journal.read_text().splitlines()]
-    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster"] and {x[1]: x[3] for x in rows}["app1"] == "1"
+    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster"] and {x[1]: x[3] for x in rows}["app1"] == "1"
     r = subprocess.run(chain, capture_output=True, text=True, env=env)                       # no --keep-going: stops at the red leg
     assert r.returncode == 1 and "leg app2 start" not in r.stdout
     r = subprocess.run(chain + ["--keep-going", "--resume", "--to", "on"], capture_output=True, text=True, env=env)
@@ -192,7 +192,7 @@ def test_chain_smoke_runs_every_leg_with_drill_smoke_set_keeps_going_and_writes_
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg} smoke=$DRILL_SMOKE\n" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
     clone.mkdir(parents=True)
@@ -202,7 +202,7 @@ def test_chain_smoke_runs_every_leg_with_drill_smoke_set_keeps_going_and_writes_
     assert r.returncode == 1 and "chain continues" in r.stdout, r.stdout + r.stderr          # a red leg does not stop a smoke run
     logs = tmp_path / "b" / "logs" / "t1" / "drill" / "smoke"
     rows = [l.split("\t") for l in (logs / "chain.journal.tsv").read_text().splitlines()]
-    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras"]        # extras included
+    assert [x[1] for x in rows] == ["libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"]        # extras included
     assert (logs / "leg-cluster.log").read_text().strip() == "cluster smoke=1"
     assert not (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").exists()          # the release journal is untouched
 
@@ -212,7 +212,7 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    legs = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "app2", "ai", "cluster", "extras")
+    legs = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras")
     def stubs(red):
         for leg in legs:
             mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
@@ -238,7 +238,7 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
 
 
 def test_every_leg_has_a_smoke_branch_that_exits_and_the_batch_env_names_a_writable_data_folder():
-    for leg in ("libs", "framework", "rupaka", "on", "app1", "app2", "extras"):
+    for leg in ("libs", "framework", "rupaka", "on", "app1", "stores", "app2", "extras"):
         text = (ROOT / "drill" / "legs" / f"{leg}.sh").read_text(encoding="utf-8")
         assert "smoke" in text and "exit $RED" in text, leg
     import quick_batch

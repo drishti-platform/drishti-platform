@@ -98,7 +98,7 @@ def env_path(name: str) -> Path | None:
 
 
 def leg_paths(leg: str) -> list[Path]:
-    """What a leg of drill/chain.sh made and no later leg reads (the order: libs framework homes p1b rupaka on app1 app2 ai cluster extras)."""
+    """What a leg of drill/chain.sh made and no later leg reads (the order: libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)."""
     e = env_path
     st = e("DRILL_STATE")
     root = e("DRILL_ROOT")
@@ -107,6 +107,7 @@ def leg_paths(leg: str) -> list[Path]:
         "p1b": [st / "envs-p1b" if st else None, st / "data-p1b" if st else None],
         "on": [e("DRILL_FW_HOME_RUPAKA")],
         "app1": [e("DRILL_FW_HOME_APP1"), e("DRILL_APP1_STATE"), e("DRILL_APP1_M2"), e("DRILL_RUPAKA_M2")],   # app1 is the last reader of the Rupaka repository
+        "stores": [st / "stores" if st else None],                                                  # the store stack's lakes and logs (summaries stay in the log folder: stores.tsv)
         "app2": [e("DRILL_FW_HOME_APP2"), e("DRILL_APP2_STATE"), e("DRILL_APP2_M2")],
         "ai": [st / "envs-ai" if st else None, st / "data-ai" if st else None],
         "cluster": [st / "envs-cluster" if st else None, st / "stack-cluster" if st else None, e("DRILL_FW_HOME_PROOF")],

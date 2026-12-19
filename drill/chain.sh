@@ -14,6 +14,7 @@
 #   homes      the home copies of the one install, every .dmod verified                  a red stops the chain
 #   p1b        the Rupaka-OFF proof          rupaka   Rupaka build, pack, hosted tests    on   the Rupaka-ON console and browser groups
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
+#   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
@@ -34,7 +35,7 @@
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LEGS=(libs framework homes p1b rupaka on app1 app2 ai cluster extras)
+LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)
 HARD_STOP=" libs homes "
 SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
 usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
