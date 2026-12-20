@@ -1,24 +1,29 @@
 # Moves of a repository between the legs of one drill that were decided to need only one leg again (drill/stages.py judge).
 # Five words a line, separated by tabs: repository, commit before, commit after, the leg that runs again, one changed file. Every changed file has its line: one more or one less in the
 # repository, and the judge is red as without this list.
-# 2026-12-20, drishti: the console keeps up to 512 connections to the server (64 before), and the browser tests write as the person they sign in as. No server code.
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	CHANGELOG.md
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	deploy/systemd/prod/drishti-console.service
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	docs/admin/CONFIGURATION.md
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/config/application.yaml
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/core/app.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/core/backend.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/dist_stack.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/rupaka_report_helpers.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/rupaka_report_stack.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/test_designer_multi_and_delete_browser.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/test_rupaka_studio_browser.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/test_rupaka_wave_a_browser.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/test_rupaka_wave_d_browser.py
-drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	3a8a27cd6eb280e8c39743403ed5df1930128a7d	on	drishti-console/tests/test_rupaka_wizard_and_controls_browser.py
-# 2026-12-20, drishti-rupaka: a live report draws the newest answer when pushes come faster than answers. Page scripts of the console part and their test; the package (.dmod) holds none of them.
-drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	on	CHANGELOG.md
-drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	on	console-plugin/rupaka/static/js/drishti_rupaka-live.js
-drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	on	console-plugin/rupaka/static/js/drishti_rupaka-report-board.js
-drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	on	console-plugin/rupaka/static/js/drishti_rupaka-report.js
-drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	on	console-plugin/rupaka/tests/test_live_in_turn.py
+# 2026-12-20, drishti: the console's connection pool default 512 (with its unit file and documents) and test files; no jar. The later commit is one wait in test_rupaka_live_browser.py.
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	CHANGELOG.md
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	deploy/systemd/prod/drishti-console.service
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	docs/admin/CONFIGURATION.md
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/config/application.yaml
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/core/app.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/core/backend.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/dist_stack.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/rupaka_report_helpers.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/rupaka_report_stack.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_designer_multi_and_delete_browser.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_live_browser.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_studio_browser.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_wave_a_browser.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_wave_d_browser.py
+drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_wizard_and_controls_browser.py
+drishti	3a8a27cd6eb280e8c39743403ed5df1930128a7d	6700fbc7c849a1fc6870d42336476bac17d1720a	on	drishti-console/tests/test_rupaka_live_browser.py
+# 2026-12-20, drishti-rupaka: a live report draws the newest answer, and a page over live tables is redrawn in rounds. Page scripts of the console part and their test; the package (.dmod) holds none of them. Banking's browser tests on Rupaka's pages run again beside leg on.
+drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83077b80d630513047	on	CHANGELOG.md
+drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-live.js
+drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report-board.js
+drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report.js
+drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/tests/test_live_in_turn.py
+drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report-board.js
+drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report.js
+drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/tests/test_live_in_turn.py
