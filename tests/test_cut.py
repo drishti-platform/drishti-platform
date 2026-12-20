@@ -201,6 +201,9 @@ def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):
         repo(tmp_path / "from" / r, {"f": r}, "develop")
     assert cut.main(["trees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "cut")]) == 0
     assert git(tmp_path / "cut" / "other-name", "branch", "--show-current").strip() == "t1/cut" and (tmp_path / "cut" / "drishti-elements").is_symlink()
+    capsys.readouterr()                                # a second folder finds the branch in use: it gets the same worktree
+    assert cut.main(["trees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "two")]) == 0
+    assert (tmp_path / "two" / "other-name").resolve() == tmp_path / "cut" / "other-name" and "on t1/cut already" in capsys.readouterr().out
 
 
 def test_the_shipped_table_is_whole():

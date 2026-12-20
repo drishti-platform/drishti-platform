@@ -408,7 +408,14 @@ def cmd_trees(cut: Cut, source: Path) -> int:
         if target.exists():
             print(f"{name}: {target} is there already")
             continue
+        there = re.findall(r"(?m)^worktree (.+)\nHEAD \w+\nbranch refs/heads/" + re.escape(branch) + "$", git(src, "worktree", "list", "--porcelain"))
+        if there:                                    # flipped early on its own: the same worktree serves, the branch cannot be checked out twice
+            target.symlink_to(there[0])
+            print(f"{name}: {target} is a link to {there[0]}, which is on {branch} already")
+            continue
         head = git(src, "rev-parse", "HEAD").strip()
+        if git(src, "branch", "--list", branch).strip():
+            raise Stop(f"{name}: has a branch {branch} that no worktree is on: look at it, then remove it or check it out at {target}")
         git(src, "worktree", "add", "-q", "-b", branch, str(target), head)
         print(f"{name}: {target} on {branch} at {head[:10]}")
     elements = cut.parent / "drishti-elements"     # frozen: read only, for its tag
