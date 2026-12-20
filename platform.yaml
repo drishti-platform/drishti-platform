@@ -165,6 +165,26 @@ archived:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i12.1:
+    status: pending
+    date: 2026-12-20
+    note: "Drishti i12.1: the i12 release with Banking 1.5.1 (the VaR and ES cards keep only their own Explain; What if, Playground, Scenario matrix and Download XLSX move once into the toolbar beside Backtest and MR cube; console only, no server change and no figure changes). Every other repository is unchanged at its i12 tag. Drishti i12: see the i12 row"
+    tools: v1.3.0
+    rachana: v1.10.0
+    lake: v0.11.0
+    elements: v4.2.0
+    math: v0.3.0
+    api: v1.0.0
+    ai: v0.10.0
+    engines: v0.5.0
+    drishti: v2.9.11.i_12
+    genui: v1.5.0
+    risk: v0.5.0
+    banking: v1.5.1
+    genomics: v0.2.0
+    rupaka: v0.12.0
+    modules: i12
+    publication: i12
   i12:
     status: released
     date: 2026-12-20
@@ -497,6 +517,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.5.1:
+        status: pending
+        note: "patch on framework i12: the VaR and ES cards keep only their own Explain; What if, Playground, Scenario matrix and Download XLSX move once into the toolbar row beside Backtest and MR cube (same requests, same order); console only, no figure changes; requires Drishti Risk 0.5.0"
+        framework: i12
+        module: v1.5.1
+        requires:
+          risk: v0.5.0
       1.5.0:
         status: released
         note: "on framework i12: hot memory for the VaR and exposure books, the trades left out of a figure are counted beside it, a bad row refuses the date; four fields leave the status answers of VaR and exposure (the CHANGELOG names them); requires Drishti Risk 0.5.0 and the Rupaka module (0.12.0, which Banking's install adds)"
