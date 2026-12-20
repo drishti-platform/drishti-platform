@@ -374,10 +374,13 @@ def built_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     return rows
 
 
+# the owner's IDEs, which are no lane work. Not the framework's own pattern: its "idea" also names every JVM started from a folder called IdeaProjects
+IDES = r"jetbrains|pycharm|intellij|/idea-|/\.claude/"
 QUIET = """
-import sys, json; sys.path.insert(0, "tools/drillkit")
+import re, sys, json; sys.path.insert(0, "tools/drillkit")
 import drill_monitor as m, drill_preflight as d
 from pathlib import Path
+d.IGNORED_JVMS = re.compile(sys.argv[2], re.I)
 pid = int(sys.argv[1]); procs = m.processes_full(); mine = d.own_tree(procs, pid) | d.unit_pids(pid); tickets = []
 for t in sorted((Path(d.HEAVY_LOCKS).expanduser().parent / "queue").glob("*-*-*")):
     p = int(t.name.rsplit("-", 1)[-1])
@@ -390,7 +393,7 @@ def quiet_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     """What would make the framework leg refuse hours later, judged by its own pre-flight's functions (tools/drillkit/drill_preflight.py of the drill's checkout)."""
     names = ("no heavy slot held", "no ticket queued", "no foreign JVM")
     try:
-        r = subprocess.run([sys.executable, "-B", "-c", QUIET, str(os.getpid())], cwd=root / "drishti", env=env, capture_output=True, text=True, timeout=120)
+        r = subprocess.run([sys.executable, "-B", "-c", QUIET, str(os.getpid()), IDES], cwd=root / "drishti", env=env, capture_output=True, text=True, timeout=120)
         found = json.loads(r.stdout) if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired) as e:
         r, found = None, None

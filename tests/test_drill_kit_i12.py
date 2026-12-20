@@ -264,22 +264,23 @@ def drillkit(root: Path, busy=(), jvms=()) -> None:
     k = root / "drishti/tools/drillkit"
     k.mkdir(parents=True)
     (k / "drill_monitor.py").write_text(f"def processes_full(): return {{{os.getpid()}: (1, 'mvn lane job')}}\ndef owner_stack(ports): return [], 0.0\n")
-    (k / "drill_preflight.py").write_text(f"import os, re\nHEAVY_LOCKS = '~/.cache/drishti-lanes/locks'\nOWNER_PORTS = ()\ndef own_tree(p, i): return {{i}}\ndef unit_pids(i): return {{i}}\n"
+    (k / "drill_preflight.py").write_text(f"import os, re\nIGNORED_JVMS = re.compile('idea', re.I)\nHEAVY_LOCKS = '~/.cache/drishti-lanes/locks'\nOWNER_PORTS = ()\ndef own_tree(p, i): return {{i}}\ndef unit_pids(i): return {{i}}\n"
                                           f"def heavy_busy(own=None): return {list(busy)!r}\ndef foreign_jvms(p, o, m):\n    a = os.environ.get('DRILL_ALLOW_JVM_RE')\n"
-                                          f"    return [x for x in {list(jvms)!r} if not (a and re.search(a, x[1]))]\n")
+                                          f"    return [x for x in {list(jvms)!r} if not (a and re.search(a, x[1])) and not IGNORED_JVMS.search(x[1])]\n")
 
 
 def test_preflight_at_the_start_names_a_held_slot_a_ticket_and_a_foreign_jvm_and_passes_without_them(tmp_path):
     root, env = tmp_path / "r", {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}
     (tmp_path / "quiet").mkdir()
-    drillkit(root, ["heavy-2"], [(77, "java -jar /x/suci-app.jar")])
+    drillkit(root, ["heavy-2"], [(77, "java -jar /home/x/IdeaProjects/suci-app.jar"), (78, "/opt/idea-IU-263/jbr/bin/java -Xmx4g"), (79, "/x/JetBrains/Toolbox/java")])
     q = tmp_path / ".cache/drishti-lanes/queue"
     q.mkdir(parents=True)
     (q / f"5-1-{os.getpid()}").write_text("x")                                               # this process is in the stand-in's process list and is not the child's own
     got = {n: (ok, d) for n, ok, d in preflight.quiet_rows(env, root)}
     assert list(got) == ["no heavy slot held", "no ticket queued", "no foreign JVM"]
     assert not got["no heavy slot held"][0] and "heavy-2" in got["no heavy slot held"][1] and not got["no foreign JVM"][0] and "pid 77" in got["no foreign JVM"][1]
-    assert {n: ok for n, ok, _ in preflight.quiet_rows({**env, "DRILL_ALLOW_JVM_RE": r"/x/suci-app\.jar$"}, root)}["no foreign JVM"]
+    assert "pid 78" not in got["no foreign JVM"][1] and "pid 79" not in got["no foreign JVM"][1]                  # an IDE is none; a path under IdeaProjects is
+    assert {n: ok for n, ok, _ in preflight.quiet_rows({**env, "DRILL_ALLOW_JVM_RE": r"/IdeaProjects/suci-app\.jar$"}, root)}["no foreign JVM"]
     drillkit(tmp_path / "quiet")
     (q / f"5-1-{os.getpid()}").rename(q / "5-1-999999999")                                   # a ticket of a dead process is none
     assert all(ok for _, ok, _ in preflight.quiet_rows(env, tmp_path / "quiet"))
