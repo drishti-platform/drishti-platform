@@ -21,7 +21,7 @@ from run_id import LEGS, commits
 
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
-RED_HEADING = "Known red, accepted by the lead for i12, not green (drill/app1_reds.py): the rest of app1 ran on"
+RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}

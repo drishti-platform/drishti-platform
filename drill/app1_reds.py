@@ -4,19 +4,19 @@
 
   drill/app1_reds.py <checkout> <known file>
 
-rc 0: every test class of the source has its report and no test is red, or the only red one is KNOWN, failed by an assertion. rc 1: anything else, one line each: a second red, an error instead of an
-assertion, a skipped test, a class without a report, a report without a class, a report that does not read. The accepted red is written to <known file> (class.method, what the assertion said), which the end check
-(stages.py judge) names under a heading of its own; the file is empty when nothing is red. The lead accepted this one test for i12 (2026-12-20); no other may be added here without the same word.
+rc 0: every test class of the source has its report and no test is red outside the classes of KNOWN. rc 1: anything else, one line each: a red test of any other class, a skipped test (of any class), a class
+without a report (also one of KNOWN: it has to run to its end), a report without a class, a report that does not read. Every accepted red is written to <known file> (class.method, failure or error and its words),
+which the end check (stages.py judge) names under a heading of its own; the file is empty when nothing is red. KNOWN holds the two classes of the intraday PV stream: intraday does not hold back i12 (the owner,
+2026-12-20), it is corrected in i13; no other class may be added here without the same word.
 """
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-KNOWN = "com.ash.drishtiplatform.banking.var.VarPvStreamEngineRouteTest.aRestartReplaysTheTopicAndAppliesNothingAgain"
+KNOWN = frozenset(f"com.ash.drishtiplatform.banking.var.{c}" for c in ("VarPvStreamTest", "VarPvStreamEngineRouteTest"))
 NAMED = re.compile(r"Test.*|.*(Test|Tests|TestCase)")                     # the names Maven's test run takes by itself
 TEST = re.compile(r"@(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
-ASSERTION = re.compile(r"(^|\.)Assertion(FailedError|Error)$|\.MultipleFailuresError$")
 OWN_RUN = "tests"                                                        # tests/it: run by the parts goldens and it, not by the build
 
 
@@ -41,7 +41,7 @@ def in_source(checkout: Path) -> set[str]:
 
 
 def judge(checkout: Path) -> tuple[list[str], list[tuple[str, str]], str]:
-    """(what stops the leg, the accepted red with its words, the counts)."""
+    """(what stops the leg, the accepted reds with their words, the counts)."""
     source, ran, bad, reds, tests, skipped = in_source(checkout), set(), [], [], 0, []
     for f in sorted(checkout.glob("**/target/surefire-reports/TEST-*.xml")):
         if f.relative_to(checkout).parts[0] == OWN_RUN:
@@ -62,18 +62,15 @@ def judge(checkout: Path) -> tuple[list[str], list[tuple[str, str]], str]:
             name = f"{c.get('classname')}.{c.get('name') or ''}"
             for x in c:
                 if x.tag in ("failure", "error"):
-                    reds.append((name, x.tag, x.get("type") or "", " ".join((x.get("message") or x.text or "").split())[:300]))
+                    reds.append((c.get("classname") or "", name, x.tag, x.get("type") or "", " ".join((x.get("message") or x.text or "").split())[:300]))
                 elif x.tag == "skipped":
                     skipped.append(name)
     bad += [f"{c}: no report, so it did not run to its end" for c in sorted(source - ran)] + [f"{c}: a report without a test class in the source" for c in sorted(ran - source)]
     if not source:
         bad.append("no test class in the source: is this the application's checkout?")
     bad += [f"{n}: skipped (this set has no skip)" for n in skipped]
-    known = [r for r in reds if r[0] == KNOWN and r[1] == "failure" and ASSERTION.search(r[2])][:1]
-    bad += [f"{n}: {tag} {kind}: {words}" for n, tag, kind, words in (r for r in reds if r not in known)]
-    if len(reds) > len(known) + sum(r not in known for r in reds):
-        bad.append(f"{KNOWN}: red more than once")
-    return bad, [(r[0], r[3]) for r in known], f"{len(ran)} of {len(source)} test classes have a report, {tests} tests, {len(reds)} red, {len(skipped)} skipped"
+    bad += [f"{n}: {tag} {kind}: {words}" for cls, n, tag, kind, words in reds if cls not in KNOWN]
+    return bad, [(n, f"{tag} {kind}: {words}") for cls, n, tag, kind, words in reds if cls in KNOWN], f"{len(ran)} of {len(source)} test classes have a report, {tests} tests, {len(reds)} red, {len(skipped)} skipped"
 
 
 def main(argv: list[str]) -> int:
@@ -84,7 +81,7 @@ def main(argv: list[str]) -> int:
     for x in bad:
         print(f"   STOP {x}")
     for name, words in known:
-        print(f"   {'known red, not accepted beside the others' if bad else 'KNOWN RED, accepted by the lead for i12, not green'}: {name}: {words}")
+        print(f"   {'known red, not accepted beside the others' if bad else 'KNOWN RED, accepted for i12, not green'}: {name}: {words}")
     if not bad:
         out.write_text("".join(f"{n}\t{w}\n" for n, w in known), encoding="utf-8")
     return int(bool(bad))

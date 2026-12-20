@@ -26,7 +26,7 @@ if [ -n "$SM" ]; then
   exit $RED
 fi
 echo "== app1-java start $(date '+%F %T')"; rm -f "$PL/app1-known-red.tsv"
-# the build runs the unit tests of every module to the end (a red one does not hold back the next module); app1_reds.py then decides from the reports: one test, named in it, may be red
+# the build runs the unit tests of every module to the end (a red one does not hold back the next module); app1_reds.py then decides from the reports: only tests of the classes named in it may be red
 MAVEN_ARGS="${MAVEN_ARGS:-} -Dmaven.test.failure.ignore=true" python3 $D1 --parts preflight,build && python3 "$(dirname "$(readlink -f "$0")")/../app1_reds.py" "$DRILL_APP1_HOME" "$PL/app1-known-red.tsv" \
   && low_load && python3 $D1 --parts pack,install,start,goldens,it || { RED=1; echo "== app1-java FAILED (rc recorded; the console part still runs)"; }
 export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME DRISHTI_FIGURES_OUT="$DRILL_APP1_STATE/out/figures"          # the figures file (before-and-after tool) runs with only the output folder set: it writes the figures, no baseline to compare

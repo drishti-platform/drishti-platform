@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
-"""Leg app1 goes on after one named red unit test and after nothing else (drill/app1_reds.py)."""
+"""Leg app1 goes on after red unit tests of the two named classes and after nothing else (drill/app1_reds.py)."""
 import os
 import subprocess
 import sys
@@ -26,7 +26,7 @@ def report(top: Path, cls: str, cases: dict[str, str]) -> Path:
 
 @pytest.fixture
 def app(tmp_path):
-    """An application after its build: the known test red, two others green, beside helpers and an abstract class that are no test."""
+    """An application after its build: one test of a known class red, the others green, beside helpers and an abstract class that are no test."""
     src = tmp_path / JAVA
     src.mkdir(parents=True)
     for name, text in {"VarPvStreamTest": "class VarPvStreamTest {\n @Test void a() {} }", CLASS: f"class {CLASS} extends VarPvStreamTest {{ }}", "OtherTest": "class OtherTest { @Test void b() {} }",
@@ -46,10 +46,23 @@ def run(app: Path) -> tuple[int, str]:
     return app1_reds.main([str(app), str(out)]), out.read_text()
 
 
-def test_the_one_named_red_goes_on_and_is_written_down(app, capsys):
+def test_a_red_of_a_named_class_goes_on_and_is_written_down(app, capsys):
     rc, known = run(app)
     said = capsys.readouterr().out
-    assert rc == 0 and known.startswith(f"{PACKAGE}.{CLASS}.{METHOD}\t") and "3 of 3 test classes" in said and "KNOWN RED, accepted by the lead for i12, not green" in said
+    assert rc == 0 and known.startswith(f"{PACKAGE}.{CLASS}.{METHOD}\t") and "3 of 3 test classes" in said and "KNOWN RED, accepted for i12, not green" in said
+
+
+def test_every_red_of_both_named_classes_goes_on_each_by_name(app):
+    error = '<error message="Cannot invoke describe()" type="java.lang.NullPointerException"/>'
+    report(app, CLASS, {METHOD: ASSERT, "a": error})
+    report(app, "VarPvStreamTest", {"a": ASSERT})
+    rc, known = run(app)
+    assert rc == 0 and [x.split("\t")[0].rsplit(".", 2)[1:] for x in known.splitlines()] == [[CLASS, METHOD], [CLASS, "a"], ["VarPvStreamTest", "a"]]
+    assert "error java.lang.NullPointerException: Cannot invoke describe()" in known
+
+
+def test_the_names_are_exactly_two():
+    assert app1_reds.KNOWN == {f"{PACKAGE}.VarPvStreamTest", f"{PACKAGE}.{CLASS}"}
 
 
 def test_no_red_at_all_goes_on_and_writes_nothing(app):
@@ -57,20 +70,21 @@ def test_no_red_at_all_goes_on_and_writes_nothing(app):
     assert run(app) == (0, "")
 
 
-@pytest.mark.parametrize("what", ["second red", "another method", "the same in another class", "an error", "a failure that is no assertion", "no report", "a broken report", "an empty report",
-                                  "a class of the source left out", "a report without a source", "a skipped test"])
+@pytest.mark.parametrize("what", ["a red beside the known ones", "the same in another class", "an error in another class", "a name that only begins alike", "no report", "a broken report", "an empty report",
+                                  "a class of the source left out", "a report without a source", "a skipped test", "a skipped test of a named class"])
 def test_anything_else_stops(app, what):
-    if what == "second red":
+    if what == "a red beside the known ones":
         report(app, "OtherTest", {"b": ASSERT})
-    elif what == "another method":
-        report(app, CLASS, {METHOD: "", "a": ASSERT})
     elif what == "the same in another class":
         report(app, CLASS, {METHOD: "", "a": ""})
-        report(app, "VarPvStreamTest", {METHOD: ASSERT})
-    elif what == "an error":
-        report(app, CLASS, {METHOD: '<error message="timed out" type="java.util.concurrent.TimeoutException"/>'})
-    elif what == "a failure that is no assertion":
-        report(app, CLASS, {METHOD: '<failure message="x" type="java.lang.IllegalStateException"/>'})
+        report(app, "OtherTest", {METHOD: ASSERT})
+    elif what == "an error in another class":
+        report(app, "OtherTest", {"b": '<error message="timed out" type="java.util.concurrent.TimeoutException"/>'})
+    elif what == "a name that only begins alike":
+        (app / JAVA / "VarPvStreamTestMoreTest.java").write_text("class VarPvStreamTestMoreTest { @Test void m() {} }")
+        report(app, "VarPvStreamTestMoreTest", {"m": ASSERT})
+    elif what == "a skipped test of a named class":
+        report(app, CLASS, {METHOD: ASSERT, "a": "<skipped/>"})
     elif what == "no report":
         (app / REPORTS / f"TEST-{PACKAGE}.{CLASS}.xml").unlink()
     elif what == "a skipped test":
