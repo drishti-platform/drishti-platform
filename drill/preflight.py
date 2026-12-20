@@ -6,18 +6,20 @@
     preflight.py --release i12 [--root DIR] [--start] [--built]
 
 The environment judged is the one the legs get: DRILL_SITE_ENV, then drill/drill.env, sourced as chain.sh does. --root DIR: judge this folder of checkouts in place of DRILL_ROOT
-(drill_ready.py runs on the cut tree before the drill's own clones exist). --start: the machine too as the unit needs it (the owner's stack down, 40 GB available), run right before
-the unit by parallel.sh. --built: also what a build leaves (the Risk and platform engine JARs, the Risk jars of Banking's side by side); drill_ready.py asks for it after its build.
+(drill_ready.py runs on the cut tree before the drill's own clones exist). --start: the machine too as the unit needs it (the owner's stack down, 40 GB available, no heavy slot held, no ticket queued, no
+foreign JVM), run right before the unit by parallel.sh. --built: also what a build leaves (the Risk and platform engine JARs, the Risk jars of Banking's side by side); drill_ready.py asks for it after its build.
 Exit 0 only when every line is OK. Values of variables that could be secrets are never printed. Standard library only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -101,6 +103,146 @@ def in_root(value: str, env: dict, root: Path) -> Path:
     return Path(value or "/nonexistent")
 
 
+POM = "{http://maven.apache.org/POM/4.0.0}"
+GROUP = "com.ash.drishtiplatform"
+
+
+class Pom:
+    def __init__(self, path: Path, repo: Path):
+        self.path, self.repo, self.root, self.up = path, repo, ET.parse(path).getroot(), None
+        self.parent = self.root.find(POM + "parent")
+
+    def text(self, e, name: str) -> str:
+        return (e.findtext(POM + name) or "").strip() if e is not None else ""
+
+    def own(self, name: str) -> str:
+        return self.text(self.root, name) or self.text(self.parent, name)
+
+    def props(self) -> dict[str, str]:
+        out = dict(self.up.props()) if self.up else {}
+        e = self.root.find(POM + "properties")
+        out.update({c.tag.replace(POM, ""): (c.text or "").strip() for c in (e if e is not None else ()) if isinstance(c.tag, str)})
+        out["project.version"] = self.own("version")
+        for d in (self.path.parent, *self.path.parent.parents):       # -Drevision and its like, from the nearest .mvn/maven.config of the checkout
+            c = d / ".mvn" / "maven.config"
+            if c.is_file() or d == self.repo:
+                out.update(re.findall(r"-D([\w.\-]+)=(\S+)", c.read_text(encoding="utf-8")) if c.is_file() else ())
+                break
+        return out
+
+
+def fill(s: str, props: dict[str, str]) -> str:
+    for _ in range(10):
+        n = re.sub(r"\$\{([^}]+)\}", lambda m: props.get(m.group(1), m.group(0)), s)
+        if n == s:
+            break
+        s = n
+    return s
+
+
+def our_poms(root: Path) -> list[Pom]:
+    """Every pom a build of the checkouts reaches: the root poms (<checkout>/pom.xml, java/pom.xml, python/pom.xml) and, from them, every <module>, in a profile too."""
+    out: dict[Path, Pom] = {}
+    todo = [(root / r / f, root / r) for r in CHECKOUTS for f in ("pom.xml", "java/pom.xml", "python/pom.xml")]
+    while todo:
+        f, repo = todo.pop()
+        if f.is_dir():
+            f = f / "pom.xml"
+        if f in out or not f.is_file():
+            continue
+        out[f] = p = Pom(f, repo)
+        todo += [(Path(os.path.normpath(f.parent / (m.text or "").strip())), repo) for m in p.root.iter(POM + "module")]
+    by_name: dict[tuple[str, str], Pom] = {}
+    for p in out.values():
+        by_name.setdefault((p.own("groupId"), p.text(p.root, "artifactId")), p)
+    for p in out.values():
+        if p.parent is not None:
+            p.up = by_name.get((p.text(p.parent, "groupId"), p.text(p.parent, "artifactId")))
+            p.up = None if p.up is p else p.up
+    return list(out.values())
+
+
+def version_rows(root: Path, m2: Path | None) -> list[tuple[str, bool, str]]:
+    """Every version of our own artefacts that a pom names is the one a checkout makes: an older one would be missing in the drill's Maven repository (or hide the new one). With
+    M2 the parents outside their own checkout must be found: in M2, or made by a checkout of the drill."""
+    try:
+        poms = our_poms(root)
+    except ET.ParseError as e:
+        return [("our versions in the poms", False, f"a pom does not parse: {e}")]
+    made: dict[tuple[str, str], set[str]] = {}
+    for p in poms:
+        made.setdefault((p.own("groupId"), p.text(p.root, "artifactId")), set()).add(fill(p.own("version"), p.props()))
+    old, gone, parents = set(), set(), set()
+    for p in poms:
+        props, at = p.props(), p.path.relative_to(root)
+        for tag in ("parent", "dependency", "plugin", "artifactItem", "extension"):
+            for e in p.root.iter(POM + tag):
+                g, a, v = (fill(p.text(e, n), props) for n in ("groupId", "artifactId", "version"))
+                if not g.startswith(GROUP) or not v or v.startswith("unset-"):        # the SDK's parent pom: a value the module's build must give
+                    continue
+                if v not in made.get((g, a), ()):
+                    old.add(f"{at}: {a} {v}" + (f" (the checkout makes {', '.join(sorted(made[(g, a)]))})" if (g, a) in made else " (no checkout makes it)"))
+                rel = e.find(POM + "relativePath")
+                if tag == "parent" and rel is not None and not (rel.text or "").strip():
+                    parents.add(f"{a} {v}")
+                    if m2 is not None and v not in made.get((g, a), ()) and not (m2 / g.replace(".", "/") / a / v / f"{a}-{v}.pom").is_file():
+                        gone.add(f"{a} {v} for {at}")
+    rows = [("our versions in the poms", not old, f"{len(poms)} poms name only what the checkouts make" if not old else "; ".join(sorted(old)))]
+    if m2 is not None:
+        rows.append(("parent poms from outside their checkout", not gone, (", ".join(sorted(parents)) or "none") + ": made by a checkout or in the drill m2" if not gone else "missing: " + "; ".join(sorted(gone))))
+    return rows
+
+
+def pom_version(pom: Path) -> str:
+    return Pom(pom, pom.parents[1]).own("version") if pom.is_file() else ""
+
+
+def m2_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
+    """What leg libs finds in the drill's Maven repository: Tools and Rachana of this very cut (wave0.py builds them)."""
+    ours = Path(env.get("DRISHTI_LOCAL_MAVEN_REPO") or "/nonexistent") / GROUP.replace(".", "/")
+    rows = []
+    for repo, group, parts in (("drishti-tools", "tools", (("tools-bom", "pom"),)), ("drishti-rachana", "rachana", (("rachana-api", "jar"), ("rachana-parent", "pom")))):
+        v = pom_version(root / repo / "java" / "pom.xml")
+        gone = [f for f in (ours / group / a / v / f"{a}-{v}.{ext}" for a, ext in parts) if not v or not f.is_file()]
+        rows.append((f"{parts[0][0]} {v} in the drill m2", not gone, str(ours / group) if not gone else f"missing: {', '.join(map(str, gone))} (drill/wave0.py builds {repo} from the drill's clone)"))
+    dist = root / "drishti-rachana" / "js" / "packages" / "rachana" / "dist"
+    rows.append(("Rachana's JavaScript (dist)", dist.is_dir() and any(dist.glob("*.js")), str(dist) if dist.is_dir() and any(dist.glob("*.js")) else f"{dist} holds no .js (Rachana's build makes it)"))
+    return rows + version_rows(root, Path(env.get("DRISHTI_LOCAL_MAVEN_REPO") or "/nonexistent"))
+
+
+PINNED = (("lake-wheel.pin", "drishti_lake"), ("api-wheel.pin", "drishti_client"))
+
+
+def python_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
+    """Bare `python3`, which the legs call, is the test interpreter; and both our packages come from the pinned wheels, whatever that interpreter has installed."""
+    py, e = env.get("DRISHTI_PYTHON", ""), {**env, "PYTHONDONTWRITEBYTECODE": "1"}
+    path = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
+    if env.get("DRILL_ROOT") and root != Path(env["DRILL_ROOT"]).resolve():       # before the drill's clones exist: the wheels of ROOT, placed as drill.env places the clones'
+        path = [str(root / "drishti" / "lib" / "wheels" / f"{s}-{pin(root / 'drishti' / 'lib' / f).get('version', '')}-py3-none-any.whl") for f, s in PINNED] + path
+    e["PYTHONPATH"] = os.pathsep.join(path)
+
+    def ask(exe: str, code: str) -> list[str]:
+        try:
+            r = subprocess.run([exe, "-c", code], env=e, capture_output=True, text=True, cwd=HERE, timeout=120)
+        except OSError as x:
+            return ["", str(x)]
+        return r.stdout.strip().splitlines() if r.returncode == 0 else ["", (r.stderr.strip().splitlines() or ["rc " + str(r.returncode)])[-1][:200]]
+    who = "import sys, pytest, pyarrow; print(sys.prefix); print(sys.version.split()[0])"
+    bare = shutil.which("python3", path=env.get("PATH", "")) or ""
+    a, b = ask(py, who) if py else ["", "not set"], ask(bare, who) if bare else ["", "no python3 on PATH"]
+    same = bool(a[0]) and a == b
+    rows = [("python3 on the legs' PATH imports pytest and pyarrow", same, f"{bare} is DRISHTI_PYTHON, Python {b[-1]}" if same else
+             f"{bare or 'python3'}: {b[-1]}; DRISHTI_PYTHON: {a[-1]}: put a python3 that starts DRISHTI_PYTHON first on PATH in the site file")]
+    for (pinfile, stem), module in zip(PINNED, ("drishti_lake", "drishti_sdk")):
+        v = pin(root / "drishti" / "lib" / pinfile).get("version", "")
+        want = root / "drishti" / "lib" / "wheels" / f"{stem}-{v}-py3-none-any.whl"
+        got = ask(py, f"import {module}, importlib.metadata as m; print({module}.__file__); print(m.version('{stem}'))") if py else ["", "DRISHTI_PYTHON is not set"]
+        ok = bool(got[0]) and Path(got[0]).is_relative_to(want) and got[1] == v
+        rows.append((f"import {module}", ok, f"{got[1]} from {got[0]}" if got[0] else f"does not import: {got[1]}") if ok or not got[0] else
+                    (f"import {module}", False, f"{got[1]} from {got[0]}, not from the pinned wheel {want}"))
+    return rows
+
+
 def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     rows = []
     def home(name: str, proof: str, what: str):
@@ -157,6 +299,33 @@ def built_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     return rows
 
 
+QUIET = """
+import sys, json; sys.path.insert(0, "tools/drillkit")
+import drill_monitor as m, drill_preflight as d
+from pathlib import Path
+pid = int(sys.argv[1]); procs = m.processes_full(); mine = d.own_tree(procs, pid) | d.unit_pids(pid); tickets = []
+for t in sorted((Path(d.HEAVY_LOCKS).expanduser().parent / "queue").glob("*-*-*")):
+    p = int(t.name.rsplit("-", 1)[-1])
+    if p in procs and p not in mine: tickets.append(f"pid {p}: {procs[p][1][:120]}")
+print(json.dumps([d.heavy_busy(own=mine), tickets, [f"pid {p}: {a[:200]}" for p, a in d.foreign_jvms(procs, set(m.owner_stack(d.OWNER_PORTS)[0]), mine)]]))
+"""
+
+
+def quiet_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
+    """What would make the framework leg refuse hours later, judged by its own pre-flight's functions (tools/drillkit/drill_preflight.py of the drill's checkout)."""
+    names = ("no heavy slot held", "no ticket queued", "no foreign JVM")
+    try:
+        r = subprocess.run([sys.executable, "-B", "-c", QUIET, str(os.getpid())], cwd=root / "drishti", env=env, capture_output=True, text=True, timeout=120)
+        found = json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired) as e:
+        r, found = None, None
+        why = str(e)[:200]
+    if found is None:
+        return [(", ".join(names), False, "not judged: " + (why if r is None else (r.stderr.strip().splitlines() or ["no answer"])[-1][:200]))]
+    fix = ("wait for the job to end", "wait for it, or ask its owner", "the owner of each stops it by its exact PID, or DRILL_ALLOW_JVM_RE in the site file names it")
+    return [(n, not f, "none" if not f else f"{len(f)}: {'; '.join(f[:8])} ({x})") for n, f, x in zip(names, found, fix)]
+
+
 def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
     used = listening()
     busy = sorted(used & set(DRILL_PORTS))
@@ -183,7 +352,8 @@ def rows(release: str, root: Path | None = None, start: bool = False, built: boo
     if not env:
         return [("drill environment", False, why)]
     root = (root or Path(env["DRILL_ROOT"])).resolve()
-    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *(built_rows(env, root) if built else []), *machine_rows(env, start)]
+    own = root == Path(env["DRILL_ROOT"]).resolve()            # the drill's own clones: their Maven repository is judged too
+    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start), *(quiet_rows(env, root) if start else [])]
 
 
 def main(argv: list[str] | None = None) -> int:

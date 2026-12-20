@@ -12,6 +12,8 @@
 #   engines-python   drishti-engines    the Python worker's tests and the capacity planner copy (reads DRISHTI_HOME)
 #   lake-containers  drishti-lake       the PostgreSQL and Aerospike containers part and the parity kit
 #   api-pins         drishti-api        the API's build against the Rachana and Lake versions this release ships
+# Beside a running drill (its systemd unit is active) a part waits: until the unit's app1 leg has written `== app1-console start` (by then the framework leg's pre-flight, which refuses a
+# held heavy slot and a foreign JVM, is long past, and app1's load guard too) and until the load is under DRILL_SIDE_MAX_LOAD (default 12). When the drill ends, what is left runs at once.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; PARTS=(elements engines-python lake-containers api-pins)
 repo_of() { case "$1" in elements) echo drishti-elements;; engines-python) echo drishti-engines;; lake-containers) echo drishti-lake;; api-pins) echo drishti-api;; *) return 1;; esac; }
@@ -37,6 +39,14 @@ do_part() { case "$1" in
     ( cd "$x/java" && HEAVY_TIMEOUT=30m "$HV" ./mvnw -B -o clean verify -Drachana.api.version="$(pom drishti/pom.xml drishti.rachana.version)" -Drachana.version="$(pom drishti/pom.xml drishti.rachana.version)" \
       -Dlake.version="$(pom drishti/pom.xml drishti.lake.version)" "$M" ); rc=$?; rm -rf "$x"; return $rc;;
 esac; }
+UNITS=${DRILL_UNITS:-"drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"}       # the unit names heavy.sh holds jobs back for
+drill_on() { local u; set -f; u=$(systemctl --user list-units --state=active --plain --no-legend $UNITS 2>/dev/null); set +f; [ -n "$u" ]; }
+app1_console() { local f m=$DRILL_LOG_DIR/parallel-start.mark; for f in "$DRILL_LOG_DIR/apps/leg-app1.log" "$DRILL_LOG_DIR/leg-app1.log"; do
+  [ -f "$f" ] && { [ ! -e "$m" ] || [ "$f" -nt "$m" ]; } && grep -q '^== app1-console start' "$f" && return 0; done; return 1; }
+load_ok() { awk -v m="${DRILL_SIDE_MAX_LOAD:-12}" '{exit !($1 < m)}' "${DRILL_LOADAVG:-/proc/loadavg}"; }
+wait_turn() { local why last=""; while drill_on; do
+    if ! app1_console; then why="app1 has not started its console part"; elif ! load_ok; then why="the load is not under ${DRILL_SIDE_MAX_LOAD:-12}"; else return 0; fi
+    [ "$why" = "$last" ] || echo "== side $1 waits: $why ($(date '+%F %T'))"; last=$why; sleep "${DRILL_SIDE_POLL:-30}"; done; }
 [ "$PLAN" = 1 ] || mkdir -p "$D" "$(dirname "$DRILL_COUNTED")"
 for p in "${PARTS[@]}"; do
   [ -z "$ONLY" ] || [ "$ONLY" = "$p" ] || continue
@@ -44,6 +54,7 @@ for p in "${PARTS[@]}"; do
   if [ -z "$ONLY" ] && c=$(counted "$p"); then echo "== side counted: $c"; continue; fi
   [ "$PLAN" = 0 ] || { echo "== side run: $p on ${head:0:10}"; continue; }
   [ "$p" != lake-containers ] || [ -n "$ONLY" ] || { echo "== side $p: leg libs runs it"; continue; }
+  wait_turn "$p"
   echo "== side $p start $(date '+%F %T')"; do_part "$p" > "$D/$p.log" 2>&1; rc=$?
   printf '%s\t%s\t%s\t%s\n' "$p" "$head" "$rc" "$D/$p.log" >> "$DRILL_COUNTED"
   echo "== side $p end $(date '+%F %T') rc=$rc (log $D/$p.log)"; [ "$rc" = 0 ] || RED=1

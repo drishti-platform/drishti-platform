@@ -54,7 +54,7 @@ rank() { local i; for i in "${!LEGS[@]}"; do [ "${LEGS[$i]}" = "$1" ] && { echo 
 for n in "$FROM" "$TO" "$ONLY"; do [ -z "$n" ] || [ "$(rank "$n")" -ge 0 ] || { echo "chain: no leg $n (legs: ${LEGS[*]})" >&2; exit 3; }; done
 [ -n "$ONLY" ] && { FROM=$ONLY; TO=$ONLY; }
 LO=$([ -n "$FROM" ] && rank "$FROM" || echo 0); HI=$([ -n "$TO" ] && rank "$TO" || echo $((${#LEGS[@]} - 1)))
-export DRILL_RELEASE=$REL
+export DRILL_RELEASE=$REL; unset DRILL_LIBS_COMPILE    # a leg of the chain always runs its tests
 set -a
 [ -z "${DRILL_SITE_ENV:-}" ] || . "$DRILL_SITE_ENV" || exit 3
 . "${DRILL_ENV_FILE:-$HERE/drill.env}" || exit 3

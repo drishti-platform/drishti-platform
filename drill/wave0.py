@@ -3,14 +3,19 @@
 # Drishti platform. Proprietary: see LICENSE.
 """Wave 0 of the drill: everything the legs start from, made from the cut's commits. Run before drill/parallel.sh.
 
-    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--dry-run]
+    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--dry-run] [--compile-libs]
 
 1. Clones   DRILL_ROOT/<folder>, one per line of --shas (folder repository branch commit [version], the file release-i12.sh reads), detached at the commit,
             made from the checkouts in --from (no network); origin is the checkout's own remote. The platform engines go to drishti-engines,
             with the link drishti-platform-engines beside it.
 2. Seed     the drill's empty Maven repository gets --m2-seed without com/ash/drishtiplatform: third-party files only, so every jar of ours is built by the drill.
 3. Wheels   both pinned wheels go to drishti/lib/wheels from --wheels (default: lib/wheels of --from's drishti); a wheel that is not the pinned file stops it.
-4. Check    drill/preflight.py on the result.
+4. Build    Drishti Tools, then Rachana, from the drill's clones into that repository: offline, no tests (their own gates ran them); every library reads both, and Rachana's
+            build makes js/packages/rachana/dist. Logs in DRILL_LOG_DIR/wave0.
+5. Check    drill/preflight.py on the result.
+
+--compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
+repository then holds our libraries already, which step 2 refuses in the real one). The Maven builds are heavy: run the command in a slot of drill/heavy.sh.
 
 A clone that is there at its commit and clean is kept, so the same command goes on after a stop. Anything else in the way stops it: nothing is deleted here."""
 from __future__ import annotations
@@ -28,6 +33,7 @@ import preflight as pf  # noqa: E402
 
 ENGINES, LINK = "drishti-engines", pf.ENGINES_LINK
 OURS = Path("com/ash/drishtiplatform")
+BUILDS = (("drishti-tools", "tools", ()), ("drishti-rachana", "rachana", ("-Dpython3={DRISHTI_PYTHON}",)))       # checkout, its group below OURS, more Maven arguments
 WHEELS = (("api-wheel.pin", "drishti_client"), ("lake-wheel.pin", "drishti_lake"))
 
 
@@ -98,8 +104,9 @@ def check_seed(seed: Path, m2: Path) -> None:
         raise Stop(f"--m2-seed {seed}: no Maven repository")
     if seed.resolve() == m2.resolve():
         raise Stop("--m2-seed is the drill's own repository")
-    if (m2 / OURS).exists():
-        raise Stop(f"{m2 / OURS} is there: an artefact of an earlier build would hide the drill's own (remove the folder {m2} first)")
+    there = sorted(d.name for d in (m2 / OURS).iterdir()) if (m2 / OURS).is_dir() else []
+    if set(there) - {group for _, group, _ in BUILDS}:              # Tools and Rachana are this script's own: step 4 installs them again
+        raise Stop(f"{m2 / OURS} holds {', '.join(there)}: an artefact of an earlier build would hide the drill's own (remove the folder {m2} first)")
 
 
 def copy_seed(seed: Path, m2: Path) -> int:
@@ -133,6 +140,33 @@ def wheel_files(fw_src: Path, sha: str, wheels: Path) -> list[Path]:
     return out
 
 
+def build(env: dict, root: Path, m2: Path) -> None:
+    """Tools and Rachana of the cut in the drill's Maven repository. The versions of an earlier try are replaced, never kept beside the cut's."""
+    logs = Path(env["DRILL_LOG_DIR"]) / "wave0"
+    logs.mkdir(parents=True, exist_ok=True)
+    for name, group, more in BUILDS:
+        version, log = pf.pom_version(root / name / "java" / "pom.xml"), logs / f"{name}.log"
+        old = sorted({d.name for d in (m2 / OURS / group).glob("*/*") if d.is_dir()} - {version}) if (m2 / OURS / group).is_dir() else []
+        if old:
+            raise Stop(f"{m2 / OURS / group} holds {', '.join(old)} beside {version}: remove the folder {m2 / OURS / group} first")
+        print(f"build {name} {version} ({log})", flush=True)
+        with log.open("wb") as out:
+            r = subprocess.run(["./mvnw", "-B", "-o", "clean", "install", "-DskipTests", *(x.format(**env) for x in more), f"-Dmaven.repo.local={m2}"],
+                               cwd=root / name / "java", env=env, stdout=out, stderr=subprocess.STDOUT)
+        if r.returncode:
+            errors = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("[ERROR]")]
+            raise Stop(f"{name} does not build (rc {r.returncode}, {log}): {errors[0][:300] if errors else 'no [ERROR] line'}")
+
+
+def compile_libs(env: dict) -> int:
+    log = Path(env["DRILL_LOG_DIR"]) / "wave0" / "libs-compile.log"
+    print(f"leg libs, compile only ({log})", flush=True)
+    with log.open("wb") as out:
+        rc = subprocess.run(["bash", str(HERE / "legs" / "libs.sh")], env={**env, "DRILL_LIBS_COMPILE": "1"}, stdout=out, stderr=subprocess.STDOUT).returncode
+    print("\n".join(x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith(("== ", "[ERROR]")))[-4000:])
+    return rc
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True)
@@ -141,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--m2-seed", required=True, type=Path, help="a Maven repository, read only")
     ap.add_argument("--wheels", type=Path)
     ap.add_argument("--dry-run", action="store_true", help="every check, nothing made")
+    ap.add_argument("--compile-libs", action="store_true", help="then compile every library of leg libs, no test run")
     a = ap.parse_args(argv)
     try:
         env, why = pf.load_env(a.release)
@@ -172,8 +207,13 @@ def main(argv: list[str] | None = None) -> int:
         to.mkdir(parents=True, exist_ok=True)
         for w in wheels:
             shutil.copy2(w, to / w.name)
-        print("wave 0 is made. The check of what the legs need:")
-        return pf.main(["--release", a.release])
+        env, why = pf.load_env(a.release)                          # again: the clones are there now, and with them every default that drill.env reads from them
+        if not env:
+            raise Stop(why)
+        build(env, root, m2)
+        print("wave 0 is made. The check of what the legs need:", flush=True)
+        rc = pf.main(["--release", a.release])
+        return (compile_libs(env) or rc) if a.compile_libs else rc
     except (Stop, subprocess.CalledProcessError) as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 1
