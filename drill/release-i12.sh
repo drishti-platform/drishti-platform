@@ -147,7 +147,7 @@ $G -C "$IX" commit -q -a -m "Index: $IX_TAG released; COMPATIBILITY and README r
 
 # ---------------------------------------------------------------- 4. the bundles and what is in them
 step "4. bundles"
-( cd "$IX" && "$PY" make_bundle.py --release "$IX_TAG" --parent "$PAR" --out "$OUT/bundles" && "$PY" make_bundle.py --release "$IX_TAG" --everything ${PROFILE:+--profile "$PROFILE"} --parent "$PAR" --out "$OUT/bundles" ) || stop "bundles"
+( cd "$IX" && "$PY" make_bundle.py --release "$IX_TAG" --parent "$PAR" --out "$OUT/bundles" && "$PY" make_bundle.py --release "$IX_TAG" --applications --parent "$PAR" --out "$OUT/bundles" && "$PY" make_bundle.py --release "$IX_TAG" --everything ${PROFILE:+--profile "$PROFILE"} --parent "$PAR" --out "$OUT/bundles" ) || stop "bundles"
 [ $WHEELS = 0 ] || ( cd "$IX" && "$PY" make_wheels.py --release "$IX_TAG" --parent "$PAR" --out "$OUT/bundles" ) || stop "wheels (each of Drishti's own wheels must equal its pin in drishti/lib)"
 "$PY" "$IX/evidence_check.py" "$OUT/bundles" "$OUT/notes" || stop "a bundle holds an environment or a secret"
 "$PY" - "$OUT/bundles" <<'P' || stop "a bundle is not what its own SHA-256SUMS says"
@@ -169,6 +169,8 @@ P
 if [ $MODE = dry ]; then
   step "5. what --execute would do"
   for d in "${ORDER[@]}"; do [ "$d" != DOCS ] && [ -n "${TAG[$d]:-}" ] || continue; echo "  . $d: $([[ "$DONE" == *" $d "* ]] && echo "tag ${TAG[$d]} is there" || echo "push tag ${TAG[$d]}"), main to ${SHA[$d]:0:10}$([ "${KIND[$d]}" = framework ] || [ "${KIND[$d]}" = application ] && echo ", release page")"; done
+  mapfile -t FILES < <(cd "$OUT/bundles" && ls -- *.zip; echo RELEASE.yaml; echo SHA256SUMS.txt)
+  echo "  . the release page's ${#FILES[@]} files: ${FILES[*]}"
   echo "  . $INDEX: main to the flip commit, tag $IX_TAG, then publish_release.py and check_release.py"
   echo "done: dry run, nothing was tagged, pushed or published. Bundles: $OUT/bundles. Next: the fresh start, python3 drill/fresh_start.py --zip $OUT/bundles/drishti-everything-$IX_TAG-source.zip --work <empty folder> --m2-seed <Maven repository> --python <Python 3.13 with the libraries> --java-home <JDK 25> (its exit 0 is FRESH_INSTALL_OK)"
   exit 0

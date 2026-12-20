@@ -78,7 +78,7 @@ def with_superseded(body: str, line: str) -> str:
 
 
 def downloads(release: str, sizes: dict[str, int] | None, apps: list[str]) -> list[tuple[str, str, str]]:
-    """(file, what, size) rows. Without ``sizes`` the expected set (no per-application zips: the everything zip holds them)."""
+    """(file, what, size) rows. Without ``sizes`` the expected set."""
     sz = sizes or {}
     def size(name: str) -> str:
         return mb(sz[name]) if name in sz else "-"
@@ -89,8 +89,8 @@ def downloads(release: str, sizes: dict[str, int] | None, apps: list[str]) -> li
                  (mb(min(sz[w] for w in wheels)) + "-" + mb(max(sz[w] for w in wheels)) + " each") if wheels else "-"))
     rows.append((fw, "the framework alone", size(fw)))
     for a in apps:
-        if a in sz:
-            rows.append((a, "one application on its framework (older releases only; the everything zip holds it)", size(a)))
+        if a in sz or not sz:
+            rows.append((a, "one application with the framework it runs on (the everything zip already contains it)", size(a)))
     rows.append(("SHA256SUMS.txt, RELEASE.yaml", "checksums of every zip asset and RELEASE.yaml; every pin with its commit id", ""))
     return rows
 

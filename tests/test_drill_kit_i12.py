@@ -477,7 +477,9 @@ def test_release_is_a_dry_run_by_default_tests_the_index_first_and_changes_nothi
     assert state() == before and not any(git(d, "tag") for d in src.iterdir())
     assert "status: pending" in (src / "drishti-platform" / "platform.yaml").read_text().split("  i99:\n")[1][:60]            # the clone's own row is untouched
     zips = list((tmp_path / "b" / "release-i99-dry" / "bundles").glob("*.zip"))
-    assert any("everything-i99" in z.name for z in zips) and len(zips) == 2, zips
+    sources = {f"drishti-{n}-source.zip" for n in ("everything-i99", "platform-i99", *(f"{a}-{VERSION}" for a in ("banking", "genomics", "rupaka")))}
+    assert {z.name for z in zips} == sources
+    assert set(re.search(r"the release page's 7 files: (.*)", out)[1].split()) == {*sources, "RELEASE.yaml", "SHA256SUMS.txt"}          # and the four wheel zips with --with-wheels: 11
     with zipfile.ZipFile(next(z for z in zips if "everything" in z.name)) as f:             # the whole released index, the drill kit and the scripts its README names
         assert {f"drishti-platform/{n}" for n in ("clone_all.py", "make_bundle.py", "check_release.py", "quick.py", "drill/chain.sh", "tests/test_one.py")} <= set(f.namelist())
         assert f.read("platform.yaml") == f.read("drishti-platform/platform.yaml")

@@ -7,6 +7,7 @@ python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
 python make_bundle.py --release i11.3 --everything [--profile <profile README>] [--extra <folder of built documents>]
     drishti-everything-<release>-source.zip: every live repository at the row's pins, this one included + RELEASE.yaml, RELEASE_PAGE.md, DOCS.md (bundle_everything.py)
 python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
+python make_bundle.py --release i12 --applications [--parent <folder>] [--out <folder>]     the source zip of every application at that release's pins
     one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
     module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application repository>-<release>-source.zip (drishti-banking-1.1.0-source.zip).
 Needs the repositories cloned in the parent folder (clone_all.py). A branch ref (main) is archived at its current commit.
@@ -115,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profile", type=Path, help="with --everything: the organisation profile README (.github/profile/README.md), stored as org-profile/README.md")
     p.add_argument("--extra", type=Path, help="with --everything: a folder of built documents, stored under docs-built/")
     p.add_argument("--application", help="an application id from platform.yaml, such as drishti.genomics")
+    p.add_argument("--applications", action="store_true", help="with --release: one source zip per application of that release")
     p.add_argument("--app-release", help="the application's release (default: the newest released)")
     p.add_argument("--parent", type=Path, default=pl.default_parent())
     p.add_argument("--out", type=Path, default=Path.cwd())
@@ -132,6 +134,13 @@ def main(argv: list[str] | None = None) -> int:
                 raise pl.PlatformError(f"{pl.HERE} differs from its commit of {release} (the tag, or HEAD while there is none): commit the changes or check that commit out, so that the zip holds the row it was built from")
             target = bundle_everything.build(cfg, pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), a.profile, extra=a.extra)
             print(f"{target} ({target.stat().st_size} bytes)")
+            return 0
+        if a.applications:
+            if a.application:
+                raise pl.PlatformError("--applications needs --release <name> (and no --application)")
+            for item in (p for p in pl.pinned(cfg, pl.resolve_release(cfg, a.release)) if p["kind"] == "application"):
+                target = build(cfg, None, a.parent.resolve(), a.out.resolve(), pl.app_for(cfg, item["app"], next(n for n, r in cfg["applications"][item["app"]]["releases"].items() if r["module"] == item["ref"])))
+                print(f"{target} ({target.stat().st_size} bytes)")
             return 0
         app = pl.app_for(cfg, a.application, a.app_release) if a.application else None
         target = build(cfg, None if app else pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), app)
