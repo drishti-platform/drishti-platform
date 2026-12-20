@@ -18,6 +18,7 @@ from pathlib import Path
 
 import platform_lib as pl
 import make_compatibility as mc
+from make_bundle import ALSO_NEEDS
 
 DOC_SUFFIX = (".pdf", ".pptx")
 
@@ -90,7 +91,8 @@ def downloads(release: str, sizes: dict[str, int] | None, apps: list[str]) -> li
     rows.append((fw, "the framework alone", size(fw)))
     for a in apps:
         if a in sz or not sz:
-            rows.append((a, "one application with the framework it runs on (the everything zip already contains it)", size(a)))
+            rows.append((a, "one application with the framework it runs on (the everything zip already contains it)"
+                         + "".join(f". {text}" for repo, text in ALSO_NEEDS.items() if a.startswith(f"{repo}-")), size(a)))
     rows.append(("SHA256SUMS.txt, RELEASE.yaml", "checksums of every zip asset and RELEASE.yaml; every pin with its commit id", ""))
     return rows
 

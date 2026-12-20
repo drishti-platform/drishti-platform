@@ -461,6 +461,25 @@ def test_application_bundle_holds_the_framework_release_the_application_and_the_
         assert "r-app/module.yaml" in z.read("SHA-256SUMS").decode()
 
 
+def test_a_bundle_that_needs_another_one_says_so_in_its_first_pages_and_on_the_release_page(fake_app, monkeypatch):
+    import make_release_page
+    tmp, cfg = fake_app
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    parent = tmp / "parent"
+    clone_all.main(["--application", "demo.app", "--parent", str(parent)])
+    app, pages = pl.app_for(cfg, "demo.app", None), ("README.md", "START_HERE_WINDOWS.md", "START_HERE_LINUX.md", "START_HERE_MACOS.md")
+    plain = make_bundle.build(cfg, None, parent, tmp / "plain", app)
+    monkeypatch.setitem(make_bundle.ALSO_NEEDS, "r-app", "It also needs the other zip.")
+    with zipfile.ZipFile(plain) as a, zipfile.ZipFile(make_bundle.build(cfg, None, parent, tmp / "out", app)) as b:
+        for f in pages:
+            assert a.read(f) == (pl.HERE / f).read_bytes()
+            assert "> **It also needs the other zip.**" in b.read(f).decode("utf-8").split("\n## ")[0], f
+        assert {n for n in a.namelist() if a.read(n) != b.read(n)} == {*pages, "SHA-256SUMS"}
+    need = make_bundle.ALSO_NEEDS["drishti-banking"]
+    rows = make_release_page.downloads("i99", None, ["drishti-banking-1.5.0-source.zip", "drishti-rupaka-0.12.0-source.zip"])
+    assert [r[0] for r in rows if need in r[1]] == ["drishti-banking-1.5.0-source.zip"]
+
+
 def test_application_bundle_refuses_a_pending_release_whose_tags_do_not_exist(fake_app, monkeypatch):
     tmp, cfg = fake_app
     monkeypatch.setattr(pl, "load", lambda path=None: cfg)

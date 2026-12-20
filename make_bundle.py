@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import re
 import sys
 import tarfile
 import tempfile
@@ -28,8 +29,20 @@ import platform_lib as pl
 
 TOP_FILES = ["README.md", "COMPATIBILITY.md", "platform.yaml", "platform_lib.py", "build_all.py", "pom.xml", "IDE_GUIDE.md", "START_HERE_WINDOWS.md", "START_HERE_WINDOWS.pdf", "START_HERE_LINUX.md", "START_HERE_LINUX.pdf", "START_HERE_MACOS.md", "START_HERE_MACOS.pdf", "LICENSE"]
 
+# what an application's own zip does not hold and its build needs: said on the release page and at the top of that zip's README and START_HERE files
+ALSO_NEEDS = {"drishti-banking": "Banking also needs the Rūpaka zip, unpacked into the same folder; or take the everything zip, which holds all of it."}
 
 archive = pl.archive
+
+
+def with_need(text: str, repo: str) -> str:
+    """A README or START_HERE text with the application's line right below its first heading; as it is for an application that needs nothing more."""
+    if repo not in ALSO_NEEDS:
+        return text
+    head = re.search(r"(?m)^(# .*|<h1.*</h1>)$", text)
+    if not head:
+        raise pl.PlatformError("no heading to put the application's line below")
+    return f"{text[:head.end()]}\n\n> **{ALSO_NEEDS[repo]}**{text[head.end():]}"
 
 
 def keep_member(path: str) -> bool:
@@ -97,7 +110,8 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
                         put(app["repo"] + "/" + m.name, tar.extractfile(m).read(), m.mode)
             put("application.yaml", application_pins(cfg, app, refs).encode("utf-8"))
         for f in TOP_FILES:
-            put(f, (pl.HERE / f).read_bytes())
+            data = (pl.HERE / f).read_bytes()
+            put(f, with_need(data.decode("utf-8"), app["repo"]).encode("utf-8") if app and f.endswith(".md") and f.startswith(("README", "START_HERE")) else data)
         for f in sorted((pl.HERE / "parent-run-configs").glob("*.run.xml")):   # the IntelliJ launchers, beside the pom
             put("run-configs/" + f.name, f.read_bytes())
         for name, data in wheels:                                             # the pinned Python wheels, where Drishti looks for them
