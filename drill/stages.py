@@ -101,9 +101,15 @@ def decisions() -> list[list[str]]:
     return rows
 
 
-def decided(repo: str, a: str, b: str, leg: str) -> set[str]:
-    """The files whose change from a to b was decided to need no run of this leg."""
-    return {m[4] for m in decisions() if m[:3] == [repo, a, b] and m[3] != leg}
+def decided(root: Path, repo: str, a: str, b: str, leg: str) -> set[str]:
+    """The files whose change from a to the final commit b was decided to need no run of this leg. The decision names its own commit after; a final commit beyond it (a merge, documents)
+    keeps the decision only when it changes no code but the files named, and these are as they were decided."""
+    for to in dict.fromkeys(m[2] for m in decisions() if m[:2] == [repo, a] and m[3] != leg):
+        named = {m[4] for m in decisions() if m[:3] == [repo, a, to] and m[3] != leg}
+        code = {f for f in changed(root / repo, a, b, ALL) if not is_doc(f)}
+        if named == set(changed(root / repo, a, to, ALL)) and code == {f for f in named if not is_doc(f)} and not code & set(changed(root / repo, to, b, ALL)):
+            return named
+    return set()
 
 
 def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[str], list[str]]:
@@ -114,9 +120,8 @@ def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[
         if not a or not b:
             code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
         elif a != b:
-            files, named = changed(root / r, a, b, paths), decided(r, a, b, leg)
-            if named and named == set(changed(root / r, a, b, ALL)):
-                continue
+            named = decided(root, r, a, b, leg)
+            files = [f for f in changed(root / r, a, b, paths) if f not in named]
             for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
                 if some:
                     into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
@@ -205,7 +210,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
         red = 1
     reds = [x.split("\t") for f in sorted(base.glob("*/proof-legs/app1-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
-    moves = [m for m in decisions() if final.get(m[0]) == m[2]]
+    ran_on = {(r, c) for row in last.values() for r, c in row["commits"].items()}
+    moves = [m for m in decisions() if (m[0], m[1]) in ran_on and final.get(m[0]) and m[4] in decided(root, m[0], m[1], final[m[0]], "")]
     on = [x.split("\t") for f in sorted(base.glob("*/proof-legs/on-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":

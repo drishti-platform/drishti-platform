@@ -28,7 +28,9 @@ fi
 echo "== app1-java start $(date '+%F %T')"; rm -f "$PL/app1-known-red.tsv"
 # the build runs the unit tests of every module to the end (a red one does not hold back the next module); app1_reds.py then decides from the reports: only tests of the classes named in it may be red
 MAVEN_ARGS="${MAVEN_ARGS:-} -Dmaven.test.failure.ignore=true" python3 $D1 --parts preflight,build && python3 "$(dirname "$(readlink -f "$0")")/../app1_reds.py" "$DRILL_APP1_HOME" "$PL/app1-known-red.tsv" \
-  && low_load && python3 $D1 --parts pack,install,start,goldens,it || { RED=1; echo "== app1-java FAILED (rc recorded; the console part still runs)"; }
+  && low_load && python3 $D1 --parts pack,install,start,goldens,it || { RED=1; echo "== app1-java FAILED"; }
+# the lake, console and browser parts need the installed package: without it the leg ends here, and says so (a red of goldens or it does not end it)
+ls "$DRISHTI_APP_HOME"/modules/banking-*.dmod > /dev/null 2>&1 || { echo "== app1 ENDS HERE: the package is not installed (pack and install did not run or failed), so goldens, it, lake, console and browser were NOT RUN. Go on with DRILL_APP1_ARGS=--resume"; exit 1; }
 export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME DRISHTI_FIGURES_OUT="$DRILL_APP1_STATE/out/figures"          # the figures file (before-and-after tool) runs with only the output folder set: it writes the figures, no baseline to compare
 lake
 echo "== app1-console start $(date '+%F %T')"; timeout "$DRILL_APP1_CONSOLE_TIMEOUT" python3 $D1 --parts console,browser || { RED=1; echo "== app1-console FAILED (rc recorded)"; }

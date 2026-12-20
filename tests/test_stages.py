@@ -216,7 +216,7 @@ def test_without_the_state_of_its_own_drill_the_framework_is_red(lab, capsys):
     assert stages.judge(logs.parent, root, stages.commits(root), False) == 1
 
 
-@pytest.mark.parametrize("what", ["exact", "a file more", "a file less", "another commit after", "its own leg red"])
+@pytest.mark.parametrize("what", ["exact", "a file more", "a file less", "another commit after", "its own leg red", "a document after it", "code after it", "a named file after it"])
 def test_a_decided_move_needs_the_one_leg_again_and_exactly_its_files(lab, tmp_path, monkeypatch, capsys, what):
     root, logs = lab
     repo, names = root / "drishti", ["drishti-console/config/application.yaml", "drishti-console/tests/test_a.py"]
@@ -230,14 +230,18 @@ def test_a_decided_move_needs_the_one_leg_again_and_exactly_its_files(lab, tmp_p
     assert "on" in verdict(lab, capsys)[1]                              # the leg of the decision has to run on the commit after
     time.sleep(1.1)
     assert stages.begin(logs, root, "on") == 0 and stages.end(logs, root, "on", int(what == "its own leg red")) == 0
+    for n in {"a document after it": ["docs/guide.md"], "code after it": ["kernel/A.java"], "a named file after it": names[:1]}.get(what, []):      # the final commit is beyond the decided one
+        commit(repo, n)
     rc, red = verdict(lab, capsys)
-    if what == "exact":
+    if what == "a document after it":
+        assert stages.judge(logs.parent, root, stages.commits(root), True) == 0 and stages.MOVED_HEADING in capsys.readouterr().out
+    elif what == "exact":
         assert (rc, red) == (0, set())
         assert stages.judge(logs.parent, root, stages.commits(root), False) == 0 and stages.MOVED_HEADING in capsys.readouterr().out
     elif what == "its own leg red":
         assert (rc, red) == (1, {"on"})
     else:
-        assert rc == 1 and {"framework", "homes", "stores", "app1"} <= red and "on" not in red
+        assert rc == 1 and {"framework", "homes", "stores", "app1"} <= red and ("on" in red) == what.endswith("after it")
 
 
 def test_the_known_red_of_on_stands_under_its_own_heading(lab, capsys):

@@ -100,12 +100,13 @@ def test_anything_else_stops(app, what):
     assert run(app) == (1, "")
 
 
-@pytest.mark.parametrize("second, rc, parts", [("", 0, ["preflight,build", "pack,install,start,goldens,it", "console,browser"]), (ASSERT, 1, ["preflight,build", "console,browser"])])
+@pytest.mark.parametrize("second, rc, parts", [("", 0, ["preflight,build", "pack,install,start,goldens,it", "console,browser"]), (ASSERT, 1, ["preflight,build"])])
 def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc, parts):
     top = tmp_path_factory.mktemp("leg")
     report(app, "OtherTest", {"b": second})
     (app / "tools").mkdir()
-    (app / "tools/drill.py").write_text("import os, sys\nopen(os.environ['RAN'], 'a').write(sys.argv[sys.argv.index('--parts') + 1] + ' ' + os.environ.get('MAVEN_ARGS', '-').strip() + '\\n')\n")
+    (app / "tools/drill.py").write_text("import os, sys\nopen(os.environ['RAN'], 'a').write(sys.argv[sys.argv.index('--parts') + 1] + ' ' + os.environ.get('MAVEN_ARGS', '-').strip() + '\\n')\n"
+                                       "if 'install' in sys.argv[sys.argv.index('--parts') + 1]:\n    d = os.path.join(os.environ['DRISHTI_APP_HOME'], 'modules')\n    os.makedirs(d)\n    open(os.path.join(d, 'banking-1.dmod'), 'w').close()\n")
     (app / "tests/console").mkdir(parents=True)
     (app / "tests/console/conftest.py").write_text("")
     (app / "tests/console/var_stack.py").write_text("def shared_cache_folder():\n    return 'lake'\n")
@@ -121,5 +122,6 @@ def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc,
     r = subprocess.run(["bash", str(ROOT / "drill/legs/app1.sh")], env=env, capture_output=True, text=True, timeout=120)
     ran = [x.split(" ", 1) for x in (top / "ran").read_text().splitlines()]
     assert r.returncode == rc and [x[0] for x in ran] == parts, r.stdout + r.stderr
+    assert ("app1 ENDS HERE" in r.stdout) == bool(second)                # without the installed package the lake, console and browser parts cannot run: it says so and stops
     assert [x[1] for x in ran] == ["-Dmaven.test.failure.ignore=true", *["-"] * (len(parts) - 1)]      # the goldens and the integration tests never run with it
     assert (top / "logs/proof-legs/app1-known-red.tsv").read_text().count("\n") == (0 if second else 1)
