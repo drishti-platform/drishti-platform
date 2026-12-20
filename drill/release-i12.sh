@@ -150,7 +150,7 @@ step "4. bundles"
 ( cd "$IX" && "$PY" make_bundle.py --release "$IX_TAG" --parent "$PAR" --out "$OUT/bundles" && "$PY" make_bundle.py --release "$IX_TAG" --applications --parent "$PAR" --out "$OUT/bundles" && "$PY" make_bundle.py --release "$IX_TAG" --everything ${PROFILE:+--profile "$PROFILE"} --parent "$PAR" --out "$OUT/bundles" ) || stop "bundles"
 [ $WHEELS = 0 ] || ( cd "$IX" && "$PY" make_wheels.py --release "$IX_TAG" --parent "$PAR" --out "$OUT/bundles" ) || stop "wheels (each of Drishti's own wheels must equal its pin in drishti/lib)"
 "$PY" "$IX/evidence_check.py" "$OUT/bundles" "$OUT/notes" || stop "a bundle holds an environment or a secret"
-"$PY" - "$OUT/bundles" <<'P' || stop "a bundle is not what its own SHA-256SUMS says"
+"$PY" - "$OUT/bundles" <<'P' || stop "a source zip has checksum differences, a lane path or a missing file (named above)"
 import hashlib, re, sys, zipfile
 from pathlib import Path
 bad = 0

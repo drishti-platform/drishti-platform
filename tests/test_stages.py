@@ -265,6 +265,8 @@ def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(l
                                   "the known browser red with other words": "a name was shown"}.get(what), **({} if what == "a file not repeated whole" else {"v": None})})
             (at / f"x/TEST-{cls}.xml").rename(at / "app1-final.browser.again.xml")
             (at / "app1-final.browser.again.commits").write_text(json.dumps({**stages.commits(root), **({"drishti-banking": was} if what.endswith("again on another commit") else {})}))
+            f = at / "app1-final.jsonl"                            # the journal says what the part's report says: failed
+            f.write_text("".join(json.dumps({**x, "outcome": "failed"} if (x["part"], x["key"]) == ("browser", "f") else x) + "\n" for x in map(json.loads, f.read_text().splitlines())))
     capsys.readouterr()
     assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
     out = capsys.readouterr().out

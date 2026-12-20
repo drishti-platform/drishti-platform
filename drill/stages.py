@@ -245,7 +245,8 @@ def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok:
         rows = [json.loads(x) for x in later.read_text(encoding="utf-8").splitlines() if x.strip()]
         rows = [x for x in rows if x["key"] == rows[-1]["key"]]                    # the last build's lines: drill.py puts the lake before each part that reads it, so a part may stand twice
         got = {x["part"]: x["outcome"] for x in rows}
-        open_ += [f"part {p} on the final commits: {got.get(p, 'not run')}" for p in APP1_LATER if got.get(p) != "passed"]
+        red_in = {p for p in ("console", "browser") if any(o == "red" for o, _ in junit_file(at / f"app1-final.{p}.xml").values())}
+        open_ += [f"part {p} on the final commits: {got.get(p, 'not run')}" for p in APP1_LATER if got.get(p) != "passed" and not (got.get(p) == "failed" and p in red_in)]   # its red tests are judged below, one by one
         code, docs = moved(root, {"commits": json.loads(where.read_text(encoding="utf-8"))}, "app1", final)
         open_ += [f"its console and browser parts ran on other commits: {x}" for x in code + ([] if docs_ok else docs)]
         for p in ("console", "browser"):
