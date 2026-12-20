@@ -166,7 +166,7 @@ archived:
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
   i12:
-    status: pending
+    status: released
     date: 2026-12-20
     note: "Drishti i12: Java 25 only; hot memory for the books in use; Parquet into and out of the lake; API 1.0 (the kernel API level is 1.0: a module's manifest says '>=1.0 <2.0' and names its start page with landing:, so every module is built again); Banking 1.5.0 (needs Risk 0.5.0), Genomics 0.2.0 and Rupaka 0.12.0 are the separate applications"
     tools: v1.3.0
@@ -461,7 +461,7 @@ applications:
     distribution: distribution/drishti.genomics.yaml
     releases:
       0.2.0:
-        status: pending
+        status: released
         note: "on framework i12: Java 25, Elements 4.2.0, Drishti Platform Engines 0.5.0, Drishti API 1.0.0"
         framework: i12
         module: v0.2.0
@@ -498,7 +498,7 @@ applications:
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
       1.5.0:
-        status: pending
+        status: released
         note: "on framework i12: hot memory for the VaR and exposure books, the trades left out of a figure are counted beside it, a bad row refuses the date; four fields leave the status answers of VaR and exposure (the CHANGELOG names them); requires Drishti Risk 0.5.0 and the Rupaka module (0.12.0, which Banking's install adds)"
         framework: i12
         module: v1.5.0
@@ -560,7 +560,7 @@ applications:
     distribution: distribution/drishti.rupaka.yaml
     releases:
       0.12.0:
-        status: pending
+        status: released
         note: "on framework i12: Java 25, Elements 4.2.0, kernel API 1.0"
         framework: i12
         module: v0.12.0
