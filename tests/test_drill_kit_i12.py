@@ -319,6 +319,10 @@ def test_a_side_part_beside_a_drill_waits_for_app1s_console_part_and_a_low_load(
     load.write_text("11.9 1 1 1/1 1\n")
     assert waits(10) is None
     load.write_text("20.0 1 1 1/1 1\n")
+    load.write_text("1.0 1 1 1/1 1\n")
+    r = subprocess.run(["timeout", "1", "bash", "-uc", fns + "\nwait_turn lake-containers"], env=env, capture_output=True, text=True)
+    assert r.returncode == 124 and "alone on the machine, after the drill" in r.stdout
+    load.write_text("20.0 1 1 1/1 1\n")
     (tmp_path / "on").unlink()                                                               # the drill is over
     assert waits(10) is None
 
