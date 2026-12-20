@@ -176,6 +176,57 @@ def test_preflight_asserts_that_our_packages_come_from_the_pinned_wheels_and_bar
     assert not bad["import drishti_lake"][0] and "not from the pinned wheel" in bad["import drishti_lake"][1] and not bad["python3 on the legs' PATH imports pytest and pyarrow"][0]
 
 
+def test_preflight_judges_the_installed_copies_by_version_and_by_every_file(tmp_path):
+    site_packages, wheels = tmp_path / "sp", tmp_path / "drishti/lib/wheels"
+    wheels.mkdir(parents=True)
+    for p, stem in (("lake-wheel.pin", "drishti_lake"), ("api-wheel.pin", "drishti_client")):
+        w = wheels / f"{stem}-2.0.0-py3-none-any.whl"
+        with zipfile.ZipFile(w, "w") as z:
+            z.writestr(f"{stem}/__init__.py", "X = 1\n")
+            z.writestr(f"{stem}-2.0.0.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {stem}\nVersion: 2.0.0\n")
+            z.writestr(f"{stem}-2.0.0.dist-info/RECORD", f"{stem}/__init__.py,,\n{stem}-2.0.0.dist-info/METADATA,,\n")
+        (tmp_path / "drishti/lib" / p).write_text(f"version=2.0.0\nsha256={hashlib.sha256(w.read_bytes()).hexdigest()}\n")
+        with zipfile.ZipFile(w) as z:
+            z.extractall(site_packages)
+    py = tmp_path / "python"                                                                 # an interpreter that has the copies installed: they stand first in its own path
+    py.write_text(f"#!/bin/sh\nPYTHONPATH={site_packages} exec {sys.executable} \"$@\"\n")
+    py.chmod(0o755)
+    env = {"DRISHTI_PYTHON": str(py), "PATH": os.environ["PATH"]}
+
+    def rows():
+        return {n: (ok, d) for n, ok, d in preflight.installed_rows(env, tmp_path)}
+    assert all(ok for ok, _ in rows().values()), rows()
+    (site_packages / "drishti_lake/__init__.py").write_text("X = 2\n")
+    assert not rows()["installed drishti_lake"][0] and "drishti_lake/__init__.py" in rows()["installed drishti_lake"][1] and rows()["installed drishti_client"][0]
+    meta = site_packages / "drishti_client-2.0.0.dist-info/METADATA"
+    meta.write_text(meta.read_text().replace("2.0.0", "1.9.0"))
+    assert not rows()["installed drishti_client"][0] and "1.9.0" in rows()["installed drishti_client"][1]
+
+
+def test_preflight_judges_the_console_process_by_the_wheel_or_by_equal_files(tmp_path):
+    fw, api = tmp_path / "drishti", tmp_path / "drishti-api"
+    for d in (fw / "tools", fw / "lib/wheels", fw / "drishti-console/core", api / "python/drishti_sdk"):
+        d.mkdir(parents=True)
+    for f in ("lake-wheel.pin", "api-wheel.pin"):
+        (fw / "lib" / f).write_text("version=2.0.0\n")
+    with zipfile.ZipFile(fw / "lib/wheels/drishti_client-2.0.0-py3-none-any.whl", "w") as z:
+        z.writestr("drishti_sdk/__init__.py", "X = 1\n")
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 1\n")
+    (fw / "tools/sdkwheel.py").write_text("import os, sys\nh = os.environ.get('DRISHTI_API_HOME')\nsys.path.insert(0, h + '/python' if h else os.path.abspath('lib/wheels/drishti_client-2.0.0-py3-none-any.whl'))\n")
+    env = {"DRISHTI_PYTHON": sys.executable, "PATH": os.environ["PATH"], "PYTHONPATH": "/the/wheels"}
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert ok and "(the pinned wheel)" in why, why
+    env["DRISHTI_API_HOME"] = str(api)
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert ok and "byte for byte" in why and "no console file imports it" in why, why
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 2\n")
+    assert not preflight.console_row(env, tmp_path)[1]
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 1\n")
+    (fw / "drishti-console/core/x.py").write_text("from drishti_lake import read\n")
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert not ok and "core/x.py imports drishti_lake" in why
+
+
 def test_the_legs_get_both_pinned_wheels_first_on_the_path(tmp_path):
     root = tree(tmp_path / "lanes" / "drill-t1")
     env, why = preflight.load_env("t1", site(tmp_path, PYTHONPATH="/callers/own"))

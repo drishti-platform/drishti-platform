@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -243,6 +244,80 @@ def python_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     return rows
 
 
+INSTALLED = """
+import sys, json, hashlib, importlib.metadata as m
+out = {}
+for n in sys.argv[1:]:
+    try: d = m.distribution(n)
+    except m.PackageNotFoundError: out[n] = None; continue
+    out[n] = [d.version, str(d.locate_file("")), {str(f): hashlib.sha256(f.locate().read_bytes()).hexdigest() for f in d.files or () if f.locate().is_file() and ".dist-info/" not in str(f)}]
+print(json.dumps(out))
+"""
+
+
+def installed_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
+    """The copies installed in the test interpreter, for the processes that get no PYTHONPATH: the pinned version, and file by file the content of the pinned wheel, which is itself
+    the file the pin's sha256 names (an installed copy has no hash of its own)."""
+    fw, rows = root / "drishti", []
+    names = [s for _, s in PINNED]
+    try:
+        r = subprocess.run([env.get("DRISHTI_PYTHON") or "/nonexistent", "-B", "-c", INSTALLED, *names], env={k: v for k, v in env.items() if k != "PYTHONPATH"}, cwd=HERE, capture_output=True, text=True, timeout=120)
+        found = json.loads(r.stdout)
+    except (OSError, ValueError) as e:
+        return [("installed wheels", False, f"not judged: {str(e)[:200]}")]
+    for pinfile, stem in PINNED:
+        name, want = f"installed {stem}", pin(fw / "lib" / pinfile).get("version", "")
+        ok, why = wheel(fw, pinfile, stem)
+        if not found[stem]:
+            rows.append((name, False, f"not installed in {env.get('DRISHTI_PYTHON')}; lib/{pinfile} pins {want}"))
+            continue
+        version, at, files = found[stem]
+        if not ok or version != want:
+            rows.append((name, False, why if not ok else f"{version} at {at}; lib/{pinfile} pins {want}"))
+            continue
+        with zipfile.ZipFile(fw / "lib" / "wheels" / f"{stem}-{want}-py3-none-any.whl") as z:
+            other = [n for n in z.namelist() if not n.endswith("/") and ".dist-info/" not in n and files.get(n) != hashlib.sha256(z.read(n)).hexdigest()]
+        rows.append((name, not other, f"{version} at {at}, every file as in the pinned wheel" if not other else f"{version} at {at}: {len(other)} file(s) differ from the pinned wheel: {', '.join(other[:4])}"))
+    return rows
+
+
+CONSOLE = """
+import sys, importlib.util as u; sys.path.insert(0, "tools"); import sdkwheel, drishti_sdk, importlib.metadata as m
+s = u.find_spec("drishti_lake"); print(drishti_sdk.__file__); print(s.origin if s else ""); print(m.version("drishti-lake") if s else "none")
+"""
+
+
+def console_row(env: dict, root: Path) -> tuple[str, bool, str]:
+    """What a console process of the tests gets: it starts with a PYTHONPATH of its own (wb_live.py), so the wheels that drill.env puts there do not reach it. drishti_sdk must
+    be the pinned wheel, or the folder DRISHTI_API_HOME names when every file of the wheel is there byte for byte (the API tests need that variable). drishti_lake is only
+    looked for by the console's start, not imported: its version is printed, and judged when console code imports it."""
+    name, fw = "our packages in a console process", root / "drishti"
+    e = {k: v for k, v in env.items() if k != "PYTHONPATH"} | {"PYTHONDONTWRITEBYTECODE": "1"}
+    api = in_root(env.get("DRISHTI_API_HOME", ""), env, root) / "python"
+    if env.get("DRISHTI_API_HOME"):
+        e["DRISHTI_API_HOME"] = str(api.parent)
+    try:
+        r = subprocess.run([env.get("DRISHTI_PYTHON") or "/nonexistent", "-c", CONSOLE], cwd=fw, env=e, capture_output=True, text=True, timeout=120)
+    except OSError as x:
+        return name, False, f"not judged: {x}"
+    if r.returncode:
+        return name, False, f"it does not start: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
+    sdk, lake, lake_version = (r.stdout.splitlines() + ["", "", ""])[:3]
+    bad, v = [], {f: pin(fw / "lib" / f).get("version", "") for f, _ in PINNED}
+    wheel_file = fw / "lib" / "wheels" / f"drishti_client-{v['api-wheel.pin']}-py3-none-any.whl"
+    how = "the pinned wheel"
+    if not Path(sdk).is_relative_to(wheel_file):
+        how = f"the files of the pinned wheel {v['api-wheel.pin']}, byte for byte"
+        with zipfile.ZipFile(wheel_file) as z:
+            other = [n for n in z.namelist() if ".dist-info/" not in n and not ((api / n).is_file() and (api / n).read_bytes() == z.read(n))]
+        if other or not Path(sdk).is_relative_to(api):
+            bad.append(f"drishti_sdk is neither the pinned wheel nor equal to it ({', '.join(other[:4]) or 'another folder'})")
+    used = [str(f.relative_to(fw)) for f in sorted((fw / "drishti-console").rglob("*.py")) if "tests" not in f.parts and re.search(r"^\s*(?:import|from)\s+drishti_lake\b", f.read_text(encoding="utf-8", errors="replace"), re.M)]
+    if used and lake_version != v["lake-wheel.pin"]:
+        bad.append(f"{used[0]} imports drishti_lake, pinned {v['lake-wheel.pin']}")
+    return name, not bad, f"drishti_sdk from {sdk} ({how}); drishti_lake {lake_version} at {lake or 'nowhere'} ({'imported by ' + used[0] if used else 'no console file imports it'})" + "".join(f"; {b}" for b in bad)
+
+
 def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     rows = []
     def home(name: str, proof: str, what: str):
@@ -353,7 +428,7 @@ def rows(release: str, root: Path | None = None, start: bool = False, built: boo
         return [("drill environment", False, why)]
     root = (root or Path(env["DRILL_ROOT"])).resolve()
     own = root == Path(env["DRILL_ROOT"]).resolve()            # the drill's own clones: their Maven repository is judged too
-    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start), *(quiet_rows(env, root) if start else [])]
+    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), console_row(env, root), *installed_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start), *(quiet_rows(env, root) if start else [])]
 
 
 def main(argv: list[str] | None = None) -> int:
