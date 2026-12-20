@@ -282,12 +282,12 @@ def test_launchers_go_to_the_visible_run_configs_folder(fake, monkeypatch):
     assert not any(".idea/" in n for n in names)
 
 
-def test_bundle_leaves_out_only_git_ide_and_secrets_files():
+def test_the_zip_is_the_repository_every_tracked_file_hidden_or_not():
+    """The owner, 2026-12-20: the zip holds each repository as its commit has it, git's own files and the workflows included."""
     keep = make_bundle.keep_member
-    assert keep("drishti/run-configs/Drishti run server.run.xml") and keep("drishti/drishti-console/run-configs/Run console.run.xml")
-    assert keep("drishti/.mvn/wrapper/maven-wrapper.properties") and keep("drishti/src/A.java")
-    for bad in ("drishti/.idea/workspace.xml", "drishti/.idea/runConfigurations/x.xml", "drishti/.gitignore", "drishti/.github/workflows/x.yml", "drishti/.env"):
-        assert not keep(bad), bad
+    for good in ("drishti/run-configs/Drishti run server.run.xml", "drishti/drishti-console/run-configs/Run console.run.xml", "drishti/.mvn/wrapper/maven-wrapper.properties",
+                 "drishti/src/A.java", "drishti/.gitignore", "drishti-rachana/.gitattributes", "drishti/.github/workflows/x.yml", "drishti-math/java/.gitignore"):
+        assert keep(good), good
 
 
 def test_build_all_with_no_option_is_the_bundle_build(fake, monkeypatch, tmp_path, capsys):
@@ -333,12 +333,12 @@ def test_a_build_folder_with_a_space_gets_maven_a_temporary_folder_without_one(t
 
 
 def test_the_zip_keeps_a_products_own_hidden_files():
-    """Only git's and the IDE's files are left out: the server's capacity workbook part `_rels/.rels` (loaded at start) must be in the zip."""
+    """Nothing tracked is left out: the server's capacity workbook part `_rels/.rels` (loaded at start) must be in the zip."""
     keep = make_bundle.keep_member
     assert keep("drishti/kernel/drishti-server/src/main/resources/capacity/template/_rels/.rels")
     assert keep("drishti/.mvn/wrapper/maven-wrapper.properties") and keep("drishti/.java-version")
     assert keep("drishti/run-configs/Drishti run server.run.xml")
-    assert not keep("drishti/.idea/workspace.xml") and not keep("drishti/.gitignore") and not keep("drishti/.github/workflows/fast.yml")
+    assert keep("drishti/.gitignore") and keep("drishti/.github/workflows/fast.yml")
 
 
 def test_a_repository_added_later_is_left_out_of_older_releases():
