@@ -47,15 +47,15 @@ jobs:
       - uses: actions/setup-java@v4.7.1
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: A plain user folder, Java under Program Files (as on company PCs); python.org Python with py, not on the PATH
         run: |
           $ErrorActionPreference = "Stop"
-          # Java where company PCs have it: C:\Program Files\Java\jdk-21 (a path with a space)
+          # Java where company PCs have it: C:\Program Files\Java\jdk-25 (a path with a space)
           New-Item -ItemType Directory -Force "C:\Program Files\Java" | Out-Null
-          Copy-Item -Recurse $env:JAVA_HOME "C:\Program Files\Java\jdk-21"
-          "JAVA_HOME=C:\Program Files\Java\jdk-21" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Copy-Item -Recurse $env:JAVA_HOME "C:\Program Files\Java\jdk-25"
+          "JAVA_HOME=C:\Program Files\Java\jdk-25" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           $home2 = "C:\Users\johnsmith"
           New-Item -ItemType Directory -Force "$home2\Downloads", "$home2\IdeaProjects", "$env:RUNNER_TEMP\poison", "$env:RUNNER_TEMP\out" | Out-Null
           Invoke-WebRequest "https://www.python.org/ftp/python/$env:PY_FULL/python-$env:PY_FULL-amd64.exe" -OutFile "$env:RUNNER_TEMP\python-setup.exe"
@@ -200,7 +200,7 @@ jobs:
         if: matrix.run == true || matrix.run == 'true'
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - uses: actions/setup-python@v5.6.0
         if: matrix.run == true || matrix.run == 'true'
         with:
