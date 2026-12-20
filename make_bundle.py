@@ -46,10 +46,9 @@ def with_need(text: str, repo: str) -> str:
 
 
 def keep_member(path: str) -> bool:
-    """A tracked source file goes in the zip unless it belongs to git or an IDE's own folder: `.git*` files, `.github/`, `.idea/`, and `.env`
-    secrets files. Every other file stays, hidden or not (for example a product's `.mvn/` and the server's capacity template parts)."""
-    parts = path.split("/")
-    return not any(x in (".git", ".github", ".idea", ".env") or x.startswith(".git") for x in parts)
+    """Every file of the commit goes in the zip, hidden or not: the zip is the repository at its tag (`git archive`, which is `git ls-tree -r` of the
+    commit), `.gitignore`, `.gitattributes` and `.github/` included. A secret never reaches it because none is tracked (evidence_check.py reads the zip)."""
+    return bool(path)
 
 
 def pinned_wheels(cfg: dict, refs: dict, parent: Path) -> list[tuple[str, bytes]]:
