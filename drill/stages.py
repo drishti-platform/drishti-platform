@@ -9,9 +9,12 @@
         repository the leg reads (READS) is at the final commit, or differs from it only outside the paths the leg reads. A difference in documents alone
         (*.md, docs/) is named, and is red without --docs-ok. rc 0 = every leg is green for the final commits.
         Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
-        lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines."""
+        lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines.
+        One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
+        reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -22,6 +25,8 @@ from run_id import LEGS, commits
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
+FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
+REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
@@ -101,8 +106,27 @@ def by_store(base: Path, rows: list[dict]) -> dict[str, dict]:
         for at, store, rc, *_ in (x.split("\t") for x in f.read_text(encoding="utf-8").splitlines()):
             run = next((r for r in rows if r["leg"] == "stores" and r["start"] <= at <= r["end"]), None)
             if run and (store not in out or out[store]["end"] < at):
-                out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"]}
+                out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"], "bad": run["bad"]}
     return out
+
+
+def files_refused(base: Path, row: dict | None) -> int:
+    """How many tables the lake's configuration refused in the files run of this row, or 0 when the run was red for anything else: one build log, ended in the second of the row, every failure in
+    it the refusal, and no table failed without it."""
+    logs = list(base.glob("*/files-run/*.BUILD-failed.log"))
+    if not row or row["rc"] == 0 or row["bad"] or len(logs) != 1:
+        return 0
+    lines = [x for x in logs[0].read_text(encoding="utf-8").splitlines() if x.strip()]
+    ended = re.fullmatch(r"(\S+)T(\S+) lake_cache: exit 1 after \d+ s", lines[-1]) if lines else None
+    if not ended or f"{ended[1]} {ended[2]}" != row["end"]:
+        return 0
+    failed = [re.match(r"\s*(\S+): failed (.*)$", x) for x in lines]
+    words = [(m[1].split("/")[-1], m[2]) for m in failed if m]
+    lost = [re.match(r"\s*(\S+?)(:| in )", x) for x in lines if x.endswith("(failed)")]
+    refused = {t for t, _ in words}
+    if not words or not all(w.endswith(f".yaml: {REFUSED}") for _, w in words) or not all(m and m[1].split("/")[-1] in refused for m in lost) or any("Traceback" in x for x in lines):
+        return 0
+    return len(refused)
 
 
 def counted_rc(counted: Path | None, part: str, sha: str) -> str:
@@ -122,13 +146,16 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             print(f"RED  {r}: the clone is at {str(here.get(r))[:10]}, the final commit is {sha[:10]}")
             red = 1
     stores = by_store(base, rows)
-    known = []
+    known, refused = [], ""
     for name, leg, row in [(x, x, last.get(x)) for x in LEGS if x != "stores"] + [(f"stores/{x}", "stores", stores.get(x)) for x in (*BLOCKING, *KNOWN)]:
         code, docs = moved(root, row, leg, final) if row and row["rc"] == 0 else ([], [])
         bad = not row or row["rc"] != 0 or bool(code) or (bool(docs) and not docs_ok)
         said = ("not run" if not row else f"rc {row['rc']} {row['end']}") + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else "")
         if bad and name.removeprefix("stores/") in KNOWN:
             known.append(f"     {name}: {said}")
+            continue
+        if name == "stores/files" and row and not moved(root, row, leg, final)[0] and (n := files_refused(base, row)):
+            refused = f"     {name}: RED {said}; every one of {n} tables refused with: {REFUSED}"
             continue
         red |= bad
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
@@ -138,6 +165,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print("OK   lake-containers: rc 0")
     else:
         known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
+    if refused:
+        print(f"{FILES_HEADING}\n{refused}")
     if known:
         print("\n".join([HEADING, *known]))
     if reds:
