@@ -24,6 +24,9 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import run_id  # noqa: E402
+
 OWNER_PORTS = (18480, 18791, 18792, 17480)
 # the fixed ports of the legs: p1b and ai, cluster, the framework's cluster tests, the stores leg, MinIO of the S3 tests
 DRILL_PORTS = (18940, 17940, 18950, 18951, 18952, 17950, 18783, 18784, 18785, *range(18900, 18910), *range(18750, 18760))
@@ -31,7 +34,7 @@ CHECKOUTS = ("drishti", "drishti-tools", "drishti-math", "drishti-api", "drishti
              "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample")
 IMAGES = ("postgres:17-alpine", "postgres:18-alpine", "aerospike/aerospike-server:8.1.2.5")      # the database stores of leg stores, the Lake's container tests and the framework's
 ENGINES_LINK = "drishti-platform-engines"      # the name the framework's tools look for beside their checkout
-MIN_DISK_GB, START_DISK_GB, MIN_MEM_GB, START_MEM_GB = 100, 130, 20, 40      # START_DISK_GB: the drill uses about 50 GB until its stores leg, which needs 75
+MIN_DISK_GB, MIN_MEM_GB, START_MEM_GB = 100, 20, 40      # the start of a drill: run_id.need_gb
 
 
 def load_env(release: str, environ: dict | None = None) -> tuple[dict, str]:
@@ -410,33 +413,36 @@ def quiet_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     return [(n, not f, "none" if not f else f"{len(f)}: {'; '.join(f[:8])} ({x})") for n, f, x in zip(names, found, fix)]
 
 
-#: what a server keeps for its next start (engine images, hot files): it carries no name of the build that made it, so one from before the drill can't be told from a good one
-KEPT = (".kept", ".hot")
+OWN = ("DRILL_ROOT", "DRILL_STATE", "DRILL_FW_HOME_APP1", "DRILL_FW_HOME_APP2", "DRILL_FW_HOME_PROOF", "DRILL_FW_HOME_RUPAKA")      # the folders only the drill writes
+SHARED = ("DRISHTI_LAKE_CACHE", "DRILL_APP1_LAKE_CACHE", "DRISHTI_ENGINE_KEPT_DIR", "DRISHTI_HOT_DIR", "DRISHTI_CACHE_ROOT")
 
 
-def kept_row(env: dict) -> tuple[str, bool, str]:
+def kept_row(env: dict, run: Path | None = None) -> tuple[str, bool, str]:
     """No engine image and no hot file in any folder a server of the drill reads, the shared demo lakes included: every one a leg finds later was made by the drill's own jar.
-    Only named, never deleted: the folder may be another run's evidence."""
-    names = ("DRILL_ROOT", "DRILL_STATE", "DRILL_FW_HOME_APP1", "DRILL_FW_HOME_APP2", "DRILL_FW_HOME_PROOF", "DRILL_FW_HOME_RUPAKA", "DRISHTI_LAKE_CACHE", "DRILL_APP1_LAKE_CACHE",
-             "DRISHTI_ENGINE_KEPT_DIR", "DRISHTI_HOT_DIR", "DRISHTI_CACHE_ROOT")
-    folders = sorted({env[n] for n in names if env.get(n) and Path(env[n]).is_dir()})
-    found = sorted({str(Path(at)) for f in folders for at, _, files in os.walk(f) if any(x.endswith(KEPT) for x in files)})
-    return ("engine images and hot files", not found, f"none in {len(folders)} folders" if not found else
-            f"{len(found)} folder(s) hold some of an earlier run: {'; '.join(found[:4])}{' ...' if len(found) > 4 else ''} (the one who made them moves them away; the drill starts without)")
+    ``run``: the log folder of the run that goes on: the files its own servers wrote in the drill's own folders are its own. Only named, never deleted: the folder may be
+    another run's evidence."""
+    folders = sorted({env[n] for n in OWN + SHARED if env.get(n) and Path(env[n]).is_dir()})
+    files = run_id.kept(folders)
+    other = run_id.foreign(files, [env[n] for n in OWN if env.get(n)], run)
+    found = sorted({str(f.parent) for f in other})
+    mine = f"; {len(files) - len(other)} file(s) of this run's own first part" if len(files) > len(other) else ""
+    return ("engine images and hot files", not found, f"none in {len(folders)} folders{mine}" if not found else
+            f"{len(found)} folder(s) hold some of an earlier run: {'; '.join(found[:4])}{' ...' if len(found) > 4 else ''} (the one who made them moves them away; the drill starts without){mine}")
 
 
-def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
+def machine_rows(env: dict, start: bool, run: Path | None = None) -> list[tuple[str, bool, str]]:
     used = listening()
     busy = sorted(used & set(DRILL_PORTS))
     rows = [("drill ports free", not busy, f"{len(DRILL_PORTS)} ports" if not busy else f"in use: {', '.join(map(str, busy))} (stop the owner of each by its exact PID)")]
     own = sorted(used & set(OWNER_PORTS))
     if start:
         rows.append(("owner's stack down", not own, "18480, 18791, 18792 and 17480 are closed" if not own else f"listening: {', '.join(map(str, own))}"))
-        rows.append(kept_row(env))
+        rows.append(kept_row(env, run))
     disk = Path(env.get("DRILL_BENCH_ROOT") or Path.home())
     free = shutil.disk_usage(disk if disk.is_dir() else Path.home()).free / 2**30
-    room = START_DISK_GB if start else MIN_DISK_GB
-    rows.append(("disk", free >= room, f"{free:.0f} GB free, {room} needed"))
+    left = run_id.todo(run) if run else list(run_id.LEGS)
+    room = run_id.need_gb(left) if start else MIN_DISK_GB
+    rows.append(("disk", free >= room, f"{free:.0f} GB free, {room} needed" + (f" for {' '.join(left) or 'no leg'}" if run else "")))
     need, have = START_MEM_GB if start else MIN_MEM_GB, mem_gb()
     rows.append(("memory", have >= need, f"{have:.0f} GB available, {need} needed"))
     r = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=60) if shutil.which("docker") else None
@@ -448,13 +454,13 @@ def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
     return rows
 
 
-def rows(release: str, root: Path | None = None, start: bool = False, built: bool = False, environ: dict | None = None) -> list[tuple[str, bool, str]]:
+def rows(release: str, root: Path | None = None, start: bool = False, built: bool = False, environ: dict | None = None, run: Path | None = None) -> list[tuple[str, bool, str]]:
     env, why = load_env(release, environ)
     if not env:
         return [("drill environment", False, why)]
     root = (root or Path(env["DRILL_ROOT"])).resolve()
     own = root == Path(env["DRILL_ROOT"]).resolve()            # the drill's own clones: their Maven repository is judged too
-    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), console_row(env, root), *installed_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start), *(quiet_rows(env, root) if start else [])]
+    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), console_row(env, root), *installed_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start, run), *(quiet_rows(env, root) if start else [])]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -463,8 +469,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", type=Path)
     p.add_argument("--start", action="store_true")
     p.add_argument("--built", action="store_true")
+    p.add_argument("--run", type=Path, help="the log folder of the run that goes on (parallel.sh --resume)")
     a = p.parse_args(argv)
-    got = rows(a.release, a.root, a.start, a.built)
+    got = rows(a.release, a.root, a.start, a.built, run=a.run)
     for name, ok, detail in got:
         print(f"preflight: {'OK  ' if ok else 'FAIL'} {name}: {detail}")
     bad = sum(1 for r in got if not r[1])

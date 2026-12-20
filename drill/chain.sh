@@ -102,6 +102,11 @@ fi
 [ "$problems" = 0 ] || exit 3
 [ -d "$DRILL_ROOT" ] || { echo "chain: $DRILL_ROOT does not exist: make the clones of the frozen shas first" >&2; exit 2; }
 
+# a leg after a fix (--only, commits not those of the run it belongs to): what an earlier jar's server kept in the drill's folders must not be read again
+for r in "$DRILL_LOG_DIR" "$DRILL_LOG_DIR/.."; do [ "$SMOKE" = 0 ] && [ -f "$r/run.json" ] || continue
+  python3 "$HERE/run_id.py" kept "$r" "$DRILL_ROOT" "$DRILL_ROOT" "$DRILL_STATE" "${DRILL_FW_HOME_RUPAKA:-}" "${DRILL_FW_HOME_APP1:-}" "${DRILL_FW_HOME_APP2:-}" "${DRILL_FW_HOME_PROOF:-}" ||
+    { echo "chain: REFUSED: engine images or hot files from before the fix: move them away" >&2; exit 4; }; break; done
+
 # disk guard: the other releases' copies go first, then the free space is judged
 free_gb() { python3 "$HERE/clean.py" free "${DRILL_DISK_PATH:-$DRILL_BENCH_ROOT}" 2>/dev/null || echo 0; }
 [ "$SMOKE" = 1 ] || python3 "$HERE/clean.py" others --release "$REL" | tail -3

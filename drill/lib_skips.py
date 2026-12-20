@@ -36,6 +36,9 @@ def unknown(checkout: Path, file: Path = KNOWN) -> list[tuple[str, str]]:
 
 def main(argv: list[str]) -> int:
     at = Path(argv[0]).resolve()
+    if not any((at / "java").rglob("TEST-*.xml")):
+        print(f"== skips {at.name}: no test report under java/: nothing shows that a test ran")
+        return 1
     n, bad = len(skipped(at)), unknown(at)
     print(f"== skips {at.name}: {n} skipped, {len(bad)} not on the list {KNOWN.name}")
     for t, why in bad:

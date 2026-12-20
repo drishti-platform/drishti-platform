@@ -533,4 +533,82 @@ def test_an_engine_image_or_a_hot_file_from_before_the_drill_is_refused_before_t
     assert not ok and "1 folder(s)" in why and str(at) in why and (at / "ccr-book_all-00ff.kept").exists()      # named, never deleted
     (at / "ccr-book_all-00ff.kept").rename(state / "x" / "data" / "arrowday1-00ff.hot")
     assert not preflight.kept_row(env)[1]
-    assert "rows.append(kept_row(env))" in (ROOT / "drill" / "preflight.py").read_text(encoding="utf-8").split("    if start:")[1].split("disk =")[0]
+    assert "rows.append(kept_row(env, run))" in (ROOT / "drill" / "preflight.py").read_text(encoding="utf-8").split("    if start:")[1].split("disk =")[0]
+
+
+def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_refuses_those_of_others(tmp_path):
+    """The real parallel.sh and chain.sh with stand-in legs; of the preflight only the two rows a restart changes (the real functions)."""
+    import signal
+    import time
+    d, home = tmp_path / "idx", tmp_path / "home"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n")
+    shutil.copy(ROOT / "evidence_check.py", d)
+    (d / "drill" / "real_preflight.py").write_text((d / "drill" / "preflight.py").read_text(encoding="utf-8"), encoding="utf-8")
+    (d / "drill" / "preflight.py").write_text(
+        "import os, sys\nfrom pathlib import Path\nimport real_preflight as p, run_id\nrun = Path(sys.argv[sys.argv.index('--run') + 1]) if '--run' in sys.argv else None\n"
+        "row = p.kept_row(p.load_env('t1')[0], run)\nprint('need', run_id.need_gb(run_id.todo(run) if run else list(run_id.LEGS)))\nprint(row)\nsys.exit(0 if row[1] else 1)\n")
+    ran = tmp_path / "ran"
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
+        more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
+                "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep 98765\n'}.get(leg, "")
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f'#!/usr/bin/env bash\necho {leg} >> "{ran}"\n{more}', encoding="utf-8")
+    clone = tmp_path / "lanes" / "drill-t1" / "drishti"
+    clone.mkdir(parents=True)
+    git(clone, "init", "-q")
+    git(clone, "commit", "-q", "--allow-empty", "-m", "x")
+    site = tmp_path / "site.env"
+    site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
+                    "DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n")
+    home.mkdir()
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith(("DRILL_", "DRISHTI_"))}, "DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(home),
+           "DRILL_NO_INDEXER_MASK": "1", "DRILL_STOP_FREE_GB": "0", "DRILL_CLEAN": "0", **{f"DRILL_LEG_FREE_GB_{x}": "0" for x in ("framework", "homes", "app1", "stores")}}
+    cmd, base = ["bash", str(d / "drill" / "parallel.sh"), "--release", "t1"], tmp_path / "b" / "logs" / "t1" / "drill"
+    again = lambda *a: subprocess.run([*cmd, *a], capture_output=True, text=True, env=env, timeout=120)
+    assert again("--resume").returncode == 4                                                    # nothing to go on with
+    run = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    until = time.monotonic() + 90
+    while not (ran.exists() and "app1" in ran.read_text()) and time.monotonic() < until:
+        time.sleep(0.2)
+    second = again("--resume")
+    assert second.returncode == 3 and "still alive" in second.stderr                            # never two at once
+    run.send_signal(signal.SIGTERM)                                                             # this one PID
+    out = run.communicate(timeout=60)[0]
+    assert run.returncode == 130 and "need 130" in out and "go on with --resume" in out, out
+    assert subprocess.run(["pgrep", "-f", "sleep 98765"], capture_output=True).returncode != 0  # its leg ended with it
+    first = ran.read_text().split()
+    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1"))
+    r = again()
+    assert r.returncode == 4 and "holds a run already" in r.stderr                              # a new start over it
+    # a file of another run: in the shared lakes, or in the drill's folder but not from the time the run was alive
+    shared, late = tmp_path / "b" / "lake-cache" / "x.hot", tmp_path / "b" / "drill-t1-state" / "r" / "late.kept"
+    shared.parent.mkdir(exist_ok=True)
+    shared.write_text("x")
+    r = again("--resume")
+    assert r.returncode == 4 and "NOT STARTED (preflight)" in r.stdout and str(shared.parent) in r.stdout, r.stdout + r.stderr
+    shared.unlink()
+    late.write_text("x")
+    os.utime(late, (time.time() - 86400,) * 2)
+    r = again("--resume")
+    assert r.returncode == 4 and "NOT STARTED (preflight)" in r.stdout and ran.read_text().split() == first
+    late.unlink()
+    (tmp_path / "go").write_text("")
+    r = again("--resume")
+    assert "still to run: app1 stores" in r.stdout and "need 100" in r.stdout and "1 file(s) of this run's own" in r.stdout, r.stdout + r.stderr
+    assert ran.read_text().split() == [*first, "app1", "stores"] and "sha sets on the journal: 1" in r.stdout and "RED or not run: app" not in r.stdout
+    # after a fix: no restart; a leg by name runs only when nothing of the earlier jar is left
+    git(clone, "commit", "-q", "--allow-empty", "-m", "fix")
+    r = again("--resume")
+    assert r.returncode == 4 and "not the same run" in r.stdout and "drishti" in r.stdout
+    only = lambda: subprocess.run(["bash", str(d / "drill" / "chain.sh"), "--release", "t1", "--only", "stores"], capture_output=True, text=True, timeout=60,
+                                  env={**env, "DRILL_LOG_DIR": str(base / "apps"), "DRILL_START_MIN_FREE_GB": "0"})
+    r = only()
+    assert r.returncode == 4 and "own.kept" in r.stdout and "before the fix" in r.stderr
+    (tmp_path / "b" / "drill-t1-state" / "r" / "own.kept").unlink()
+    assert only().returncode == 0
+
+
+def test_a_library_without_one_test_report_is_red(tmp_path):
+    (tmp_path / "drishti-lake" / "java").mkdir(parents=True)
+    r = subprocess.run([sys.executable, str(ROOT / "drill" / "lib_skips.py"), str(tmp_path / "drishti-lake")], capture_output=True, text=True)
+    assert r.returncode == 1 and "no test report" in r.stdout
