@@ -9,6 +9,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE="";
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
 [ -n "$REL" ] || { echo "parallel: --release is required" >&2; exit 3; }
 set -a; . "${DRILL_SITE_ENV:?DRILL_SITE_ENV is not set}" || exit 3; set +a
+# chain.sh reads the site file again for every group: a site file that sets DRILL_LOG_DIR outright would put every group's logs and journal in one folder
+# shellcheck disable=SC1090
+[ "$(DRILL_LOG_DIR=/group; . "$DRILL_SITE_ENV" >/dev/null 2>&1; echo "${DRILL_LOG_DIR:-}")" = /group ] || { echo "parallel: $DRILL_SITE_ENV sets DRILL_LOG_DIR outright: write : \"\${DRILL_LOG_DIR:=FOLDER}\"; export DRILL_LOG_DIR" >&2; exit 3; }
 BASE=${DRILL_LOG_DIR:-$DRILL_BENCH_ROOT/logs/$REL/drill}; SUB=${SMOKE:+/smoke}; mkdir -p "$BASE"
 grp() { local g=$1 nomask=$2; shift 2      # grp GROUP NOMASK(""|1) chain-arguments
   DRILL_LOG_DIR="$BASE/$g" DRILL_NO_INDEXER_MASK=${nomask:-${DRILL_NO_INDEXER_MASK:-}} bash "$HERE/chain.sh" --release "$REL" --keep-going ${PARALLEL_RESUME:+--resume} $SMOKE "$@"; }

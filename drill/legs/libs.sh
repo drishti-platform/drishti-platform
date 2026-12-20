@@ -12,7 +12,7 @@ if smoke; then
     X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set}"
     T=$(first_java_test "$DRILL_ROOT/$r/java"); [ -n "$T" ] || { echo "== smoke lib $r: no test class found"; RED=1; continue; }
     echo "== smoke lib $r test $T $(date '+%F %T')"
-    ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o install -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/smoke-lib-$r.log" 2>&1 && ran_tests "$PL/smoke-lib-$r.log" || { echo "== smoke lib $r FAILED"; RED=1; break; }
+    ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o install -Dtest="$T" -DskipITs -Dsurefire.failIfNoSpecifiedTests=false $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/smoke-lib-$r.log" 2>&1 && ran_tests "$PL/smoke-lib-$r.log" || { echo "== smoke lib $r FAILED"; RED=1; break; }
   done
   exit $RED
 fi

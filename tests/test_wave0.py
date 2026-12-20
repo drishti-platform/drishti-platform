@@ -64,6 +64,7 @@ def lab(tmp_path, monkeypatch):
            "DRISHTI_PYTHON": "/the/test/python", "PATH": "/usr/bin:/bin"}
     monkeypatch.setattr(wave0.pf, "load_env", lambda release, environ=None: (env, ""))
     monkeypatch.setattr(wave0.pf, "main", lambda argv=None: 0)
+    monkeypatch.setattr(wave0, "static_gate", lambda env, jar: 0)                                  # its own tests: test_static_gate.py
     return tmp_path
 
 

@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """Wave 0 of the drill: everything the legs start from, made from the cut's commits. Run before drill/parallel.sh.
 
-    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--dry-run] [--compile-libs]
+    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--jar FILE] [--dry-run] [--compile-libs]
 
 1. Clones   DRILL_ROOT/<folder>, one per line of --shas (folder repository branch commit [version], the file release-i12.sh reads), detached at the commit,
             made from the checkouts in --from (no network); origin is the checkout's own remote. The platform engines go to drishti-engines,
@@ -13,6 +13,8 @@
 4. Build    Drishti Tools, then Rachana, from the drill's clones into that repository: offline, no tests (their own gates ran them); every library reads both, and Rachana's
             build makes js/packages/rachana/dist. Logs in DRILL_LOG_DIR/wave0.
 5. Check    drill/preflight.py on the result.
+6. Static   drill/static_gate.py: every generated file current, every static rule green, on these clones, with --jar (default: the server jar the checkout in --from has built).
+            Red here = do not start the drill. Logs in DRILL_STATE/static-gate/logs.
 
 --compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
 repository then holds our libraries already, which step 2 refuses in the real one). The Maven builds are heavy: run the command in a slot of drill/heavy.sh.
@@ -25,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -167,6 +170,13 @@ def compile_libs(env: dict) -> int:
     return rc
 
 
+def static_gate(env: dict, jar: Path) -> int:
+    """Stale generated files and the static rules, now and not in the framework leg (drill/static_gate.py)."""
+    when = time.strftime("%F %T", time.localtime(jar.stat().st_mtime)) if jar.is_file() else "missing"
+    print(f"static gate with the server jar {jar} of {when}", flush=True)
+    return subprocess.run([sys.executable, str(HERE / "static_gate.py"), "--root", env["DRILL_ROOT"], "--work", str(Path(env["DRILL_STATE"]) / "static-gate"), "--jar", str(jar)], env=env).returncode
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True)
@@ -175,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--m2-seed", required=True, type=Path, help="a Maven repository, read only")
     ap.add_argument("--wheels", type=Path)
     ap.add_argument("--dry-run", action="store_true", help="every check, nothing made")
+    ap.add_argument("--jar", type=Path, help="the server jar built from the same commit, for the static gate (default: lib/drishti-server-exec.jar of the framework's checkout under --from)")
     ap.add_argument("--compile-libs", action="store_true", help="then compile every library of leg libs, no test run")
     a = ap.parse_args(argv)
     try:
@@ -213,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         build(env, root, m2)
         print("wave 0 is made. The check of what the legs need:", flush=True)
         rc = pf.main(["--release", a.release])
+        rc = static_gate(env, a.jar or fw / "lib" / "drishti-server-exec.jar") or rc
         return (compile_libs(env) or rc) if a.compile_libs else rc
     except (Stop, subprocess.CalledProcessError) as e:
         print(f"STOP: {e}", file=sys.stderr)

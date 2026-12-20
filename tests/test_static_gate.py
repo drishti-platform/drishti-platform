@@ -1,0 +1,75 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""The static gate before the first leg: every repository's file checks, and the framework's with the cut's server jar in a copy of its clone."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "drill"))
+import static_gate  # noqa: E402
+
+TOOL = '''import sys, pathlib
+home = pathlib.Path(__file__).resolve().parents[1]
+assert (home / "lib" / "drishti-server-9.1-exec.jar").read_text() == "jar" and (home.parent / "drishti-lake" / "README.md").is_file()
+stale = sys.argv[1] == "docs" and (home / "stale").exists()
+print("stale.md is stale" if stale else "current", *sys.argv[1:])
+sys.exit(int(stale))
+'''
+
+
+GATES = "repo: drishti\ngenerators:\n  - name: docs\n    run: python3 tools/drishti.py docs generate --check\n    needs: jar\n"
+
+
+def repo(d: Path, files: dict) -> Path:
+    for f, text in files.items():
+        (d / f).parent.mkdir(parents=True, exist_ok=True)
+        (d / f).write_text(text)
+    for a in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", str(d), *a], check=True)
+    return d
+
+
+@pytest.fixture
+def clones(tmp_path, monkeypatch):
+    monkeypatch.setenv("DRISHTI_PYTHON", sys.executable)
+    repo(tmp_path / "root" / "drishti-lake", {"README.md": "x"})
+    (tmp_path / "cut.jar").write_text("jar")
+    return tmp_path
+
+
+def gate(at: Path, *more) -> int:
+    return static_gate.main(["--root", str(at / "root"), "--work", str(at / "work"), *more])
+
+
+def test_the_framework_is_checked_in_a_copy_with_the_jar_and_a_stale_file_is_red(clones, capsys):
+    fw = repo(clones / "root" / "drishti", {"tools/drishti.py": TOOL, ".mvn/maven.config": "-Drevision=9.1\n", "tools/gates.yaml": GATES, "stale": ""})
+    assert gate(clones, "--jar", str(clones / "cut.jar")) == 1
+    out = capsys.readouterr().out
+    assert "FAILED" in out and "files drishti" in out and "stale.md is stale" in out and "1 of 2 part(s) passed" in out      # the other part ran all the same
+    assert not (fw / "lib").exists()                                                             # the drill's own clone stays as it is
+    (fw / "stale").unlink()
+    subprocess.run(["git", "-C", str(fw), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "current"], check=True)
+    assert gate(clones, "--jar", str(clones / "cut.jar")) == 0
+
+
+def test_no_server_jar_is_red_and_not_a_skip(clones, capsys):
+    repo(clones / "root" / "drishti", {"tools/drishti.py": TOOL, ".mvn/maven.config": "-Drevision=9.1\n", "tools/gates.yaml": GATES})
+    assert gate(clones, "--jar", str(clones / "none.jar")) == 1 and "no server jar" in capsys.readouterr().out
+    assert gate(clones) == 1
+
+
+def test_wave0_runs_it_and_its_red_is_wave0s():
+    text = (ROOT / "drill" / "wave0.py").read_text(encoding="utf-8")
+    assert 'rc = static_gate(env, a.jar or fw / "lib" / "drishti-server-exec.jar") or rc' in text
+
+
+def test_parallel_refuses_a_site_file_that_takes_the_groups_log_folders_away(tmp_path):
+    site = tmp_path / "site.env"
+    site.write_text(f"export DRILL_LOG_DIR={tmp_path}/logs\n")
+    r = subprocess.run(["bash", str(ROOT / "drill" / "parallel.sh"), "--release", "t1"], capture_output=True, text=True,
+                       env={**os.environ, "DRILL_SITE_ENV": str(site)})
+    assert r.returncode == 3 and "sets DRILL_LOG_DIR outright" in r.stderr and not (tmp_path / "logs").exists()
