@@ -214,3 +214,36 @@ def test_without_the_state_of_its_own_drill_the_framework_is_red(lab, capsys):
     root, logs = lab
     (root / "drishti/data/drill/lanes-state.json").unlink()
     assert stages.judge(logs.parent, root, stages.commits(root), False) == 1
+
+
+@pytest.mark.parametrize("what", ["exact", "a file more", "a file less", "another commit after", "its own leg red"])
+def test_a_decided_move_needs_the_one_leg_again_and_exactly_its_files(lab, tmp_path, monkeypatch, capsys, what):
+    root, logs = lab
+    repo, names = root / "drishti", ["drishti-console/config/application.yaml", "drishti-console/tests/test_a.py"]
+    was = git(repo, "rev-parse", "HEAD")
+    for n in names + (["kernel/A.java"] if what == "a file more" else []):
+        commit(repo, n)
+    now = git(repo, "rev-parse", "HEAD")
+    own_drill(root, {}, [])
+    (tmp_path / "moves.tsv").write_text("# why\n" + "".join(f"drishti\t{was}\t{was if what == 'another commit after' else now}\ton\t{n}\n" for n in names + (["tools/x.py"] if what == "a file less" else [])))
+    monkeypatch.setattr(stages, "MOVES", tmp_path / "moves.tsv")
+    assert "on" in verdict(lab, capsys)[1]                              # the leg of the decision has to run on the commit after
+    time.sleep(1.1)
+    assert stages.begin(logs, root, "on") == 0 and stages.end(logs, root, "on", int(what == "its own leg red")) == 0
+    rc, red = verdict(lab, capsys)
+    if what == "exact":
+        assert (rc, red) == (0, set())
+        assert stages.judge(logs.parent, root, stages.commits(root), False) == 0 and stages.MOVED_HEADING in capsys.readouterr().out
+    elif what == "its own leg red":
+        assert (rc, red) == (1, {"on"})
+    else:
+        assert rc == 1 and {"framework", "homes", "stores", "app1"} <= red and "on" not in red
+
+
+def test_the_known_red_of_on_stands_under_its_own_heading(lab, capsys):
+    root, logs = lab
+    (logs / "proof-legs").mkdir()
+    (logs / "proof-legs/on-known-red.tsv").write_text("t.test_x\tRCH-2008\n")
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    out = capsys.readouterr().out
+    assert out.index(stages.ON_HEADING) < out.index("on: RED t.test_x | RCH-2008")

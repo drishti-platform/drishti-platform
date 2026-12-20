@@ -13,7 +13,9 @@
         One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
         reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops.
         The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
-        <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red."""
+        <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
+        A repository may move once between the legs for a correction that was decided to need one leg only: drill/moved-between-legs.tsv (repository, commit before, commit after, the leg that
+        runs again, one changed file a line). The other legs stand when they ran on the commit before, the final one is the commit after, and what changed is exactly those files."""
 import json
 import os
 import re
@@ -24,8 +26,12 @@ from pathlib import Path
 
 from run_id import LEGS, commits
 
+MOVES = Path(__file__).with_name("moved-between-legs.tsv")
+
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
+ON_HEADING = "Known red, not green (the lead, 2026-12-20; drill/on_reds.py): a known issue of the release notes"
+MOVED_HEADING = "Moved between the legs by decision (drill/moved-between-legs.tsv): exactly these files, proven by the leg that ran again"
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
 FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
@@ -49,7 +55,7 @@ READS = {
 
 
 def reads(leg: str) -> dict[str, tuple[str, ...]]:
-    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh", *(("drill/app1_reds.py",) if leg == "app1" else ()))}
+    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh", *(f"drill/{leg}_reds.py" for x in ("app1", "on") if x == leg))}
 
 
 def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
@@ -87,6 +93,19 @@ def is_doc(path: str) -> bool:
     return path.endswith(".md") or path.startswith("docs/")
 
 
+def decisions() -> list[list[str]]:
+    """The lines of moved-between-legs.tsv: repository, commit before, commit after, the leg that runs again, one changed file."""
+    rows = [x.split("\t") for x in MOVES.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")] if MOVES.is_file() else []
+    if any(len(r) != 5 for r in rows):
+        raise SystemExit(f"{MOVES}: a line needs five words, separated by tabs")
+    return rows
+
+
+def decided(repo: str, a: str, b: str, leg: str) -> set[str]:
+    """The files whose change from a to b was decided to need no run of this leg."""
+    return {m[4] for m in decisions() if m[:3] == [repo, a, b] and m[3] != leg}
+
+
 def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[str], list[str]]:
     """What changed between the commits of a run and the final ones, in what the leg reads: (code, documents)."""
     code, docs = [], []
@@ -95,7 +114,9 @@ def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[
         if not a or not b:
             code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
         elif a != b:
-            files = changed(root / r, a, b, paths)
+            files, named = changed(root / r, a, b, paths), decided(r, a, b, leg)
+            if named and named == set(changed(root / r, a, b, ALL)):
+                continue
             for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
                 if some:
                     into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
@@ -184,6 +205,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
         red = 1
     reds = [x.split("\t") for f in sorted(base.glob("*/proof-legs/app1-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    moves = [m for m in decisions() if final.get(m[0]) == m[2]]
+    on = [x.split("\t") for f in sorted(base.glob("*/proof-legs/on-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":
         print("OK   lake-containers: rc 0")
@@ -191,6 +214,10 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
     if settled:
         print("\n".join([FW_HEADING, *(f"     {x}" for x in settled)]))
+    if moves:
+        print("\n".join([MOVED_HEADING, *(f"     {m[0]} {m[1][:10]}..{m[2][:10]}: {m[4]} (leg {m[3]})" for m in moves)]))
+    if on:
+        print("\n".join([ON_HEADING, *(f"     on: RED {' | '.join(r)}" for r in on)]))
     if refused:
         print(f"{FILES_HEADING}\n{refused}")
     if known:
