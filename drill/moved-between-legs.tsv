@@ -1,5 +1,5 @@
 # Moves of a repository between the legs of one drill that were decided to need only one leg again (drill/stages.py judge).
-# Five words a line, separated by tabs: repository, commit before, commit after, the leg (or app1-classes: the classes by themselves) that runs again, one changed file. Every changed file has its line: one more or one less in the
+# Five words a line, separated by tabs: repository, commit before, commit after, the leg (or app1-classes: the classes by themselves; app1-browser: the browser files by themselves) that runs again, one changed file. Every changed file has its line: one more or one less in the
 # repository, and the judge is red as without this list.
 # 2026-12-20, drishti: the console's connection pool default 512 (with its unit file and documents) and test files; no jar. The later commit is one wait in test_rupaka_live_browser.py.
 drishti	86fe7be0d33ab5a92ff0e9dbd90da994a8579eb2	6700fbc7c849a1fc6870d42336476bac17d1720a	on	CHANGELOG.md
@@ -35,3 +35,17 @@ drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	modules/banking/guides/VAR_GUIDE.md
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	modules/banking/java/banking-service/src/test/java/com/ash/drishtiplatform/banking/exposure/ExposureAccessEngineRouteTest.java
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/it/MarketRiskBuildTimeTest.java
+# 2026-12-20, drishti-banking: three browser test files corrected, nothing else (checked); these three files ran again whole on the commit after (app1-browser). Below them the same final commit seen from the one before the 600 seconds.
+drishti-banking	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	35a42cf28f9476c125532c5dfad3c45744da04e7	app1-browser	tests/console/test_rupaka_multi_dataset_browser.py
+drishti-banking	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	35a42cf28f9476c125532c5dfad3c45744da04e7	app1-browser	tests/console/test_rupaka_reports_cross_browser.py
+drishti-banking	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	35a42cf28f9476c125532c5dfad3c45744da04e7	app1-browser	tests/console/test_rupaka_wave_b_browser.py
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	CHANGELOG.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	docs/DEPLOYMENT_GUIDE.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	docs/SETTINGS.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	modules/banking/engines/market-risk.yaml
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	modules/banking/guides/VAR_GUIDE.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	modules/banking/java/banking-service/src/test/java/com/ash/drishtiplatform/banking/exposure/ExposureAccessEngineRouteTest.java
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	tests/console/test_rupaka_multi_dataset_browser.py
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	tests/console/test_rupaka_reports_cross_browser.py
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	tests/console/test_rupaka_wave_b_browser.py
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	35a42cf28f9476c125532c5dfad3c45744da04e7	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/it/MarketRiskBuildTimeTest.java
