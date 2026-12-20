@@ -169,7 +169,7 @@ if [ $MODE = dry ]; then
   step "5. what --execute would do"
   for d in "${ORDER[@]}"; do [ "$d" != DOCS ] && [ -n "${TAG[$d]:-}" ] || continue; echo "  . $d: $([[ "$DONE" == *" $d "* ]] && echo "tag ${TAG[$d]} is there" || echo "push tag ${TAG[$d]}"), main to ${SHA[$d]:0:10}$([ "${KIND[$d]}" = framework ] || [ "${KIND[$d]}" = application ] && echo ", release page")"; done
   echo "  . $INDEX: main to the flip commit, tag $IX_TAG, then publish_release.py and check_release.py"
-  echo "done: dry run, nothing was tagged, pushed or published. Bundles: $OUT/bundles. Next: the fresh install from drishti-everything-$IX_TAG-source.zip (build_all.py --skip-tests, doctor, one start)"
+  echo "done: dry run, nothing was tagged, pushed or published. Bundles: $OUT/bundles. Next: the fresh start, python3 drill/fresh_start.py --zip $OUT/bundles/drishti-everything-$IX_TAG-source.zip --work <empty folder> --m2-seed <Maven repository> --python <Python 3.13 with the libraries> --java-home <JDK 25> (its exit 0 is FRESH_INSTALL_OK)"
   exit 0
 fi
 
