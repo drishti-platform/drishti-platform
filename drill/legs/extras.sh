@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # extras that carry the Elements pack: Rachana `clean verify` (all modules, guards, compatibility regime) and the GenUI sample full suite
 LEG=extras; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
-R=$DRILL_ROOT; M2=$DRISHTI_LOCAL_MAVEN_REPO; HS=$HOME/.cache/drishti-lanes/heavy.sh; export HEAVY_TIMEOUT=60m      # as long as the leg itself may run: heavy.sh never ends a job that the leg still allows
+R=$DRILL_ROOT; M2=$DRISHTI_LOCAL_MAVEN_REPO; HS=$HOME/.cache/drishti-lanes/heavy.sh; export HEAVY_TIMEOUT=100m      # as long as the leg itself may run: heavy.sh never ends a job that the leg still allows
 if smoke; then
   F=$(find "$R/drishti-rachana/java" -path '*/src/test/java/*' -name '*Test.java' | sort | head -1); T=$(basename "$F" .java); MOD=${F%%/src/test/*}; MOD=${MOD#"$R/drishti-rachana/java/"}; say INFO "smoke rachana $T ($MOD)"
   ( cd "$R/drishti-rachana/java" && "$HS" ./mvnw -B -o test -pl "$MOD" -am -Dtest="$T" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$M2" > "$PL/smoke-rachana.log" 2>&1 ) && ran_tests "$PL/smoke-rachana.log" || { say FAIL "smoke rachana"; RED=1; }

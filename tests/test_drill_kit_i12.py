@@ -369,6 +369,18 @@ def test_a_side_part_counts_only_on_the_same_commit_with_rc_0_and_its_log(tmp_pa
     assert re.findall(r"== side (counted|run): (\S+)", r.stdout) == [("counted", "elements"), ("run", "engines-python"), ("run", "lake-containers"), ("run", "api-pins")]
 
 
+def test_the_limits_fit_into_each_other():
+    """The unit allows the sum of the legs' limits on the longest path, a heavy job what its leg allows, and Banking's console part less than its leg."""
+    chain, par = ((ROOT / "drill" / f).read_text() for f in ("chain.sh", "parallel.sh"))
+    table = re.search(r'case "\$1" in (libs\) echo .*?)esac', chain).group(1)
+    kill = {leg: int(m) for legs, m in re.findall(r"([\w|]+)\) echo (\d+);;", table) for leg in legs.split("|")}
+    proof = int(re.search(r"DRILL_KILL_MIN_proof:-(\d+)", par).group(1))
+    path = max(kill["libs"], kill["extras"]) + kill["framework"] + kill["homes"] + max(kill["rupaka"] + max(kill["on"], proof), kill["app2"]) + kill["app1"] + kill["stores"]
+    assert path == 640 and path < int(re.search(r"RuntimeMaxSec=(\d+)h", chain).group(1)) * 60
+    assert int(re.search(r"HEAVY_TIMEOUT=(\d+)m", (ROOT / "drill/legs/extras.sh").read_text()).group(1)) == kill["extras"]
+    assert int(re.search(r"DRILL_APP1_CONSOLE_TIMEOUT:=(\d+)m", (ROOT / "drill/drill.env").read_text()).group(1)) < kill["app1"]
+
+
 # ---------------------------------------------------------------------------------------------------------------- release
 SCRIPT = ROOT / "drill" / "release-i12.sh"
 VERSION = "9.9.9"

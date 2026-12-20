@@ -6,7 +6,7 @@
 #   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
-#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=10h -p InaccessiblePaths=$HOME/IdeaProjects/drishti-platform bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
+#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=12h -p InaccessiblePaths=$HOME/IdeaProjects/drishti-platform bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
 #
 # Legs, in order (each is drill/legs/<leg>.sh; its output goes to <DRILL_LOG_DIR>/leg-<leg>.log):
 #   libs       the libraries, clean install with tests                                 a red stops the chain (everything downstream builds on it)
@@ -17,7 +17,7 @@
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
 # Every leg runs on the one JDK 25 of drill.env (DRILL_JAVA_HOME).
-# RuntimeMaxSec stands above the sum of the kill times on the longest path (9 h): the unit must never end a leg that its own limit still allows.
+# RuntimeMaxSec stands above the sum of the kill times on the longest path (10 h 40): the unit must never end a leg that its own limit still allows.
 # A leg that runs longer than its kill time (minutes, table kill_min; DRILL_KILL_MIN_<leg> overrides, 0 = none) is stopped like one under the disk floor (TERM to its own tree): rc 124.
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
@@ -115,7 +115,7 @@ f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in libs) echo 50;; extras) echo 60;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 100;; stores) echo 180;; *) echo 0;; esac; }
+  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; *) echo 0;; esac; }
 # free GB a leg must find at its start: DRILL_STOP_FREE_GB plus what it takes while it runs (i11 and the i12 smoke: framework 15, homes 15, app1 20, stores five lakes one after the other, the rest under 10)
 need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
   [ -z "${!v:-}" ] || { echo "${!v}"; return; }

@@ -32,7 +32,11 @@ OWNER_PORTS = (18480, 18791, 18792, 17480)
 DRILL_PORTS = (18940, 17940, 18950, 18951, 18952, 17950, 18783, 18784, 18785, *range(18900, 18910), *range(18750, 18760))
 CHECKOUTS = ("drishti", "drishti-tools", "drishti-math", "drishti-api", "drishti-rachana", "drishti-lake", "drishti-ai", "drishti-engines", "drishti-risk", "drishti-elements",
              "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample")
-IMAGES = ("postgres:17-alpine", "postgres:18-alpine", "aerospike/aerospike-server:8.1.2.5")      # the database stores of leg stores, the Lake's container tests and the framework's
+# every image that a test or a build of the drill starts from: the stores of leg stores and the Lake's containers, the framework's and the engines' container tests (Testcontainers' own helper
+# ryuk included), the base images of the container smoke
+IMAGES = ("postgres:17-alpine", "postgres:18-alpine", "postgres:16", "aerospike/aerospike-server:8.1.2.5", "redis:8.2", "mongo:7", "apache/activemq-classic:6.1.7", "apache/kafka:3.9.1",
+          "rabbitmq:4.1-alpine", "cassandra:5.0.6", "scylladb/scylla:6.2", "adobe/s3mock@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92", "testcontainers/ryuk:0.14.0",
+          "eclipse-temurin:25-jre", "python:3.13-slim")
 ENGINES_LINK = "drishti-platform-engines"      # the name the framework's tools look for beside their checkout
 MIN_DISK_GB, MIN_MEM_GB, START_MEM_GB = 100, 20, 40      # the start of a drill: run_id.need_gb
 
