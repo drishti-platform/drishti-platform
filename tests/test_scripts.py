@@ -186,7 +186,7 @@ def _wheels_fixture(fake, monkeypatch, wheel_names):
     def fake_lake(cfg_, refs, parent_, out):
         out.mkdir(parents=True, exist_ok=True)
         (out / "drishti_lake-0.9.1-py3-none-any.whl").write_bytes(b"lake")
-        return out / "drishti_lake-0.9.1-py3-none-any.whl"
+        return [out / "drishti_lake-0.9.1-py3-none-any.whl"]
 
     real_run = subprocess.run
 
@@ -199,7 +199,7 @@ def _wheels_fixture(fake, monkeypatch, wheel_names):
             (dest / w).write_bytes(b"w" + w.encode())
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
-    monkeypatch.setattr(pl, "build_lake_wheel", fake_lake)
+    monkeypatch.setattr(pl, "build_pinned_wheels", fake_lake)
     monkeypatch.setattr(make_wheels.subprocess, "run", fake_run)
     return cfg, parent, tmp, calls
 
@@ -221,7 +221,6 @@ def test_wheels_refuses_without_binary_wheel(fake, monkeypatch):
     cfg, parent, tmp, _ = _wheels_fixture(fake, monkeypatch, [])
     err = "ERROR: No matching distribution found for fancylib==1"
     monkeypatch.setattr(make_wheels.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", err))
-    monkeypatch.setattr(pl, "lake_pin", lambda *a: {"version": "0.9.1"})
     monkeypatch.setattr(pl, "git_show", lambda *a: "fastapi\n")
     with pytest.raises(pl.PlatformError, match="fancylib"):
         make_wheels.build(cfg, "rel", parent, tmp / "out", ["macos-x64"], "3.13")

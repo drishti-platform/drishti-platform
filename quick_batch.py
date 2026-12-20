@@ -127,16 +127,19 @@ def clone_set(parent: Path, dest: Path, folders: list[str], refs: list[str], bas
     return shas
 
 
-def place_lake_wheel(index: Path, src: Path) -> Path | None:
-    """The pinned Lake wheel (lib/lake-wheel.pin) in the framework clone's lib/wheels, built from the set's own drishti-lake clone the way the release scripts do
-    (platform_lib.build_lake_wheel: uv build of the pinned ref, SHA-256 checked against the pin); never copied from an install. None when the set has no pin."""
+def place_pinned_wheels(index: Path, src: Path) -> list[Path]:
+    """The wheels Drishti pins (lib/*-wheel.pin: Lake, the Drishti API) in the framework clone's lib/wheels, built from the set's own clones the way the release scripts do
+    (platform_lib.build_pinned_wheel: uv build of the pinned ref, SHA-256 checked against the pin); never copied from an install. A product without a pin or a clone in the set is left out."""
     import platform_lib as pl
-    if not (src / "drishti" / "lib" / "lake-wheel.pin").is_file() or not (src / "drishti-lake" / ".git").exists():
-        return None
-    try:
-        return pl.build_lake_wheel(pl.load(index / "platform.yaml"), {"drishti": "HEAD"}, src, src / "drishti" / "lib" / "wheels")
-    except pl.PlatformError as e:
-        raise SystemExit(f"quick: the Lake wheel of the set: {e}")
+    cfg, out = pl.load(index / "platform.yaml"), []
+    for product, (pin, _) in pl.PINNED_WHEELS.items():
+        if not (src / "drishti" / "lib" / pin).is_file() or not (src / cfg["repos"][product]["repo"] / ".git").exists():
+            continue
+        try:
+            out.append(pl.build_pinned_wheel(cfg, {"drishti": "HEAD"}, src, src / "drishti" / "lib" / "wheels", product))
+        except pl.PlatformError as e:
+            raise SystemExit(f"quick: the pinned wheels of the set: {e}")
+    return out
 
 
 def rupaka_install_line(src: Path, m2: Path) -> str:
@@ -360,8 +363,8 @@ def build_set(index: Path, parent: Path, root: Path | None = None, refs: list[st
     say(f"{name}: {len(shas)} clone(s) at {', '.join(sorted({s[:8] for s in shas.values()}))}")
     build: list[dict] = []
     if not skip_build:
-        wheel = place_lake_wheel(index, set_dir / "src")
-        say(f"Lake wheel: {wheel.name if wheel else 'none (no pin or no drishti-lake clone in the set)'}")
+        wheels = place_pinned_wheels(index, set_dir / "src")
+        say(f"pinned wheels: {', '.join(w.name for w in wheels) or 'none (no pin, or no clone of their product in the set)'}")
         build = run_steps(build_steps(index, set_dir), heavy, python)
         if any(b["rc"] for b in build):
             say(f"FAILED: the build of {name} failed at step {build[-1]['step']}; {set_dir} is kept for the log, not published")

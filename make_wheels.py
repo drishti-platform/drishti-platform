@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 """Build drishti-platform-<release>-wheels-<target>-py<NN>.zip: every Python wheel the Drishti console needs on one platform and
-Python version (its requirements.txt at the release tag, plus the pinned Lake wheel and its dependencies), README.txt and SHA256SUMS.
+Python version (its requirements.txt at the release tag, plus the wheels Drishti pins, Lake and the Drishti API, and their dependencies), README.txt and SHA256SUMS.
 
 python make_wheels.py --release i7c --parent <folder> --out <folder> [--target windows-x64|linux-x64|macos-arm64|macos-x64|all] [--python 3.13]
 Needs the repositories cloned in the parent folder (clone_all.py), pip, uv and network access to PyPI. Use on the offline machine:
@@ -33,20 +33,20 @@ LOCK = "config/compute/locks/python.lock"
 README = """Drishti platform {release}: Python wheels for {target}, Python {python}
 
 What it is: every wheel the Drishti console needs on this platform ({tags}) and CPython {python},
-downloaded from PyPI as binary wheels, plus the pinned Drishti Lake wheel ({lake}) and its dependencies.
+downloaded from PyPI as binary wheels, plus Drishti's own pinned wheels ({own}) and their dependencies.
 Nothing needs a compiler or the network.
 
 How to use (on the offline machine, from the unzipped source bundle):
     py tools\\drishti.py setup --system --wheels <this zip or the folder you unzipped it to>
     (Linux and macOS: python3 tools/drishti.py setup --system --wheels <zip or folder>)
 
-The pack carries two requirement files, and setup installs both: requirements.txt (the console, with the Lake wheel) and python.lock
+The pack carries two requirement files, and setup installs both: requirements.txt (the console, with Drishti's own wheels) and python.lock
 (the server's compute lock: numpy, pandas, pyarrow, scipy ..., checked against the system interpreter before any Python run).
 They were resolved together, so they agree.
 
 Or by hand, into any Python {python} (python.lock first: it is hash-checked, so pip takes it on its own):
     python -m pip install --no-index --find-links <folder> -r python.lock
-    python -m pip install --no-index --find-links <folder> {lake_req} -r requirements.txt
+    python -m pip install --no-index --find-links <folder> {own_req} -r requirements.txt
 
 Wheels: {count}. Each file's SHA-256 is in SHA256SUMS.
 """
@@ -77,7 +77,7 @@ def pip_download(requirements: list[str], dest: Path, target: str, python: str) 
         raise pl.PlatformError(f"no binary wheel for {target} / Python {python}: {what}")
 
 
-def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str, python: str, lake_dir: Path | None = None) -> Path:
+def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str, python: str, own_dir: Path | None = None) -> Path:
     refs = pl.refs_for(cfg, release, False)
     drishti = parent / cfg["repos"]["drishti"]["repo"]
     if not drishti.is_dir():
@@ -85,20 +85,20 @@ def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str,
     requirements = pl.git_show(drishti, refs["drishti"], REQUIREMENTS)
     lock = pl.git_show(drishti, refs["drishti"], LOCK)                      # the server's compute lock, pins with hashes
     pins = "".join(m.group(1) + "\n" for m in re.finditer(r"^([A-Za-z0-9_.\-]+==[^\s\\]+)", lock, re.M))
-    pin = pl.lake_pin(cfg, refs, parent)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        lake = pl.build_lake_wheel(cfg, refs, parent, work / "lake") if lake_dir is None else next(lake_dir.glob("drishti_lake-*.whl"))
+        own = pl.build_pinned_wheels(cfg, refs, parent, work / "own") if own_dir is None else sorted(own_dir.glob("*.whl"))
         (work / "requirements.txt").write_text(requirements, encoding="utf-8")
         (work / "lock-pins.txt").write_text(pins, encoding="utf-8")        # pip applies hashes only when every requirement has one
         wheels = work / "wheels"
         wheels.mkdir()
-        (wheels / lake.name).write_bytes(lake.read_bytes())
-        pip_download([str(wheels / lake.name), "-r", str(work / "requirements.txt"), "-r", str(work / "lock-pins.txt")], wheels, target, python)
+        for w in own:
+            (wheels / w.name).write_bytes(w.read_bytes())
+        pip_download([*(str(wheels / w.name) for w in own), "-r", str(work / "requirements.txt"), "-r", str(work / "lock-pins.txt")], wheels, target, python)
         files = sorted(wheels.glob("*.whl"))
         sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
-        readme = README.format(release=release, target=target, python=python, tags=", ".join(PLATFORMS[target]), lake=lake.name,
-                               lake_req=f"drishti_lake=={pin['version']}", count=len(files))
+        readme = README.format(release=release, target=target, python=python, tags=", ".join(PLATFORMS[target]), own=", ".join(w.name for w in own),
+                               own_req=" ".join("==".join(w.name.split("-")[:2]) for w in own), count=len(files))
         out_dir.mkdir(parents=True, exist_ok=True)
         zpath = out_dir / f"drishti-platform-{release}-wheels-{target}-py{python.replace('.', '')}.zip"
         with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
@@ -121,8 +121,8 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, targets: list[st
     if not python.replace(".", "").isdigit() or python.count(".") != 1:
         raise pl.PlatformError(f"--python must look like 3.13, not '{python}'")
     refs = pl.refs_for(cfg, release, False)
-    with tempfile.TemporaryDirectory() as tmp:                                # the Lake wheel is built once for all targets
-        pl.build_lake_wheel(cfg, refs, parent, Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp:                                # Drishti's own wheels are built once for all targets
+        pl.build_pinned_wheels(cfg, refs, parent, Path(tmp))
         return [build_one(cfg, release, parent, out_dir, t, python, Path(tmp)) for t in targets]
 
 

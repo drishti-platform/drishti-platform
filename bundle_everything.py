@@ -48,7 +48,7 @@ def docs_md(release: str, names: list[str], items: list[dict]) -> tuple[str, lis
 
 
 def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | None = None, cap: int = CAP, extra: Path | None = None) -> Path:
-    from make_bundle import TOP_FILES, archive, keep_member, lake_wheel          # imported late: make_bundle imports this module
+    from make_bundle import TOP_FILES, archive, keep_member, pinned_wheels          # imported late: make_bundle imports this module
     items = pl.pinned(cfg, release)                                               # raises when the row misses a live repository
     for p in items:
         if not (parent / p["repo"]).is_dir():
@@ -63,9 +63,8 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | 
         files[f] = ((pl.HERE / f).read_bytes(), 0o644)
     for f in sorted((pl.HERE / "parent-run-configs").glob("*.run.xml")):
         files["run-configs/" + f.name] = (f.read_bytes(), 0o644)
-    wheel = lake_wheel(cfg, pl.refs_for(cfg, release, False), parent)
-    if wheel:
-        files[wheel[0]] = (wheel[1], 0o644)
+    for name, data in pinned_wheels(cfg, pl.refs_for(cfg, release, False), parent):
+        files[name] = (data, 0o644)
     if profile:
         files["org-profile/README.md"] = (profile.read_bytes(), 0o644)
     if extra:                                                                       # built documents that are not committed

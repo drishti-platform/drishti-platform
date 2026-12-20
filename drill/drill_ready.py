@@ -345,19 +345,32 @@ def sutra_vs_rachana(c: Ctx) -> tuple[str, str]:
     return ("PASS", f"Rachana accepts up to {lv[-1]}") if not bad else ("FAIL", f"{len(bad)} Sutra(s) above Rachana {lv[-1]}: {bad[0]}")
 
 
-def lake_pin(c: Ctx) -> tuple[str, str]:
-    pin = dict(l.split("=", 1) for l in (c.fw / "lib" / "lake-wheel.pin").read_text().splitlines() if "=" in l and not l.startswith("#"))
-    pom = (c.src / "drishti-lake" / "java" / "pom.xml").read_text()
-    m = re.search(r"</parent>\s*<artifactId>|<version>([^<]+)</version>", pom)
-    ver = re.search(r"<version>([^<$]+)</version>", pom).group(1)
+def index_lib():
+    """The index repository's platform_lib (this kit lies in it)."""
+    index = str(Path(__file__).resolve().parent.parent)
+    if index not in sys.path:
+        sys.path.insert(0, index)
+    import platform_lib
+    return platform_lib
+
+
+def wheel_pins(c: Ctx) -> tuple[str, str]:
+    """Each wheel pin of the framework names its product's version (and, at a release, its tag)."""
     probs = []
-    if pin.get("version") != ver:
-        probs.append(f"pin version {pin.get('version')} != Lake {ver}")
-    head = c.heads.get("drishti-lake", "")
-    if c.release and pin.get("ref", "") != "v" + str(pin.get("version", "")):
-        probs.append(f"pin ref {pin.get('ref', '')[:10]} is not the release tag v{pin.get('version', '')}")
-    if not c.release and head and not pin.get("ref", "").startswith(head[:7]) and pin.get("ref", "")[:7] != head[:7]:
-        probs.append(f"note: pin ref {pin.get('ref', '')[:10]} is not Lake HEAD {head[:10]}")
+    for product, (file, _) in index_lib().PINNED_WHEELS.items():
+        repo, f = "drishti-" + product, c.fw / "lib" / file
+        if not f.is_file():
+            probs.append(f"lib/{file} is missing")
+            continue
+        pin = dict(l.split("=", 1) for l in f.read_text().splitlines() if "=" in l and not l.startswith("#"))
+        ver = re.search(r"<version>([^<$]+)</version>", (c.src / repo / "java" / "pom.xml").read_text()).group(1)
+        if pin.get("version") != ver:
+            probs.append(f"{file}: version {pin.get('version')} != {repo} {ver}")
+        head = c.heads.get(repo, "")
+        if c.release and pin.get("ref", "") != "v" + str(pin.get("version", "")):
+            probs.append(f"{file}: ref {pin.get('ref', '')[:10]} is not the release tag v{pin.get('version', '')}")
+        if not c.release and head and pin.get("ref", "")[:7] != head[:7]:
+            probs.append(f"note: {file}: ref {pin.get('ref', '')[:10]} is not {repo} HEAD {head[:10]}")
     hard = [p for p in probs if not p.startswith("note")]
     return ("FAIL", "; ".join(probs)) if hard else ("PASS", "; ".join(probs))
 
@@ -526,17 +539,12 @@ def build(c: Ctx) -> bool:
     seed = Path(a.m2_seed).expanduser() if a.m2_seed else SCRATCH / "i11-batch" / "current" / "m2"
     if seed.is_dir() and not any(c.m2.iterdir()):
         subprocess.run(["rsync", "-a", "--chmod=Du+w,Fu+w", "--exclude", "/com/ash/drishtiplatform/framework/", f"{seed.resolve()}/", f"{c.m2}/"], check=True)
-    wheel = ""
-    if (c.fw / "lib" / "lake-wheel.pin").is_file() and not list((c.fw / "lib" / "wheels").glob("*.whl")):
-        sys.path.insert(0, str(c.index))
-        sys.path.insert(0, str(c.index / "guards"))
-        try:
-            import platform_lib as pl
-            w = pl.build_lake_wheel(pl.load(c.index / "platform.yaml"), {"drishti": "HEAD"}, c.src, c.fw / "lib" / "wheels")
-            wheel = w.name if w else ""
-        except Exception as e:
-            c.add("B", "lake wheel", "FAIL", time.time() - t0, str(e)[:200])
-    ws = sorted((c.fw / "lib" / "wheels").glob("*.whl"))
+    try:                                # both pinned wheels, built from the checkouts and checked against their pins
+        pl = index_lib()
+        pl.build_pinned_wheels(pl.load(c.index / "platform.yaml"), {"drishti": "HEAD"}, c.src, c.fw / "lib" / "wheels")
+    except Exception as e:
+        c.add("B", "pinned wheels", "FAIL", time.time() - t0, str(e)[:200])
+    ws = sorted((c.fw / "lib" / "wheels").glob("drishti_lake-*.whl"))
     if ws:
         c.env["DRISHTI_LAKE_WHEEL"] = str(ws[-1])
         c.env["PYTHONPATH"] = os.pathsep.join([str(ws[-1]), c.env["PYTHONPATH"]])
@@ -626,7 +634,7 @@ def main() -> int:
               ex.submit(c.check, "7", "guard parse", guard_row, c, "parse"),
               ex.submit(c.check, "3", "-dev/SNAPSHOT grep (poms, pins, VENDOR, VERSIONS)", dev_grep, c),
               ex.submit(c.check, "4", "Sutra levels <= Rachana's accepted level", sutra_vs_rachana, c),
-              ex.submit(c.check, "4", "lake-wheel.pin = Lake version", lake_pin, c),
+              ex.submit(c.check, "4", "the wheel pins = the versions of Lake and the Drishti API", wheel_pins, c),
               ex.submit(c.check, "5", "Elements vendor tree + label in 4 consumers", elements_trees, c),
               ex.submit(c.check, "5", "GenUI sample lockstep tests", genui_lockstep, c),
               ex.submit(c.check, "1", "PDFs current (md_to_pdf --check)", pdfs, c),

@@ -37,13 +37,13 @@ def keep_member(path: str) -> bool:
     parts = path.split("/")
     return not any(x in (".git", ".github", ".idea", ".env") or x.startswith(".git") for x in parts)
 
-def lake_wheel(cfg: dict, refs: dict, parent: Path) -> tuple[str, bytes] | None:
-    """Drishti's pinned Lake wheel, built and checked against the pin (platform_lib.build_lake_wheel), placed where Drishti looks for it."""
+
+def pinned_wheels(cfg: dict, refs: dict, parent: Path) -> list[tuple[str, bytes]]:
+    """The wheels Drishti pins (Lake, the Drishti API), each built and checked against its pin (platform_lib.build_pinned_wheels), placed where Drishti looks for them."""
     if "drishti" not in refs or "lake" not in refs:                         # a release without both has no wheel to carry
-        return None
+        return []
     with tempfile.TemporaryDirectory() as tmp:
-        wheel = pl.build_lake_wheel(cfg, refs, parent, Path(tmp))
-        return f"{cfg['repos']['drishti']['repo']}/lib/wheels/{wheel.name}", wheel.read_bytes()
+        return [(f"{cfg['repos']['drishti']['repo']}/lib/wheels/{w.name}", w.read_bytes()) for w in pl.build_pinned_wheels(cfg, refs, parent, Path(tmp))]
 
 
 def application_pins(cfg: dict, app: dict, refs: dict) -> str:
@@ -66,6 +66,7 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
     sums: list[tuple[str, str]] = []
     out_dir.mkdir(parents=True, exist_ok=True)
     found: list[str] = []
+    wheels = pinned_wheels(cfg, refs, parent)                                 # first: a wheel that is missing or not the pinned one leaves no zip behind
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         def put(name: str, data: bytes, mode: int = 0o644) -> None:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
@@ -98,9 +99,8 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
             put(f, (pl.HERE / f).read_bytes())
         for f in sorted((pl.HERE / "parent-run-configs").glob("*.run.xml")):   # the IntelliJ launchers, beside the pom
             put("run-configs/" + f.name, f.read_bytes())
-        wheel = lake_wheel(cfg, refs, parent)                                 # the pinned Lake Python wheel, where Drishti looks for it
-        if wheel:
-            put(*wheel)
+        for name, data in wheels:                                             # the pinned Python wheels, where Drishti looks for them
+            put(name, data)
         z.writestr("SHA-256SUMS", "".join(f"{h}  {n}\n" for h, n in sorted(sums, key=lambda s: s[1])))
     if found:                                                                  # an environment or a secret never leaves in a bundle
         target.unlink()
