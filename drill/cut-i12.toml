@@ -565,26 +565,6 @@ text = "repo: drishti-rachana\n    tag: v@rachana@"
 count = 1
 [[edit]]
 repo = "drishti"
-files = ["tools/docs/product_docs.yaml"]
-text = "repo: drishti-elements\n    tag: v@elements@"
-count = 1
-[[edit]]
-repo = "drishti"
-files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
-text = "products/elements/v@elements@"
-count = "some"
-[[edit]]
-repo = "drishti"
-files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
-text = "drishti-elements/blob/v@elements@"
-count = "some"
-[[edit]]
-repo = "drishti"
-files = ["tools/domain_boundary.py"]
-text = "verbatim vendored Elements v@elements@ file"
-count = 1
-[[edit]]
-repo = "drishti"
 files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
 text = "products/rachana/v@rachana@"
 count = "some"
@@ -1009,6 +989,11 @@ cmd = "{py} make_compatibility.py"
 writes = ["COMPATIBILITY.md", "README.md"]
 
 # ---- a version that stays, with its reason (files, pattern of the line)
+[[stays]]
+repo = "drishti-platform"
+files = ["drill/cut-*.toml"]
+line = "."
+why = "the table of the cut itself: it names the old versions and the new ones"
 [[stays]]
 repo = "drishti"
 files = ["tools/test_docs_consolidation.py"]
