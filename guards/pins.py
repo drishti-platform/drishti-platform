@@ -118,7 +118,7 @@ def check(table: dict, repos: gl.RepoSet, release=None, release_row: dict | None
                 row = release_row.get(spec["platform_key"])
                 if row is None:
                     findings.append(gl.Finding(GUARD, "drishti-platform", "platform.yaml", f"{product}: release row {release} names no {spec['platform_key']}"))
-                elif _norm(row) != auth[0]:
+                elif (said := _norm(row).replace(".i_", ".i")) != auth[0] and not said.startswith(auth[0] + "."):      # the tag v2.9.11.i_12 is the revision 2.9.11.i12; a patch tag keeps its release's
                     findings.append(gl.Finding(GUARD, "drishti-platform", "platform.yaml", f"{product}: release row {release} says {row} but {auth[1]} says {auth[0]}"))
     if absent:
         notes.append("repositories not present, their sites skipped: " + ", ".join(sorted(absent)))

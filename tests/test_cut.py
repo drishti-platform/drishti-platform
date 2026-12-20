@@ -1,0 +1,177 @@
+# Copyright (c) 2026 Ashutosh Sinha. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""drill/cut.py, the version flip: on small repositories of its own (no build, no network), and the shipped table read for sense."""
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "drill"))
+import cut  # noqa: E402
+
+TABLE = """
+release = "t1"
+branch = "t1/cut"
+[versions]
+lib = ["1.2.0", "1.3.0"]
+app = ["0.4.0", "1.2.0"]
+elements = ["4.2.0", "4.2.0"]
+[names]
+lib = "(?i)drishti[-.]lib"
+app = "(?i)app"
+[repos]
+drishti-lib = { dirs = ["drishti-lib"], own = "lib" }
+drishti-app = { dirs = ["other-name", "drishti-app"], own = "app" }
+[pom-properties]
+"drishti.lib.version" = "lib"
+[pom-groups]
+"com.ash.drishtiplatform.lib" = "lib"
+[vendored]
+product = "elements"
+repo = "drishti-elements"
+tag = "v4.2.0"
+reference = "drishti-lib"
+[vendored.places]
+drishti-lib = "vendor/drishti-elements"
+drishti-app = "vendor/drishti-elements"
+[[edit]]
+repo = "drishti-lib"
+files = ["*pom.xml"]
+text = "<version>@lib@</version>"
+count = 2
+[[edit]]
+repo = "drishti-app"
+files = ["pom.xml"]
+text = "<drishti.lib.version>@lib@</drishti.lib.version>"
+count = 1
+[[edit]]
+repo = "drishti-app"
+files = ["module.yaml"]
+text = "version: @app@\\n"
+count = 1
+[[edit]]
+group = "landing"
+repo = "drishti-app"
+files = ["module.yaml"]
+find = "title: App\\n"
+put = "title: App\\nlanding: \\"route:a\\"\\n"
+count = 1
+[[run]]
+repo = "drishti-app"
+cmd = "{py} gen.py"
+writes = ["GENERATED.md"]
+[[later]]
+name = "wheels"
+do = "build them"
+"""
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", str(d), *cut.AUTHOR, *a], check=True, capture_output=True, text=True).stdout
+
+
+def repo(d: Path, files: dict, branch="t1/cut") -> Path:
+    for f, t in files.items():
+        (d / f).parent.mkdir(parents=True, exist_ok=True)
+        (d / f).write_text(t, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", "-b", branch, str(d)], check=True)
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "start")
+    return d
+
+
+@pytest.fixture
+def lab(tmp_path):
+    (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
+    p = tmp_path / "all"
+    el = repo(p / "drishti-elements", {"a.js": "tagged\n"}, "main")
+    git(el, "tag", "v4.2.0")
+    v = {"vendor/drishti-elements/4.2.0/a.js": "tagged\n", "vendor/drishti-elements/4.2.0/built.js": "built\n"}
+    repo(p / "drishti-lib", {"pom.xml": "<version>1.2.0</version>\n", "x/pom.xml": "<version>1.2.0</version>\n", **v})
+    repo(p / "drishti-app", {"pom.xml": "<p><drishti.lib.version>1.2.0</drishti.lib.version></p>\n", "module.yaml": "title: App\nversion: 0.4.0\n", "GENERATED.md": "old\n",
+                             "gen.py": "open('GENERATED.md','w').write(open('module.yaml').read())\n", "README.md": "Another tool 1.2.0 is fine here.\n", **v})
+    return p
+
+
+def run(lab, *a):
+    return cut.main([*a, "--table", str(lab.parent / "t.toml"), "--parent", str(lab), "--date", "2026-01-02"])
+
+
+def change(d: Path, f: str, text: str):
+    (d / f).parent.mkdir(parents=True, exist_ok=True)
+    (d / f).write_text(text, encoding="utf-8")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "change")
+
+
+def test_a_dry_run_writes_nothing_and_the_flip_commits_versions_and_landing_apart(lab, capsys):
+    heads = [git(lab / r, "rev-parse", "HEAD") for r in ("drishti-lib", "drishti-app")]
+    assert run(lab, "flip", "--dry-run") == 0
+    assert "nothing written" in capsys.readouterr().out and [git(lab / r, "rev-parse", "HEAD") for r in ("drishti-lib", "drishti-app")] == heads
+    assert not git(lab / "drishti-app", "status", "--porcelain")
+    assert run(lab, "flip", "--commit") == 0
+    app = lab / "drishti-app"
+    assert (app / "module.yaml").read_text() == 'title: App\nlanding: "route:a"\nversion: 1.2.0\n' and "1.3.0" in (app / "pom.xml").read_text()
+    assert "landing" in git(app, "show", "HEAD") and "version: 1.2.0" in (app / "GENERATED.md").read_text()
+    assert "landing:" not in git(app, "show", "HEAD~1") and "GENERATED.md" in git(app, "show", "--stat", "HEAD~1")
+    assert not git(app, "status", "--porcelain") and not git(app, "tag")
+    assert run(lab, "check") == 0
+    capsys.readouterr()
+    assert run(lab, "flip", "--commit") == 0 and capsys.readouterr().out.count("has the cut's commit already") == 2
+
+
+@pytest.mark.parametrize("repo_,file,text,word", [
+    ("drishti-lib", "y/pom.xml", "<version>1.2.0</version>\n", "is there 3 time(s), the table says 2"),
+    ("drishti-lib", "docs.md", "the jar drishti-lib-1.2.0.jar\n", "docs.md:1: an old version is left"),
+    ("drishti-app", "e/pom.xml", "<drishti.lib.version>1.1.0</drishti.lib.version>\n", "drishti.lib.version is 1.1.0"),
+    ("drishti-app", "e/pom.xml", "<drishti.other.version>7.1</drishti.other.version>\n", "that the table doesn't know"),
+    ("drishti-app", "e/pom.xml", "<groupId>com.ash.drishtiplatform.lib</groupId><artifactId>a</artifactId><version>1.0.9</version>\n", "is at 1.0.9"),
+    ("drishti-app", "e/pom.xml", "<version>9.9.9-SNAPSHOT</version>\n", "a snapshot is left"),
+    ("drishti-app", "vendor/drishti-elements/4.2.0/a.js", "edited\n", "1 file(s) are not those of the tag v4.2.0"),
+    ("drishti-app", "vendor/drishti-elements/4.2.0/built.js", "edited\n", "1 file(s) are not those of the copy in drishti-lib"),
+])
+def test_what_the_table_does_not_know_stops_the_flip_before_anything_is_written(lab, capsys, repo_, file, text, word):
+    change(lab / repo_, file, text)
+    assert run(lab, "flip", "--commit") == 1
+    assert word in capsys.readouterr().err
+    assert all("t1 cut" not in git(lab / r, "log", "--format=%s") and not git(lab / r, "status", "--porcelain") for r in ("drishti-lib", "drishti-app"))
+
+
+def test_a_changed_checkout_or_another_branch_stops_it(lab, capsys):
+    (lab / "drishti-app" / "pom.xml").write_text("changed\n")
+    assert run(lab, "flip") == 1 and "the checkout has changes" in capsys.readouterr().err
+    git(lab / "drishti-app", "checkout", "-q", "--", "pom.xml")
+    git(lab / "drishti-app", "switch", "-q", "-c", "develop")
+    assert run(lab, "flip") == 1 and "is on develop" in capsys.readouterr().err
+
+
+def test_a_generator_that_writes_outside_its_files_stops(lab, capsys):
+    change(lab / "drishti-app", "gen.py", "open('ELSEWHERE.md','w').write('x')\n")
+    assert run(lab, "flip") == 1 and "wrote outside its files: ELSEWHERE.md" in capsys.readouterr().err
+
+
+def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements"):
+        repo(tmp_path / "from" / r, {"f": r}, "develop")
+    assert cut.main(["trees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "cut")]) == 0
+    assert git(tmp_path / "cut" / "other-name", "branch", "--show-current").strip() == "t1/cut" and (tmp_path / "cut" / "drishti-elements").is_symlink()
+
+
+def test_the_shipped_table_is_whole():
+    t = tomllib.loads((ROOT / "drill" / "cut-i12.toml").read_text(encoding="utf-8"))
+    used = {v for e in t["edit"] for k in ("text", "find", "put", "sub") for v in re.findall(r"@([A-Za-z]+)@", e.get(k, ""))} - {"DATE"}
+    assert used <= set(t["versions"]) and set(t["names"]) >= used - {"elements", "apidev"}
+    assert {e["repo"] for k in ("edit", "run", "stays") for e in t[k]} <= set(t["repos"])
+    assert all(("text" in e) + ("find" in e and "put" in e) + ("regex" in e and "sub" in e) == 1 and e["files"] and e["count"] for e in t["edit"])
+    assert set(t["pom-properties"].values()) | set(t["pom-groups"].values()) <= set(t["versions"])
+    assert [s["name"] for s in t["later"]][:2] == ["compile-chain", "wheels"] and all(s["why"] for s in t["stays"])
+
+
+def test_the_script_never_pushes_or_tags():
+    text = (ROOT / "drill" / "cut.py").read_text(encoding="utf-8")
+    assert not re.search(r', "(push|tag)"', text)
