@@ -6,7 +6,7 @@
 guide is the reference behind it: which IDE opens what, every launcher group, the command line that does the same, and what to do when
 something stops. Windows is shown; Linux and macOS are the same with `/` paths and `python3.13` instead of `py -3.13`.
 
-**You need:** a JDK 21 (for example `C:\Program Files\Java\jdk-21`), Python 3.13 with the `py` launcher, IntelliJ IDEA and PyCharm
+**You need:** a JDK 25 (for example `C:\Program Files\Java\jdk-25`), Python 3.13 with the `py` launcher, IntelliJ IDEA and PyCharm
 (Community editions are enough), the release's source zip and its wheel pack for your computer, and at least 20 GB free on the disk.
 Drishti never creates a Python environment and never installs packages: you install them once (section 3), setup only checks.
 
@@ -30,7 +30,7 @@ ones. IntelliJ IDEA may list PyCharm groups, under **Unknown** when it has no Py
 ## 2. Build everything (IntelliJ IDEA)
 
 1. **File → Open** the top `pom.xml`, **Open as Project**, **Trust Project**.
-2. **File → Project Structure → Project → SDK**: the JDK 21.
+2. **File → Project Structure → Project → SDK**: the JDK 25.
 3. Group **IntelliJ-platform-build** → **platform-clean-install** (Linux and macOS: **platform-clean-install (Linux, macOS)**) → **Run**.
    *You should see* `BUILD SUCCESS`; the server jar in `drishti\lib\` and the stock `.dmod` packages in `drishti\modules\` (an application, such as Drishti Banking or Drishti Genomics, is built and installed by its own guide, into its own folder).
 
@@ -59,7 +59,7 @@ server launchers use. In PyCharm, **PyCharm-console-setup → Drishti: setup** r
 1. **PyCharm:** **File → Open** `drishti\drishti-console`. If it offers to create an environment, **Cancel**. **Settings → Project →
    Python Interpreter → Add Interpreter → Add Local Interpreter → System Interpreter**: the `python.exe` setup named on its
    `drishti.python` line. Then **PyCharm-console-data → Drishti: build demo lakes** (first time only).
-2. **IntelliJ IDEA:** **File → Open** `drishti\pom.xml`, **Open as Project**, **New Window**, the same JDK 21. **IntelliJ-drishti-run →
+2. **IntelliJ IDEA:** **File → Open** `drishti\pom.xml`, **Open as Project**, **New Window**, the same JDK 25. **IntelliJ-drishti-run →
    Drishti: run server (demo)**. *You should see* `Started DrishtiApplication`.
 3. **PyCharm:** **PyCharm-console-run → Drishti: run console**. *You should see* `Uvicorn running on http://0.0.0.0:17480`.
 4. Browser: `http://localhost:17480`, sign in as `drishti-dev-admin` / `drishti-dev-admin123`, **Admin → Modules** lists the stock modules `market_data`, `reference_data`, `external_data` and `news_and_events`.

@@ -10,7 +10,7 @@ commands in step 4. Each step says what you should see. (`START_HERE_LINUX.md` a
 
 Ask your IT team to install these once, if they are not already there:
 
-- **Java 21** (a JDK), for example in `C:\Program Files\Java\jdk-21`, with `JAVA_HOME` set to that folder (or `java` on the PATH).
+- **Java 25** (a JDK), for example in `C:\Program Files\Java\jdk-25`, with `JAVA_HOME` set to that folder (or `java` on the PATH).
 - **Python 3.13** from python.org, with the **py launcher** (the standard installer includes it). Drishti uses this Python
   as it is: it never makes a virtual environment and never installs anything into it by itself. If Python is installed for all users under `C:\Program Files`,
   ask IT to run step 4 for you as an administrator, or use a Python installed just for you.
@@ -41,7 +41,7 @@ From the release page (<https://github.com/drishti-platform/drishti-platform/rel
 
 1. Start IntelliJ IDEA. **File → Open**, choose `C:\Users\<you>\IdeaProjects\drishti-platform\pom.xml`, then **Open as Project**.
    If IntelliJ asks whether to trust the project, click **Trust Project**.
-2. **File → Project Structure → Project → SDK**: choose the Java 21 folder (**Add SDK → JDK…** if it is not listed). Click **OK**.
+2. **File → Project Structure → Project → SDK**: choose the Java 25 folder (**Add SDK → JDK…** if it is not listed). Click **OK**.
 3. Wait until the progress bar at the bottom finishes (indexing). Then, at the top right, open the list of run configurations, choose
    **platform-clean-install** (folder **IntelliJ-platform-build**), and click the green **Run** arrow.
 4. Wait. It takes several minutes the first time.
@@ -86,7 +86,7 @@ for the two install commands, or add `--user` to them.
 ## 6. Start Drishti
 
 1. **The server (IntelliJ IDEA):** **File → Open**, choose `C:\Users\<you>\IdeaProjects\drishti-platform\drishti\pom.xml`, **Open as Project**, and choose
-   **New Window** when asked. Trust the project, pick the same Java 21 as in step 3, and wait for the progress bar. Choose
+   **New Window** when asked. Trust the project, pick the same Java 25 as in step 3, and wait for the progress bar. Choose
    **Drishti: run server (demo)** (folder **IntelliJ-drishti-run**) at the top right and click **Run**.
    *You should see* `Started DrishtiApplication` after a minute or so. Leave this window open.
 2. **The console (PyCharm):** choose **Drishti: run console** (folder **PyCharm-console-run**) and click **Run**.
@@ -137,7 +137,7 @@ Setup's `[FAIL]` lines, the ones people meet most:
 | `[FAIL] libraries … is not installed` or `… is installed, the requirement is …` | step 4's two install commands have not run in this Python | run them (step 4.2), then setup again |
 | `[FAIL] wheel pack … is still zipped` | the wheels zip was not unzipped | unzip it into `C:\Users\<you>\drishti-wheels` (step 2.2) |
 | `build all` in **Next steps** | the server is not built yet | step 3 (or `py -3.13 build_all.py --skip-tests`), then setup again |
-| `[FAIL] java …` | no Java 21, or an older one | install Java 21 and set `JAVA_HOME` |
+| `[FAIL] java …` | no Java 25, or an older one | install Java 25 and set `JAVA_HOME` |
 | a load or build answers *not enough free disk* | less than 20 GB free | free some space (or set `drishti.disk.min-free-gb=10` in `drishti-envs\dev.ini`) |
 
 Otherwise take a photo or screenshot of the whole window and send it to your Drishti contact. The step number above helps. More detail for
