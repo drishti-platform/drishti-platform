@@ -5,7 +5,7 @@
 
     python3 drill/fresh_start.py --zip drishti-everything-<release>-source.zip --work DIR --m2-seed DIR --python PY --java-home JDK [--only-framework] [--prepare-only]
 
---work is an empty folder; everything the run writes stays in it. It runs in a sandbox (bubblewrap) that stands for a new machine:
+--work is an empty folder; everything the run writes stays in it. It runs in a sandbox (util-linux: unshare, mount, setpriv) that stands for a new machine:
   home     the user's home folder is <work>/home: no checkout, settings folder, Maven repository or cache of this machine is there. Inside it the zip is unpacked in
            IdeaProjects/drishti-platform, as START_HERE_LINUX.md says.
   network  none (its own network with a loopback only), so its ports never meet this machine's.
@@ -87,23 +87,41 @@ def base_of(python: Path) -> Path:
     return Path(base)
 
 
-# a network of its own that leads nowhere (no route out), with one address besides loopback: the nodes of a cluster advertise the machine's address
-NETWORK = ["unshare", "--user", "--map-current-user", "--keep-caps", "--net", "sh", "-ec",
-           'ip link set lo up; ip link add eth0 type dummy; ip addr add 10.77.0.2/24 dev eth0; ip link set eth0 up; exec setpriv --ambient-caps=-all --inh-caps=-all "$@"', "network"]
+# the sandbox: the machine read only, HOME the rehearsal's folder, /home and /tmp empty otherwise, a layer over the interpreter's folder (what pip writes there is gone with it), and a
+# network that leads nowhere (no route out) with one address besides loopback: the nodes of a cluster advertise the machine's address. Made with util-linux, not bubblewrap: its
+# AppArmor profile takes from every program inside the right to a namespace of its own, and the Python engine's strict sandbox needs one.
+SANDBOX = r"""set -e
+home=$1 real=$2 base=$3; shift 3
+mount --make-rprivate /
+mount -t tmpfs tmpfs /mnt
+mkdir /mnt/home /mnt/base /mnt/up /mnt/work
+mount --rbind "$home" /mnt/home; mount --bind "$base" /mnt/base
+[ -z "$KEEP" ] || { mkdir /mnt/keep; mount --bind "$KEEP" /mnt/keep; }
+mount -o remount,bind,ro=recursive /
+mount -o remount,bind,rw /mnt; mount -o remount,bind,rw /mnt/home
+mount -t tmpfs tmpfs /tmp; mount -t tmpfs tmpfs /home
+mkdir -p "$real"; mount --rbind /mnt/home "$real"
+mkdir -p "$base"; mount -t overlay overlay -o lowerdir=/mnt/base,upperdir=/mnt/up,workdir=/mnt/work,userxattr "$base"
+[ -z "$KEEP" ] || { mkdir -p "$KEEP"; mount --bind /mnt/keep "$KEEP"; }
+umount -l /mnt/home
+ip link set lo up; ip link add eth0 type dummy; ip addr add 10.77.0.2/24 dev eth0; ip link set eth0 up
+cd "$real"; unset KEEP
+exec setpriv --ambient-caps=-all --inh-caps=-all bash -c '"$@" & wait $!' reaper "$@"
+"""
+
+
+def sandbox_possible() -> bool:
+    return shutil.which("setpriv") is not None and subprocess.run(["unshare", "--user", "--map-current-user", "--net", "--mount", "true"], capture_output=True).returncode == 0
 
 
 def sandbox(a, home: Path, inner: list[str]) -> list[str]:
     real = str(Path.home())
     base = base_of(a.python)
-    cmd = [*NETWORK, "bwrap", "--die-with-parent", "--unshare-pid", "--new-session", "--clearenv", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-           "--tmpfs", "/tmp", "--tmpfs", "/home", "--bind", str(home), real, "--overlay-src", str(base), "--tmp-overlay", str(base)]     # what pip writes there is gone with the sandbox
-    if not str(a.java_home).startswith(("/usr/", "/opt/")):
-        cmd += ["--ro-bind", str(a.java_home), str(a.java_home)]
     env = {"HOME": real, "USER": os.environ.get("USER", "user"), "PATH": f"{base}/bin:{a.java_home}/bin:/usr/bin:/bin", "JAVA_HOME": str(a.java_home), "LANG": "C.UTF-8", "TMPDIR": f"{real}/tmp",
-           "DRISHTI_ENVS": f"{real}/drishti-envs", "DRISHTI_PORT": str(a.server_port), "DRISHTI_CONSOLE_PORT": str(a.console_port)}
-    for k, v in env.items():
-        cmd += ["--setenv", k, v]
-    return [*cmd, "--chdir", real, str(base / "bin" / "python3.13"), f"{real}/fresh_start.py", "--inside", *inner]
+           "DRISHTI_ENVS": f"{real}/drishti-envs", "DRISHTI_PORT": str(a.server_port), "DRISHTI_CONSOLE_PORT": str(a.console_port),
+           "KEEP": "" if str(a.java_home).startswith(("/usr/", "/opt/")) else str(a.java_home)}                    # a JDK below the hidden home stays visible
+    return ["env", "-i", *(f"{k}={v}" for k, v in env.items()), "/usr/bin/unshare", "--user", "--map-current-user", "--keep-caps", "--net", "--mount", "--pid", "--fork", "--kill-child",
+            "--mount-proc", "/usr/bin/bash", "-c", SANDBOX, "sandbox", str(home), real, str(base), str(base / "bin" / "python3.13"), f"{real}/fresh_start.py", "--inside", *inner]
 
 
 def company_mirror(seed: Path, home: Path) -> None:
@@ -114,8 +132,8 @@ def company_mirror(seed: Path, home: Path) -> None:
 
 
 def prepare(a) -> Path:
-    if shutil.which("bwrap") is None:
-        raise Stop("bubblewrap (bwrap) is not installed: the run needs its sandbox")
+    if not sandbox_possible():
+        raise Stop("this machine lets no ordinary user make a namespace of their own (unshare --user --map-current-user --net --mount true): the run needs its sandbox")
     if {a.server_port, a.console_port} & TAKEN or a.server_port == a.console_port:
         raise Stop(f"ports {a.server_port} and {a.console_port}: give two free ones, none of {sorted(TAKEN)}")
     if a.work.exists() and any(a.work.iterdir()):

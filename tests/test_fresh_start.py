@@ -14,7 +14,7 @@ PLAIN = Path(sys.base_prefix) / "bin" / "python3.13"                          # 
 sys.path.insert(0, str(ROOT / "drill"))
 import fresh_start as F  # noqa: E402
 
-needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bubblewrap (bwrap) is not installed")
+needs_sandbox = pytest.mark.skipif(not F.sandbox_possible(), reason="this machine lets no ordinary user make a namespace")
 
 
 def make_zip(path, files, spoil=None):
@@ -62,7 +62,7 @@ def test_a_used_folder_the_owner_s_ports_and_a_changed_zip_are_refused(tmp_path,
         F.unpack(make_zip(tmp_path / "up.zip", {"../a.txt": (b"a", 0o644)}), tmp_path / "out")
 
 
-@needs_bwrap
+@needs_sandbox
 def test_the_sandbox_shows_the_rehearsal_s_home_only_no_network_and_no_variable_of_the_caller(tmp_path, monkeypatch):
     monkeypatch.setenv("DRISHTI_API_HOME", "/somewhere")
     a = F.argparse.Namespace(python=PLAIN, java_home=Path("/usr/lib/jvm/x"), server_port=28480, console_port=27480)
@@ -70,13 +70,15 @@ def test_the_sandbox_shows_the_rehearsal_s_home_only_no_network_and_no_variable_
     (home / "tmp").mkdir(parents=True)
     probe = "import os,socket; print(sorted(os.listdir(os.path.expanduser('~')))); print(sorted(k for k in os.environ if k.startswith('DRISHTI_'))); print([n for _, n in socket.if_nameindex()])\n" \
             "try: socket.create_connection(('192.0.2.1', 80), 3); print('connected')\nexcept TimeoutError: print('waits')\nexcept OSError: print('no way out')\n" \
-            "print([x.split()[1] for x in open('/proc/self/status') if x.startswith('CapEff')][0])"
+            "print([x.split()[1] for x in open('/proc/self/status') if x.startswith('CapEff')][0])\n" \
+            "import subprocess; print(subprocess.run(['unshare', '--user', '--net', 'true']).returncode)\n" \
+            "print(os.access('/usr', os.W_OK))"
     (home / "fresh_start.py").write_text(probe)
     out = subprocess.run(F.sandbox(a, home, []), capture_output=True, text=True, check=True).stdout.splitlines()
     shown = eval(out[0])
     assert {"fresh_start.py", "tmp"} <= set(shown) and not {"drishti-envs", ".m2", ".ssh", "Downloads"} & set(shown)
     assert eval(out[1]) == ["DRISHTI_CONSOLE_PORT", "DRISHTI_ENVS", "DRISHTI_PORT"] and eval(out[2]) == ["lo", "eth0"]
-    assert out[3] == "no way out" and int(out[4], 16) == 0                     # its one address leads nowhere, and the programs hold no right to change that
+    assert out[3] == "no way out" and int(out[4], 16) == 0 and out[5] == "0" and out[6] == "False"                     # its one address leads nowhere, and the programs hold no right to change that
 
 
 def test_the_guide_s_own_command_block_is_what_runs(tmp_path, monkeypatch):
