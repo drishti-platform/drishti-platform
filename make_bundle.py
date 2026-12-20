@@ -22,6 +22,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import evidence_check
 import platform_lib as pl
 
 TOP_FILES = ["README.md", "COMPATIBILITY.md", "platform.yaml", "platform_lib.py", "build_all.py", "pom.xml", "IDE_GUIDE.md", "START_HERE_WINDOWS.md", "START_HERE_WINDOWS.pdf", "START_HERE_LINUX.md", "START_HERE_LINUX.pdf", "START_HERE_MACOS.md", "START_HERE_MACOS.pdf", "LICENSE"]
@@ -64,9 +65,11 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
     target = out_dir / (f"{app['repo']}-{app['release']}-source.zip" if app else f"drishti-platform-{release}-source.zip")
     sums: list[tuple[str, str]] = []
     out_dir.mkdir(parents=True, exist_ok=True)
+    found: list[str] = []
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         def put(name: str, data: bytes, mode: int = 0o644) -> None:
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            found.extend(evidence_check.refuse([(name, data)]))
             info.external_attr = (mode & 0xFFFF) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, data)
@@ -99,6 +102,9 @@ def build(cfg: dict, release: str | None, parent: Path, out_dir: Path, app: dict
         if wheel:
             put(*wheel)
         z.writestr("SHA-256SUMS", "".join(f"{h}  {n}\n" for h, n in sorted(sums, key=lambda s: s[1])))
+    if found:                                                                  # an environment or a secret never leaves in a bundle
+        target.unlink()
+        raise pl.PlatformError("the bundle would hold an environment or a secret, nothing written: " + "; ".join(found[:5]))
     return target
 
 
