@@ -298,25 +298,38 @@ def cmd_flip(cut: Cut, a) -> int:
         print("\ndry run: all checks passed, nothing written. The flip would then run:\n  " + "\n  ".join(runs))
         return 0
     for name, repo, stages in plan:
-        for group, before, after in stages:
-            changed = [f for f in after if before[f] != after[f]]
-            for f in changed:
-                with open(repo / f, "w", encoding="utf-8", newline="") as h:
-                    h.write(after[f])
-            ran = cut.generate(name) if group == "versions" else []
-            if ran:
-                print(f"{name}: generated: {'; '.join(ran)}")
-            if a.commit and status(repo):
-                git(repo, "add", "-u")
-                new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
-                       if any(fnmatch.fnmatchcase(f, g) for r in cut.t.get("run", []) if r["repo"] == name for g in r.get("writes", []))]
-                if new:
-                    git(repo, "add", "--", *new)
-                if git(repo, "diff", "--cached", "--name-only").strip():
-                    git(repo, *AUTHOR, "commit", "-q", "-m", cut.message(name, group))
-                    print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
+        untracked = set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines())
+        try:
+            put(cut, a, name, repo, stages)
+        except Exception as e:
+            if a.commit:                                                      # the tracked files were clean at the start: only this run's work is taken back
+                git(repo, "reset", "-q", "--hard", "HEAD")
+                for f in set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines()) - untracked:
+                    (repo / f).unlink()
+                raise Stop(f"{e}\n{name} is as it was; the repositories before it have their commits. Put it right and run the same command again") from e
+            raise
     print("\nflipped; nothing pushed, nothing tagged. Next: cut.py later")
     return 0
+
+
+def put(cut: Cut, a, name: str, repo: Path, stages: list) -> None:
+    for group, before, after in stages:
+        changed = [f for f in after if before[f] != after[f]]
+        for f in changed:
+            with open(repo / f, "w", encoding="utf-8", newline="") as h:
+                h.write(after[f])
+        ran = cut.generate(name) if group == "versions" else []
+        if ran:
+            print(f"{name}: generated: {'; '.join(ran)}")
+        if a.commit and status(repo):
+            git(repo, "add", "-u")
+            new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
+                   if any(fnmatch.fnmatchcase(f, g) for r in cut.t.get("run", []) if r["repo"] == name for g in r.get("writes", []))]
+            if new:
+                git(repo, "add", "--", *new)
+            if git(repo, "diff", "--cached", "--name-only").strip():
+                git(repo, *AUTHOR, "commit", "-q", "-m", cut.message(name, group))
+                print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
 
 
 def cmd_check(cut: Cut) -> int:

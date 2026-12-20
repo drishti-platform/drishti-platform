@@ -18,7 +18,7 @@ apidev = ["0.12.0-SNAPSHOT", "1.0.0"]
 ai = ["0.9.1", "0.10.0"]
 engines = ["0.4.0", "0.5.0"]
 risk = ["0.4.0", "0.5.0"]
-elements = ["4.2.0", "4.2.0"]
+elements = ["4.1.0", "4.2.0"]
 framework = ["2.9.11.i11", "2.9.11.i12"]
 rupaka = ["0.11.0", "0.12.0"]
 banking = ["1.4.0", "1.5.0"]
@@ -81,6 +81,7 @@ drishti-platform = { dirs = ["drishti-platform"], own = "" }
 tools = "(?i)drishti[-_. ]tools|TOOLS_TAG"
 math = "(?i)drishti[-_. ]math|math-(core|bom|parent|arrow|native)"
 rachana = "(?i)rachana"
+elements = "(?i)elements"
 lake = "(?i)drishti[-_. ]lake|LAKE_TAG|lake\\.version|lake-(api|bom|io)"
 api = "(?i)drishti[-_. ]api|drishti[-_. ]client|drishti-module-parent|engine[-. ]api|engine\\.version|kernel-api"
 ai = "(?i)drishti[-_. ]ai\\b"
@@ -563,6 +564,26 @@ text = "repo: drishti-rachana\n    tag: v@rachana@"
 count = 1
 [[edit]]
 repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-elements\n    tag: v@elements@"
+count = 1
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/elements/v@elements@"
+count = "some"
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "drishti-elements/blob/v@elements@"
+count = "some"
+[[edit]]
+repo = "drishti"
+files = ["tools/domain_boundary.py"]
+text = "verbatim vendored Elements v@elements@ file"
+count = 1
+[[edit]]
+repo = "drishti"
 files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
 text = "products/rachana/v@rachana@"
 count = "some"
@@ -987,6 +1008,11 @@ cmd = "{py} make_compatibility.py"
 writes = ["COMPATIBILITY.md", "README.md"]
 
 # ---- a version that stays, with its reason (files, pattern of the line)
+[[stays]]
+repo = "drishti"
+files = ["tools/test_docs_consolidation.py"]
+line = "assert len\\(rows\\) =="
+why = "the comment tells how the count grew"
 [[stays]]
 repo = "drishti-rachana"
 files = ["README.md"]

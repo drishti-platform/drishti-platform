@@ -154,6 +154,15 @@ def test_a_generator_that_writes_outside_its_files_stops(lab, capsys):
     assert run(lab, "flip") == 1 and "wrote outside its files: ELSEWHERE.md" in capsys.readouterr().err
 
 
+def test_a_stop_while_committing_leaves_the_repository_as_it_was_and_the_same_command_goes_on(lab, capsys):
+    good = (lab / "drishti-app" / "gen.py").read_text()
+    change(lab / "drishti-app", "gen.py", "open('ELSEWHERE.md','w').write('x')\n")
+    assert run(lab, "flip", "--commit") == 1 and "is as it was" in capsys.readouterr().err
+    assert not git(lab / "drishti-app", "status", "--porcelain") and not (lab / "drishti-app" / "ELSEWHERE.md").exists()
+    change(lab / "drishti-app", "gen.py", good)
+    assert run(lab, "flip", "--commit") == 0 and "drishti-lib: has the cut's commit already" in capsys.readouterr().out
+
+
 def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):
     (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
     for r in ("drishti-lib", "drishti-app", "drishti-elements"):
