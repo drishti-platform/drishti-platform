@@ -288,7 +288,7 @@ def drillkit(root: Path, busy=(), jvms=()) -> None:
 def test_preflight_at_the_start_names_a_held_slot_a_ticket_and_a_foreign_jvm_and_passes_without_them(tmp_path):
     root, env = tmp_path / "r", {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}
     (tmp_path / "quiet").mkdir()
-    drillkit(root, ["heavy-2"], [(77, "java -jar /home/x/IdeaProjects/suci-app.jar"), (78, "/opt/idea-IU-263/jbr/bin/java -Xmx4g"), (79, "/x/JetBrains/Toolbox/java")])
+    drillkit(root, ["heavy-2"], [(77, "java -jar /home/x/IdeaProjects/other-app.jar"), (78, "/opt/idea-IU-263/jbr/bin/java -Xmx4g"), (79, "/x/JetBrains/Toolbox/java")])
     q = tmp_path / ".cache/drishti-lanes/queue"
     q.mkdir(parents=True)
     (q / f"5-1-{os.getpid()}").write_text("x")                                               # this process is in the stand-in's process list and is not the child's own
@@ -296,7 +296,7 @@ def test_preflight_at_the_start_names_a_held_slot_a_ticket_and_a_foreign_jvm_and
     assert list(got) == ["no heavy slot held", "no ticket queued", "no foreign JVM"]
     assert not got["no heavy slot held"][0] and "heavy-2" in got["no heavy slot held"][1] and not got["no foreign JVM"][0] and "pid 77" in got["no foreign JVM"][1]
     assert "pid 78" not in got["no foreign JVM"][1] and "pid 79" not in got["no foreign JVM"][1]                  # an IDE is none; a path under IdeaProjects is
-    assert {n: ok for n, ok, _ in preflight.quiet_rows({**env, "DRILL_ALLOW_JVM_RE": r"/IdeaProjects/suci-app\.jar$"}, root)}["no foreign JVM"]
+    assert {n: ok for n, ok, _ in preflight.quiet_rows({**env, "DRILL_ALLOW_JVM_RE": r"/IdeaProjects/other-app\.jar$"}, root)}["no foreign JVM"]
     drillkit(tmp_path / "quiet")
     (q / f"5-1-{os.getpid()}").rename(q / "5-1-999999999")                                   # a ticket of a dead process is none
     assert all(ok for _, ok, _ in preflight.quiet_rows(env, tmp_path / "quiet"))
@@ -466,6 +466,9 @@ def test_release_is_a_dry_run_by_default_tests_the_index_first_and_changes_nothi
     assert "status: pending" in (src / "drishti-platform" / "platform.yaml").read_text().split("  i99:\n")[1][:60]            # the clone's own row is untouched
     zips = list((tmp_path / "b" / "release-i99-dry" / "bundles").glob("*.zip"))
     assert any("everything-i99" in z.name for z in zips) and len(zips) == 2, zips
+    with zipfile.ZipFile(next(z for z in zips if "everything" in z.name)) as f:             # the whole released index, the drill kit and the scripts its README names
+        assert {f"drishti-platform/{n}" for n in ("clone_all.py", "make_bundle.py", "check_release.py", "quick.py", "drill/chain.sh", "tests/test_one.py")} <= set(f.namelist())
+        assert f.read("platform.yaml") == f.read("drishti-platform/platform.yaml")
     for z in zips:
         with zipfile.ZipFile(z) as f:
             assert {f"drishti/lib/wheels/{n}-{VERSION}-py3-none-any.whl" for n in ("drishti_lake", "drishti_client")} <= set(f.namelist()), z

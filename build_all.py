@@ -122,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     if not a.bundle and not a.release and not a.develop and is_bundle(pl.HERE):     # run from an unzipped source bundle: build what is beside this file
         a.bundle = pl.HERE
+    elif not a.bundle and not a.release and not a.develop and not (pl.HERE / ".git").exists() and is_bundle(pl.HERE.parent):     # the copy in the everything zip's drishti-platform/: the same build
+        a.bundle = pl.HERE.parent
     names = None
     try:
         if a.bundle:

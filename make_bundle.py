@@ -5,7 +5,7 @@ platform_lib.py, platform.yaml, COMPATIBILITY.md and SHA-256SUMS.
 
 python make_bundle.py --release i7b [--parent <folder>] [--out <folder>]
 python make_bundle.py --release i11.3 --everything [--profile <profile README>] [--extra <folder of built documents>]
-    drishti-everything-<release>-source.zip: every live repository at the row's pins + RELEASE.yaml, RELEASE_PAGE.md, DOCS.md (bundle_everything.py)
+    drishti-everything-<release>-source.zip: every live repository at the row's pins, this one included + RELEASE.yaml, RELEASE_PAGE.md, DOCS.md (bundle_everything.py)
 python make_bundle.py --application drishti.genomics [--app-release 0.1.0] [--parent <folder>] [--out <folder>]
     one domain application: the framework release it runs on (every repository at its tag, as above), the application's repository at its
     module tag, the repositories it pins itself (`requires:`, such as Drishti Risk), and application.yaml naming each pin. Writes <application repository>-<release>-source.zip (drishti-banking-1.1.0-source.zip).
@@ -127,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
             if a.application or not a.release:
                 raise pl.PlatformError("--everything needs --release <name> (and no --application)")
             import bundle_everything
+            release = pl.resolve_release(cfg, a.release)
+            if bundle_everything.index_changed(pl.HERE, release):
+                raise pl.PlatformError(f"{pl.HERE} differs from its commit of {release} (the tag, or HEAD while there is none): commit the changes or check that commit out, so that the zip holds the row it was built from")
             target = bundle_everything.build(cfg, pl.resolve_release(cfg, a.release), a.parent.resolve(), a.out.resolve(), a.profile, extra=a.extra)
             print(f"{target} ({target.stat().st_size} bytes)")
             return 0

@@ -49,6 +49,8 @@ mirror:
   r-old: retired
   r-app: the app
   r-pub: decks
+archived:
+  r-old: replaced by r-core
 releases:
   r2:
     status: released
@@ -99,8 +101,9 @@ def test_newest_row_of_the_real_platform_pins_every_live_repository():
     cfg = pl.load()
     newest = pl.resolve_release(cfg, "latest")
     items = pl.pinned(cfg, newest)
-    live = [r for r in cfg["mirror"] if r != next(iter(cfg["mirror"])) and r not in {s["repo"] for s in cfg["repos"].values() if "until" in s}]
-    assert set(live) <= {p["repo"] for p in items}                           # (a repository with until: that a row still pins, such as Risk, is pinned too)
+    live = [r for r in cfg["mirror"] if r != pl.index_repo(cfg) and r not in cfg["archived"]]
+    assert set(live) == {p["repo"] for p in items} and "drishti-risk" in live
+    assert pl.index_repo(cfg) == "drishti-platform" and set(cfg["archived"]) <= set(cfg["mirror"]) | {"drishti-rachana-libraries"}
     assert len(items) == len({p["repo"] for p in items}) >= 16
     row = cfg["releases"][newest]
     for p in items:
@@ -126,6 +129,99 @@ def test_everything_zip_has_every_repository_and_the_release_files(world, tmp_pa
         assert "r-core/docs/G.pdf" in z.read("DOCS.md").decode() and "r-pub/articles/x.md" in z.read("DOCS.md").decode()
         assert "r-app: {tag: v1.0.0, commit: " in z.read("RELEASE.yaml").decode()
         assert z.read("RELEASE_PAGE.md").decode().startswith("# Drishti Platform r2")
+
+
+def index_of(tmp_path, tag=None):
+    """An index repository of its own: this one's committed files; then one more commit when the release is tagged."""
+    from make_bundle import TOP_FILES
+    d = tmp_path / "index"
+    for f in [*TOP_FILES, "clone_all.py", "drill/chain.sh", "parent-run-configs/a.run.xml", "run-configs/b.run.xml", ".github/workflows/w.yml", ".gitignore"]:
+        (d / f).parent.mkdir(parents=True, exist_ok=True)
+        (d / f).write_text("committed " + f)
+    (d / "drill" / "chain.sh").chmod(0o755)
+    git(d, "init", "-q")
+    git(d, "add", "-A")
+    git(d, "commit", "-qm", "c")
+    if tag:
+        git(d, "tag", tag)
+        (d / "README.md").write_text("after the tag")
+        git(d, "commit", "-qam", "later")
+    return d
+
+
+@pytest.mark.parametrize("tag", [None, "r2"])
+def test_everything_zip_has_the_whole_index_once_and_its_top_files_from_the_same_commit(world, tmp_path, tag):
+    import hashlib
+    cfg, parent = world
+    index = index_of(tmp_path, tag)
+    (index / "build_all.py").write_text("not committed")
+    ref = subprocess.run(["git", "rev-parse", (tag or "HEAD") + "^{commit}"], cwd=index, capture_output=True, text=True).stdout.strip()
+    with zipfile.ZipFile(bundle_everything.build(cfg, "r2", parent, tmp_path / "out", index=index)) as z:
+        names = z.namelist()
+        tracked = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref], cwd=index, capture_output=True, text=True).stdout.splitlines()
+        assert {n for n in names if n.startswith("idx/")} == {"idx/" + n for n in tracked if not n.startswith(".git")} and "idx/clone_all.py" in names
+        assert len(names) == len(set(names))
+        for top, inner in (("README.md",) * 2, ("build_all.py",) * 2, ("pom.xml",) * 2, ("run-configs/a.run.xml", "parent-run-configs/a.run.xml")):
+            assert z.read(top) == z.read("idx/" + inner) == b"committed " + inner.encode()             # one version: the pinned commit's, never the working tree's
+        assert z.getinfo("idx/drill/chain.sh").external_attr >> 16 & 0o111                               # still executable
+        assert f"  idx: {{tag: r2, commit: {ref}}}" in z.read("RELEASE.yaml").decode()
+        sums = dict(reversed(l.split("  ", 1)) for l in z.read("SHA-256SUMS").decode().splitlines())
+        assert set(sums) == set(names) - {"SHA-256SUMS"} and all(hashlib.sha256(z.read(n)).hexdigest() == h for n, h in sums.items())
+        assert "idx/START_HERE" not in z.read("DOCS.md").decode() and "`START_HERE_LINUX.pdf`" in z.read("DOCS.md").decode()
+
+
+@pytest.mark.parametrize("gone", ["idx", "r-core", "r-app", "r-pub"])
+def test_everything_zip_fails_when_any_live_repository_has_no_files_in_it_the_index_included(world, tmp_path, monkeypatch, gone):
+    import io
+    import tarfile
+    import make_bundle
+    cfg, parent = world
+    index, real = index_of(tmp_path), make_bundle.archive
+    empty = io.BytesIO()
+    tarfile.open(fileobj=empty, mode="w").close()
+    monkeypatch.setattr(make_bundle, "archive", lambda folder, ref: empty.getvalue() if folder.name == gone.replace("idx", "index") else real(folder, ref))
+    with pytest.raises(pl.PlatformError, match=gone):
+        bundle_everything.build(cfg, "r2", parent, tmp_path / "out", index=index)
+    assert not list((tmp_path / "out").glob("*.zip"))
+
+
+def test_only_an_archived_repository_may_be_missing(world):
+    cfg, _ = world
+    assert pl.missing_live(cfg, {"r-core", "r-app", "r-pub"}) == ["idx"] and pl.missing_live(cfg, {"idx", "r-core", "r-app", "r-pub"}) == []
+    cfg["archived"] = {}
+    with pytest.raises(pl.PlatformError, match="r-old"):                     # until: alone excuses nothing
+        pl.pinned(cfg, "r2")
+
+
+def test_the_organisation_on_github_is_compared_with_the_list(world, monkeypatch):
+    cfg, _ = world
+    have = [{"name": n, "archived": n == "r-old"} for n in ("idx", "r-core", "r-old", "r-app", "r-pub", ".github")]
+    monkeypatch.setattr(check_release, "gh_get", lambda path: have)
+    assert check_release.organisation(cfg) == []
+    have.append({"name": "r-new", "archived": False})
+    have[2]["archived"] = False
+    have[3]["archived"] = True
+    text = "\n".join(check_release.organisation(cfg))
+    assert "r-new" in text and "r-old" in text and "r-app" in text
+    monkeypatch.setattr(check_release, "gh_get", lambda path: None)
+    assert "could not be read" in check_release.organisation(cfg)[0]         # no answer is never a pass
+
+
+def test_the_index_folder_inside_the_zip_builds_the_products_beside_it(tmp_path, monkeypatch, capsys):
+    import build_all
+    cfg = {"repos": {"one": {"repo": "r-one", "build_dir": "java", "install": True}}, "url_base": "x", "releases": {}}
+    for d in (tmp_path / "r-one" / "java", tmp_path / "drishti-platform"):
+        d.mkdir(parents=True)
+    (tmp_path / "r-one" / "java" / "mvnw").write_text("")
+    (tmp_path / "r-one" / "java" / "mvnw.cmd").write_text("")
+    for d in (tmp_path, tmp_path / "drishti-platform"):
+        (d / "platform.yaml").write_text("x")
+    monkeypatch.setattr(pl, "HERE", tmp_path / "drishti-platform")
+    monkeypatch.setattr(pl, "load", lambda path=None: cfg)
+    assert build_all.main(["--dry-run", "--skip-tests"]) == 0
+    assert str(tmp_path / "r-one" / "java") in capsys.readouterr().out
+    (tmp_path / "drishti-platform" / ".git").mkdir()                          # a clone of the index says which release, as before
+    assert build_all.main(["--dry-run", "--skip-tests"]) == 2
 
 
 def test_everything_zip_refuses_a_missing_clone_and_a_too_big_zip(world, tmp_path):

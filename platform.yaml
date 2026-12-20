@@ -101,7 +101,7 @@ repos:
 
 # Pinned by every release row besides repos: (key = the row key). kind: application (its own repository and releases, see applications:),
 # catalogue or publication (unversioned repositories: the release script tags their main with the release name, never moved).
-# live repositories = the mirror: list minus the index and the repositories a row no longer pins (until:); a release row must name a ref for each (tests/test_release_one_place.py).
+# live repositories = the mirror: list minus archived:; a release row must name a ref for each but the index (tests/test_release_one_place.py).
 extras:
   banking:
     repo: drishti-banking
@@ -134,7 +134,7 @@ extras:
 
 # The GitHub organisation as one folder: `python clone_all.py --mirror --parent <folder>` clones or updates every repository below
 # on main, side by side, so the folder looks exactly like https://github.com/drishti-platform (main of every repository is its latest
-# release). Name: what it is. Not listed: .github (the organisation page) and archived repositories.
+# release). Name: what it is. Not listed: .github (the organisation page). The first entry is the index. Every entry that is not under archived: is in the everything zip, complete.
 mirror:
   drishti-platform: the index (this repository)
   drishti: the framework
@@ -154,6 +154,11 @@ mirror:
   drishti-modules: the business module catalogue
   drishti-math: high-performance maths (first pinned release 0.2.0 in i11; the framework's drishti-compute uses it from i11)
   drishti-publication: decks, articles and posts (sources and built files); not a product, never built
+
+# Archived on GitHub: the only repositories a release row and the everything zip may lack. `python check_release.py --organisation` compares both lists with GitHub.
+archived:
+  drishti-engine: the engine API and kit of i9f and older; drishti-api replaces it
+  drishti-rachana-libraries: the Rachana fragment libraries of the first releases
 
 # Per release: the tag (or branch) of each repository. i8 names engine "develop": Drishti i8 was built against Drishti Engine
 # an untagged 0.1.0 snapshot and no tag was cut for it (the first tag is v0.1.0, used from i9a). tools and elements use their -ide3 tags,

@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 """drishti-everything-<release>-source.zip: EVERY live repository of the organisation at the release row's pins (framework, applications,
-module catalogue, publication), the index files, RELEASE.yaml (every pin with its commit id), RELEASE_PAGE.md, DOCS.md and SHA-256SUMS.
+module catalogue, publication) and the index itself, whole, as drishti-platform/; the index files a build needs at the top, RELEASE.yaml (every pin with its commit id), RELEASE_PAGE.md, DOCS.md and SHA-256SUMS.
 Called by make_bundle.py --everything. The layout is flat (one folder per repository beside build_all.py), as the published i11.2 and i11.3 zips.
-It fails, and writes nothing, when a live repository is missing from the release row or not cloned, when a documents path of DOCS.md is not
+The index is taken at its commit of the release (its tag, or HEAD while the tag does not exist), for the folder and for the top files alike: one version, never the working tree.
+It fails, and writes nothing, when a live repository (platform.yaml mirror: minus archived:) is missing from the release row, not cloned or not in the zip, when a documents path of DOCS.md is not
 in the zip, or when the zip is larger than the cap (GitHub's asset limit is 2 GiB)."""
 from __future__ import annotations
 
@@ -26,11 +27,22 @@ def commit(folder: Path, ref: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else "unknown"
 
 
-def release_yaml(cfg: dict, release: str, items: list[dict], parent: Path) -> str:
-    index = pl.HERE
+def index_ref(index: Path, release: str) -> str:
+    """The index commit of the release: its tag, or HEAD while the tag does not exist."""
+    at = commit(index, "refs/tags/" + release)
+    return at if at != "unknown" else commit(index, "HEAD")
+
+
+def index_changed(index: Path, release: str) -> bool:
+    """True when a tracked file of the index checkout is not the release commit's: the row that is read would not be the one in the zip."""
+    return subprocess.run(["git", "diff", "--quiet", index_ref(index, release), "--"], cwd=index, capture_output=True).returncode != 0
+
+
+def release_yaml(cfg: dict, release: str, items: list[dict], parent: Path, index: Path) -> str:
     lines = [f"repo: drishti-platform-{release} everything archive", f"release: {release}", f"index_tag: {release}",
              f"index_tag_commit: {commit(index, release)}", f"index_main_commit: {commit(index, 'HEAD')}", "repositories:"]
     lines += [f"  {p['repo']}: {{tag: {p['ref']}, commit: {commit(parent / p['repo'], p['ref'])}}}" for p in items]
+    lines.append(f"  {pl.index_repo(cfg)}: {{tag: {release}, commit: {index_ref(index, release)}}}")
     apps = [p for p in items if p["kind"] == "application"]
     if apps:
         lines.append("applications:")
@@ -40,29 +52,39 @@ def release_yaml(cfg: dict, release: str, items: list[dict], parent: Path) -> st
     return "\n".join(lines) + "\n"
 
 
-def docs_md(release: str, names: list[str], items: list[dict]) -> tuple[str, list[str]]:
-    """DOCS.md: every *.pdf / *.pptx member of the zip (and every publication *.md of articles/ and posts/) with its path. Returns (text, paths)."""
+def docs_md(release: str, names: list[str], items: list[dict], index: str) -> tuple[str, list[str]]:
+    """DOCS.md: every *.pdf / *.pptx member of the zip (and every publication *.md of articles/ and posts/) with its path; a document of the index that is at the top too,
+    once. Returns (text, paths)."""
+    names = [n for n in names if not (n.startswith(index + "/") and n[len(index) + 1:] in names)]
     pubs = tuple(p["repo"] + "/" for p in items if p["kind"] == "publication")
     paths = sorted(n for n in names if n.lower().endswith(page.DOC_SUFFIX) or (n.startswith(pubs) and n.endswith(".md") and ("/articles/" in n or "/posts/" in n)))
     return f"# Documents and publications in drishti-everything-{release}-source.zip\n\n" + "".join(f"- `{n}`\n" for n in paths), paths
 
 
-def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | None = None, cap: int = CAP, extra: Path | None = None) -> Path:
+def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | None = None, cap: int = CAP, extra: Path | None = None, index: Path | None = None) -> Path:
     from make_bundle import TOP_FILES, archive, keep_member, pinned_wheels          # imported late: make_bundle imports this module
     items = pl.pinned(cfg, release)                                               # raises when the row misses a live repository
     for p in items:
         if not (parent / p["repo"]).is_dir():
             raise pl.PlatformError(f"{parent / p['repo']} not found: run clone_all.py --release {release} first")
+    index, name_ix = index or pl.HERE, pl.index_repo(cfg)
     files: dict[str, tuple[bytes, int]] = {}
-    for p in items:
-        with tarfile.open(fileobj=io.BytesIO(archive(parent / p["repo"], p["ref"]))) as tar:
+    for repo, folder, ref in [*((p["repo"], parent / p["repo"], p["ref"]) for p in items), (name_ix, index, index_ref(index, release))]:
+        with tarfile.open(fileobj=io.BytesIO(archive(folder, ref))) as tar:
             for m in tar.getmembers():
                 if m.isfile() and keep_member(m.name):
-                    files[f"{p['repo']}/{m.name}"] = (tar.extractfile(m).read(), m.mode)
-    for f in TOP_FILES:
-        files[f] = ((pl.HERE / f).read_bytes(), 0o644)
-    for f in sorted((pl.HERE / "parent-run-configs").glob("*.run.xml")):
-        files["run-configs/" + f.name] = (f.read_bytes(), 0o644)
+                    files[f"{repo}/{m.name}"] = (tar.extractfile(m).read(), m.mode)
+    folders = {n.split("/", 1)[0] for n in files}
+    gone = sorted({r for r in [name_ix, *(p["repo"] for p in items)] if r not in folders} | set(pl.missing_live(cfg, folders)))
+    if gone:
+        raise pl.PlatformError(f"the everything zip would lack the live repositories: {', '.join(gone)}; nothing written")
+    for f in TOP_FILES:                                                             # where the build and the guides look for them: the same commit's, never a second version
+        if f"{name_ix}/{f}" not in files:
+            raise pl.PlatformError(f"{name_ix} has no {f} at {index_ref(index, release)}")
+        files[f] = (files[f"{name_ix}/{f}"][0], 0o644)
+    launchers = f"{name_ix}/parent-run-configs/"
+    for n in sorted(x for x in files if x.startswith(launchers) and x.endswith(".run.xml")):
+        files["run-configs/" + n[len(launchers):]] = (files[n][0], 0o644)
     for name, data in pinned_wheels(cfg, pl.refs_for(cfg, release, False), parent):
         files[name] = (data, 0o644)
     if profile:
@@ -70,9 +92,9 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | 
     if extra:                                                                       # built documents that are not committed
         for f in sorted(x for x in extra.rglob("*") if x.is_file()):
             files["docs-built/" + f.relative_to(extra).as_posix()] = (f.read_bytes(), 0o644)
-    files["RELEASE.yaml"] = (release_yaml(cfg, release, items, parent).encode(), 0o644)
+    files["RELEASE.yaml"] = (release_yaml(cfg, release, items, parent, index).encode(), 0o644)
     files["RELEASE_PAGE.md"] = (page.page(cfg, release, page.local_docs(parent, items)).encode(), 0o644)
-    text, paths = docs_md(release, list(files), items)
+    text, paths = docs_md(release, list(files), items, name_ix)
     absent = [n for n in paths if n not in files]
     if absent:
         raise pl.PlatformError("DOCS.md lists paths not in the zip: " + ", ".join(absent[:5]))
@@ -92,8 +114,7 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | 
             sums.append((hashlib.sha256(data).hexdigest(), name))
         z.writestr("SHA-256SUMS", "".join(f"{h}  {n}\n" for h, n in sorted(sums, key=lambda s: s[1])))
     size = target.stat().st_size
-    folders = {n.split("/", 1)[0] for n in files if "/" in n}
-    if size > cap or any(p["repo"] not in folders for p in items):
+    if size > cap:
         target.unlink()
-        raise pl.PlatformError(f"the everything zip is {size} bytes (cap {cap}) or lacks a repository; nothing written, nothing trimmed")
+        raise pl.PlatformError(f"the everything zip is {size} bytes (cap {cap}); nothing written, nothing trimmed")
     return target

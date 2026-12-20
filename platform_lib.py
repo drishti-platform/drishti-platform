@@ -250,14 +250,17 @@ def pinned(cfg: dict, release: str) -> list[dict]:
     for k, spec in cfg.get("extras", {}).items():
         if k in row:
             out.append({"key": k, "repo": spec["repo"], "ref": row[k], "kind": spec["kind"], "title": spec.get("title", spec["repo"]), "what": spec.get("what", ""), "app": spec.get("app")})
-    gone = missing_live(cfg, release, {p["repo"] for p in out})
+    gone = [r for r in missing_live(cfg, {p["repo"] for p in out}) if r != index_repo(cfg)]          # the index carries the row itself: its ref is the release's own name
     if gone:
         raise PlatformError(f"release '{release}' pins no ref for the live repositories: {', '.join(gone)} (add them to the row in platform.yaml)")
     return out
 
 
-def missing_live(cfg: dict, release: str, have: set[str]) -> list[str]:
-    """Live repositories (mirror: minus the index and the ones a row no longer pins, until:) that ``have`` does not contain."""
-    retired = {s["repo"] for s in cfg["repos"].values() if "until" in s}
-    index = next(iter(cfg["mirror"]))                                         # the first mirror entry is the index repository
-    return [r for r in cfg["mirror"] if r != index and r not in retired and r not in have]
+def index_repo(cfg: dict) -> str:
+    """The index repository's name: the first mirror: entry."""
+    return next(iter(cfg.get("mirror") or {"drishti-platform": ""}))
+
+
+def missing_live(cfg: dict, have: set[str]) -> list[str]:
+    """Live repositories (mirror: minus archived:, the index included) that ``have`` does not contain."""
+    return [r for r in cfg.get("mirror") or {} if r not in (cfg.get("archived") or {}) and r not in have]

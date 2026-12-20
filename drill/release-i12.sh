@@ -75,6 +75,7 @@ try:
 except pl.PlatformError as e: sys.exit(str(e))
 P
 while read -r d t k; do TAG[$d]=$t; KIND[$d]=$k; done < "$OUT/pins.txt"
+[ $MODE = dry ] || "$PY" "$IX/check_release.py" --organisation || stop "platform.yaml does not list the organisation's repositories as they are on GitHub: the everything zip would lack one"
 ( cd "$IX" && "$PY" make_compatibility.py && "$PY" make_compatibility.py --check && "$PY" make_start_here.py --check ) || stop "the index's generated files"
 ( cd "$IX" && "$PY" -m pytest -q -p no:cacheprovider tests ) > "$OUT/index-tests.log" 2>&1 || { tail -15 "$OUT/index-tests.log"; stop "the index tests are red on the released index ($OUT/index-tests.log)"; }
 tail -1 "$OUT/index-tests.log"

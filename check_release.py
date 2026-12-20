@@ -2,12 +2,13 @@
 # Drishti platform. Proprietary: see LICENSE.
 """Checks a PUBLISHED platform release on GitHub against platform.yaml. GET only: it never writes anything.
 
+python check_release.py --organisation        before a release: platform.yaml's mirror: and archived: lists against the organisation's repositories on GitHub
 python check_release.py --release i11.3 [--zip <local everything zip>] [--no-zip-listing] [--strict]
 
 FAIL (exit 1): the index release is missing, a draft or a prerelease; its title is not "Drishti Platform <r>"; it is the newest release of
 platform.yaml but not GitHub's Latest; the everything zip, the framework zip, SHA256SUMS.txt or RELEASE.yaml is missing; SHA256SUMS.txt lacks an
 asset or differs from GitHub's digest; RELEASE.yaml disagrees with the row; the everything zip (listed by HTTP range requests, nothing downloaded
-whole; or --zip) lacks a pinned repository, RELEASE.yaml or SHA-256SUMS; a link of the body does not resolve; a pinned tag does not exist.
+whole; or --zip) lacks a live repository, the index included, RELEASE.yaml or SHA-256SUMS; a link of the body does not resolve; a pinned tag does not exist.
 WARN (exit 0; --strict makes them FAIL): a product tag with no release page, a product page without the standard title or the footer, a pinned
 tag the body does not name, an asset the row does not expect. Standard library plus the `gh` command (GET).
 """
@@ -33,6 +34,18 @@ SUMS_EXEMPT = {"SHA256SUMS.txt", "bundles.shas"}      # bundles.shas: the retire
 def gh_get(path: str):
     r = subprocess.run(["gh", "api", path], capture_output=True, text=True)
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def organisation(cfg: dict) -> list[str]:
+    """Where platform.yaml's mirror: and archived: differ from the organisation on GitHub (.github aside). No answer is a difference, never a pass."""
+    repos = gh_get(f"orgs/{ORG}/repos?per_page=100")
+    if not isinstance(repos, list) or not repos:
+        return [f"the repositories of {ORG} could not be read from GitHub"]
+    live, old = set(cfg["mirror"]) - set(cfg["archived"]), set(cfg["archived"])
+    on = {r["name"]: r["archived"] for r in repos if r["name"] != ".github"}
+    return ([f"{n} is live on GitHub and not a live repository of platform.yaml (mirror:, archived:): the everything zip would lack it" for n in sorted(on) if not on[n] and n not in live]
+            + [f"{n} is a live repository of platform.yaml and {'archived' if n in on else 'not there'} on GitHub" for n in sorted(live) if on.get(n, True)]
+            + [f"{n} is archived in platform.yaml and not there on GitHub" for n in sorted(old) if n not in on])
 
 
 class RangeFile(io.RawIOBase):
@@ -113,9 +126,8 @@ def check_assets(cfg: dict, release: str, rel: dict, items: list[dict], r: Repor
             r.fail(f"the everything zip could not be listed: {e}")
             return
         folders = {n.split("/", 1)[0] for n in names if "/" in n}
-        for p in items:
-            if p["repo"] not in folders:
-                r.fail(f"the everything zip has no folder {p['repo']}")
+        for repo in sorted({p["repo"] for p in items} - folders | set(pl.missing_live(cfg, folders))):
+            r.fail(f"the everything zip has no folder {repo}")
         for need in ("RELEASE.yaml", "SHA-256SUMS", "build_all.py", "platform.yaml"):
             if need not in names:
                 r.fail(f"the everything zip has no {need}")
@@ -167,13 +179,20 @@ def check(cfg: dict, release: str, zip_path: Path | None = None, listing: bool =
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--release", required=True)
+    p.add_argument("--release")
+    p.add_argument("--organisation", action="store_true", help="only compare platform.yaml's lists of live and archived repositories with GitHub")
     p.add_argument("--zip", type=Path, help="a local copy of the everything zip to list instead of range requests")
     p.add_argument("--no-zip-listing", action="store_true")
     p.add_argument("--strict", action="store_true", help="warnings fail too")
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
+        if a.organisation:
+            bad = organisation(cfg)
+            print("\n".join("FAIL " + b for b in bad) or f"organisation: OK ({len(cfg['mirror']) - len(set(cfg['mirror']) & set(cfg['archived']))} live repositories, the index included)")
+            return 1 if bad else 0
+        if not a.release:
+            raise pl.PlatformError("give --release <name> (or --organisation)")
         release = pl.resolve_release(cfg, a.release)
         r = check(cfg, release, a.zip, not a.no_zip_listing)
     except pl.PlatformError as e:
