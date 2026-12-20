@@ -157,3 +157,10 @@ def test_a_jar_of_another_commit_or_of_a_changed_tree_or_without_its_file_stops_
         spoil()
         assert run(lab, "--dry-run") == 1 and word in capsys.readouterr().err
     assert not (lab / "drill").exists()
+
+
+def test_a_drill_in_stages_starts_without_the_server_jar_and_the_gate_is_owed(lab, capsys):
+    wave0.jar_stamp.stamp_of(lab / "src" / "drishti" / "lib" / wave0.jar_stamp.JAR).unlink()
+    assert run(lab) == 1 and not (lab / "drill").exists()
+    wave0.pf.load_env("t1")[0]["DRILL_STATE"] = str(lab / "state")
+    assert run(lab, "--gate-later") == 0 and "static gate OWED" in capsys.readouterr().out

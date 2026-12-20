@@ -155,6 +155,7 @@ for i in "${!LEGS[@]}"; do
   echo "== leg $leg start $(date '+%F %T')"; t0=$(date +%s)
   echo "$(date '+%F %T') leg $leg start free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
   stopf="$DRILL_LOG_DIR/disk-stop-$leg.flag"; rm -f "$stopf"; : > "$DRILL_LOG_DIR/leg-start-$leg.mark"
+  python3 "$HERE/stages.py" begin "$DRILL_LOG_DIR" "$DRILL_ROOT" "$leg"
   bash "$HERE/legs/$leg.sh" > "$DRILL_LOG_DIR/leg-$leg.log" 2>&1 & lpid=$!
   trap 'echo "chain: interrupted: stopping leg $leg (pid $lpid)" >&2; kill_tree "$lpid"; wait "$lpid" 2>/dev/null; exit 130' INT TERM
   lim=$(kill_min "$leg"); latef="$DRILL_LOG_DIR/late-$leg.flag"; rm -f "$latef"
@@ -170,6 +171,8 @@ for i in "${!LEGS[@]}"; do
   secs=$(( $(date +%s) - t0 ))
   if [ "$rc" = 0 ]; then skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark" || rc=1
   else skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark" >/dev/null || true; fi          # a red leg's skips are written too (skips-<leg>.txt); its rc stays
+  # the commits this leg ran on: a drill in stages is judged leg by leg against the final commits (stages.py judge)
+  python3 "$HERE/stages.py" end "$DRILL_LOG_DIR" "$DRILL_ROOT" "$leg" "$rc" || { [ "$rc" != 0 ] || rc=1; }
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$leg" "$SHAS" "$rc" "$secs" >> "$JOURNAL"
   python3 "$IDX/quick.py" metric --tier 3 --repository drishti-platform --lane "chain-$leg" --run-s "$secs" --rc "$rc" >/dev/null 2>&1 || true
   echo "== leg $leg end $(date '+%F %T') rc=$rc ${secs}s (log $DRILL_LOG_DIR/leg-$leg.log)"

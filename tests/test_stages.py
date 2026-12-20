@@ -1,0 +1,103 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+"""drill/stages.py: a leg counts for the final commits only when nothing it reads has changed since it ran."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "drill"))
+import stages  # noqa: E402
+
+REPOS = sorted({r for leg in stages.READS for r in stages.reads(leg)})
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(d, name):
+    (d / name).parent.mkdir(parents=True, exist_ok=True)
+    (d / name).write_text(name + str(len(git(d, "log", "--oneline")) if (d / ".git" / "refs" / "heads").exists() and list((d / ".git" / "refs" / "heads").iterdir()) else ""))
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", name)
+
+
+@pytest.fixture
+def lab(tmp_path):
+    root, logs = tmp_path / "root", tmp_path / "base" / "spine"
+    logs.mkdir(parents=True)
+    for r in REPOS:
+        (root / r).mkdir(parents=True)
+        git(root / r, "init", "-q")
+        commit(root / r, "f.txt")
+    for leg in stages.LEGS:
+        assert stages.begin(logs, root, leg) == 0 and stages.end(logs, root, leg, 0) == 0
+    return root, logs
+
+
+def verdict(lab, capsys, *, docs_ok=False):
+    root, logs = lab
+    capsys.readouterr()
+    rc = stages.judge(logs.parent, root, stages.commits(root), docs_ok)
+    out = capsys.readouterr().out.splitlines()
+    return rc, {x.split()[1].rstrip(":") for x in out if x.startswith("RED")}
+
+
+def test_every_leg_says_what_it_reads():
+    assert set(stages.READS) == set(stages.LEGS)
+    assert all((ROOT / p).is_file() for leg in stages.LEGS for p in stages.reads(leg)["drishti-platform"])
+
+
+def test_green_on_the_final_commits(lab, capsys):
+    assert verdict(lab, capsys) == (0, set())
+
+
+@pytest.mark.parametrize("repo, name, red", [
+    ("drishti-banking", "modules/banking/java/A.java", {"rupaka", "app1"}),
+    ("drishti-banking", "testdata/market-risk/x.gz", {"libs", "rupaka", "app1"}),
+    ("drishti-rupaka", "tools/app.py", {"rupaka", "on", "app1"}),
+    ("drishti-rupaka", "console-plugin/rupaka/routes/a.py", set(stages.LEGS) - {"libs", "extras"}),
+    ("drishti-genui-sample", "a.py", {"extras"}),
+    ("drishti", "kernel/A.java", set(stages.LEGS) - {"libs", "extras"}),
+    ("drishti-rachana", "a.java", set(stages.LEGS)),
+    ("drishti-platform", "drill/legs/app1.sh", {"app1"}),
+    ("drishti-platform", "README.md", set()),
+])
+def test_a_change_after_the_run_makes_the_legs_red_that_read_it(lab, capsys, repo, name, red):
+    commit(lab[0] / repo, name)
+    assert verdict(lab, capsys) == (int(bool(red)), red)
+
+
+def test_documents_alone_count_only_when_allowed(lab, capsys):
+    commit(lab[0] / "drishti-genomics", "docs/a.md")
+    assert verdict(lab, capsys) == (1, {"app2"})
+    assert verdict(lab, capsys, docs_ok=True) == (0, set())
+
+
+def test_a_red_or_missing_leg_and_a_clone_off_the_final_commit_are_red(lab, capsys):
+    root, logs = lab
+    f = logs / "legs-shas.jsonl"
+    f.write_text("\n".join(x for x in f.read_text().splitlines() if json.loads(x)["leg"] != "ai") + "\n")
+    stages.begin(logs, root, "on")
+    assert stages.end(logs, root, "on", 7) == 0
+    assert verdict(lab, capsys) == (1, {"ai", "on"})
+    final = {**stages.commits(root), "drishti-risk": "0" * 40}
+    with pytest.raises(SystemExit):
+        stages.judge(logs.parent, root, final, False)
+    assert "RED  drishti-risk" in capsys.readouterr().out
+
+
+def test_a_clone_that_moves_under_its_leg_is_red_and_one_it_does_not_read_may_move(lab, capsys):
+    root, logs = lab
+    stages.begin(logs, root, "extras")
+    commit(root / "drishti-banking", "a")
+    assert stages.end(logs, root, "extras", 0) == 0
+    stages.begin(logs, root, "extras")
+    commit(root / "drishti-genui-sample", "a")
+    assert stages.end(logs, root, "extras", 0) == 1
+    stages.begin(logs, root, "app2")
+    (root / "drishti-genomics" / "f.txt").write_text("changed")
+    assert stages.end(logs, root, "app2", 0) == 1 and "holds changed files" in capsys.readouterr().out

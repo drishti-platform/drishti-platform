@@ -137,3 +137,70 @@ def test_a_module_is_made_from_the_sdks_own_template_with_the_values_of_the_guid
                 "-DarchetypeRepository=file://$PWD/sdk/repo -DgroupId=com.e.greet -DartifactId=greet -Dpackage=com.e.greet")
     assert (r.fw / "greet" / "module.yaml").read_text() == "id: greet\nkind: GREET\nversion: 0.1.0\n"
     assert (r.fw / "greet" / "java" / "greet" / "src" / "main" / "java" / "com" / "e" / "greet" / "A.java").read_text() == "package com.e.greet;\n"
+
+
+def engine_jar(path, eid, version, product):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(f"META-INF/drishti-engine/{eid}.engine.yaml", f"engine: 1\nid: {eid}\nversion: {version}\nproduct: {product}\n")
+    return path
+
+
+@pytest.fixture
+def production_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda c: tmp_path))
+    r = F.Run(28480, 27480)
+    r.logs.mkdir()
+    (tmp_path / "drishti-envs").mkdir()
+    (tmp_path / "drishti-envs" / "dev.ini").write_text("drishti.home=/x\ndrishti.python=/py/bin/python3.13\n")
+    (tmp_path / "banking.ini").write_text("[banking]\ndrishti.distribution=/d.yaml\n")
+    schema = r.fw / "kernel/drishti-identity/src/main/resources/db"
+    schema.mkdir(parents=True)
+    (schema / "schema-sqlite.sql").write_text("CREATE TABLE IF NOT EXISTS drishti_user (name TEXT);")
+    engine_jar(r.fw / "lib/engines/engine-plain-1.jar", "plain", "0.5.0", "drishti-platform")
+    jar = engine_jar(tmp_path / "app/engines/risk-1.jar", "market-risk", "0.2.9", "drishti-risk-market")
+    return r, jar
+
+
+def test_the_production_site_holds_what_the_standard_asks_and_nothing_of_the_demo(production_home, tmp_path):
+    r, jar = production_home
+    kit = r.top / "drishti-risk/java/m/target/kit/market-risk"
+    kit.mkdir(parents=True)
+    (kit / "risk-1.jar.certificate.json").write_text("{}")
+    site, env = r.production_site(tmp_path / "app", tmp_path / "banking.ini")
+    base = (site / "base.ini").read_text()
+    for line in ("drishti.profile=production", "drishti.engine-lib.trust=pinned", "drishti.production.tls=proxy", "drishti.python=/py/bin/python3.13", f"drishti.site.dir={site}"):
+        assert line in base.splitlines()
+    assert not any(str(x).startswith(str(r.fw)) for x in (site, tmp_path / "production/data"))
+    assert "request-seconds" not in base and "answers" not in base                                  # the limits stay as shipped
+    pin = (site / "engines/market-risk.yaml").read_text()
+    assert hashlib.sha384(jar.read_bytes()).hexdigest() in pin and 'version: "0.2.9"' in pin
+    assert (jar.parent / "risk-1.jar.certificate.json").is_file() and not (site / "engines/plain.yaml").exists()
+    assert "drishti-risk-market" in (site / "licence.yaml").read_text() and "engine-plain-1.jar" in r.tsv.read_text()
+    given = dict(x.split("=", 1) for x in env.read_text().splitlines())
+    assert env.stat().st_mode & 0o777 == 0o600 and len(given["DRISHTI_TOKEN_SECRET"]) == 64 and given["DRISHTI_SEED_USERNAME"] != "drishti-dev-admin"
+    assert given["DRISHTI_SEED_PASSWORD"] not in r.tsv.read_text()
+    with F.sqlite3.connect(tmp_path / "production/data/identity/drishti.db") as db:
+        assert db.execute("select count(*) from drishti_user").fetchone() == (0,)
+
+
+def test_a_build_without_an_engine_certificate_is_told(production_home, tmp_path):
+    with pytest.raises(F.Stop, match="no engine certificate"):
+        production_home[0].production_site(tmp_path / "app", tmp_path / "banking.ini")
+
+
+def test_the_var_answer_waits_while_the_date_is_prepared_and_a_wrong_or_missing_figure_is_red(production_home, tmp_path, monkeypatch):
+    r, _ = production_home
+    (tmp_path / "a.yaml").write_text("      get: /m/banking/api/var/scope?scope=BANK\n        - {label: VaR, field: var, equals: 167}\n        - {label: ES, field: es, equals: 210}\n")
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+
+    def says(*answers):
+        left = list(answers)
+        monkeypatch.setattr(r, "ask", lambda port, path, headers=None, form=None: left.pop(0))
+    says((503, {"retry-after": "2"}, "{}"), (200, {}, '{"var": 167.2, "es": 209.9}'))
+    r.production_var(tmp_path / "a.yaml", {})
+    assert "after 1 of 'preparing'" in r.tsv.read_text()
+    for answer in ((200, {}, '{"var": 168, "es": 210}'), (200, {}, '{"es": 210}'), (504, {}, "the engine's limit"), (200, {}, "<html>")):
+        says(answer)
+        with pytest.raises(F.Stop, match="production-var"):
+            r.production_var(tmp_path / "a.yaml", {})

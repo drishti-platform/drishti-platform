@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """Wave 0 of the drill: everything the legs start from, made from the cut's commits. Run before drill/parallel.sh.
 
-    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--jar FILE] [--dry-run] [--compile-libs]
+    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--jar FILE] [--gate-later] [--dry-run] [--compile-libs]
 
 1. Clones   DRILL_ROOT/<folder>, one per line of --shas (folder repository branch commit [version], the file release-i12.sh reads), detached at the commit,
             made from the checkouts in --from (no network); origin is the checkout's own remote. The platform engines go to drishti-engines,
@@ -16,6 +16,7 @@
 6. Static   drill/static_gate.py: every generated file current, every static rule green, on these clones, with --jar (default: the server jar the checkout in --from
             has built, whose file .build.json beside the jar must name the commit, a clean tree and this jar: wave 0 stops before anything is made when it does not).
             Red here = do not start the drill. Logs in DRILL_STATE/static-gate/logs.
+            --gate-later: a drill in stages starts before its server jar is built. The gate is then OWED, and the command that runs it is printed.
 
 --compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
 repository then holds our libraries already, which step 2 refuses in the real one). The Maven builds are heavy: run the command in a slot of drill/heavy.sh.
@@ -183,6 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from", dest="source", required=True, type=Path, help="the folder with a full checkout per repository")
     ap.add_argument("--m2-seed", required=True, type=Path, help="a Maven repository, read only")
     ap.add_argument("--wheels", type=Path)
+    ap.add_argument("--gate-later", action="store_true", help="a drill in stages: no server jar yet, the static gate is owed")
     ap.add_argument("--dry-run", action="store_true", help="every check, nothing made")
     ap.add_argument("--jar", type=Path, help="the server jar built from the same commit, for the static gate (default: lib/drishti-server-exec.jar of the framework's checkout under --from)")
     ap.add_argument("--compile-libs", action="store_true", help="then compile every library of leg libs, no test run")
@@ -204,10 +206,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {sha[:12]} {'is there' if there else 'from ' + str(src)}")
         print(f"root {root}\nMaven repository {m2} from {a.m2_seed}, without {OURS}\nwheels {', '.join(w.name for w in wheels)}")
         jar = a.jar or fw / "lib" / jar_stamp.JAR
-        why = jar_stamp.judge(jar, git(fw, "rev-parse", shas["drishti"] + "^{commit}"))
-        if why:
-            raise Stop(why)
-        print(f"server jar for the static gate: {jar}, built from {shas['drishti'][:12]}")
+        if not a.gate_later:
+            why = jar_stamp.judge(jar, git(fw, "rev-parse", shas["drishti"] + "^{commit}"))
+            if why:
+                raise Stop(why)
+            print(f"server jar for the static gate: {jar}, built from {shas['drishti'][:12]}")
         if a.dry_run:
             print("dry run: every check passed, nothing made")
             return 0
@@ -228,7 +231,10 @@ def main(argv: list[str] | None = None) -> int:
         build(env, root, m2)
         print("wave 0 is made. The check of what the legs need:", flush=True)
         rc = pf.main(["--release", a.release])
-        rc = static_gate(env, jar) or rc
+        if a.gate_later:
+            print(f"static gate OWED: python3 {HERE / 'static_gate.py'} --root {root} --work {Path(env['DRILL_STATE']) / 'static-gate'} --jar <the server jar built from {shas['drishti'][:12]}>")
+        else:
+            rc = static_gate(env, jar) or rc
         return (compile_libs(env) or rc) if a.compile_libs else rc
     except (Stop, subprocess.CalledProcessError) as e:
         print(f"STOP: {e}", file=sys.stderr)

@@ -16,18 +16,23 @@
 Steps (one log each in <work>/home/logs, the summary in fresh-start.tsv there): the command block of START_HERE_LINUX.md, "Without an IDE", read from the zip and run line by line as it
 stands; status, acceptance, home page, stop; then each application as its own DEPLOYMENT_GUIDE.md says, built, installed into its own folder, started, checked and stopped: Genomics, Rupaka (with a
 Python table's answer), Banking (with its demo lake, the acceptance figures and the VAR BANK page). No step gets an option that no guide names.
+Last, Banking once more under the production profile (drishti.profile=production), a site and a data folder of their own outside the release, with what PRODUCTION_STANDARD.md and the
+OPERATIONS_GUIDE.md's production part ask for: own secrets, a first administrator, the licence files, pinned engines, a prepared identity database. Health, sign-in, one VaR answer, stop.
 The first failure stops the run with exit 1 (what was started is stopped first; leaving the sandbox ends every process of it). Linux only, standard library only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import http.cookiejar
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -443,6 +448,130 @@ class Run:
         self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
                  secret=True, want="VaR 99%")                                                                                    # Banking's own check, not the kernel's alone
         self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
+        self.production("banking", app_home, envs, here / "modules" / "banking" / "tests" / "banking.acceptance.yaml")
+
+
+    # ---- the production profile
+    def engine_pins(self, site: Path, folders: list[Path], certificates: list[Path]) -> tuple[list[str], list[str], set[str]]:
+        """Rule P7, trust pinned: each engine JAR with its kit certificate beside it, its version and SHA-384 in the site's engine file. (engines pinned, JARs the build made no
+        certificate for, the licence products)."""
+        pinned, without, products = [], [], set()
+        found = {c.name: c for top in certificates for c in top.rglob("*.jar.certificate.json")}
+        for jar in sorted(j for d in folders for j in d.glob("*.jar")):
+            cert = found.get(f"{jar.name}.certificate.json")
+            if not cert:
+                without.append(jar.name)
+                continue
+            with zipfile.ZipFile(jar) as z:
+                said = [z.read(n).decode() for n in z.namelist() if n.startswith("META-INF/drishti-engine/") and n.endswith(".engine.yaml")]
+            shutil.copy(cert, jar.parent)
+            digest = hashlib.sha384(jar.read_bytes()).hexdigest()
+            for text in said:
+                eid, version, product = (re.search(rf"(?m)^{k}:\s*\"?([\w.-]+)", text)[1] for k in ("id", "version", "product"))
+                (site / "engines").mkdir(exist_ok=True)
+                (site / "engines" / f"{eid}.yaml").write_text(f'drishti:\n  engines:\n    {eid}:\n      engine: {{ version: "{version}", sha384: "{digest}" }}\n', encoding="utf-8")
+                pinned.append(eid)
+                products.add(product)
+        return pinned, without, products
+
+    def production_site(self, app_home: Path, app_ini: Path) -> tuple[Path, Path]:
+        """The site folder and the data folder of a production server, as the guides describe them: (site, secrets file). Nothing of the demo profile is in them."""
+        top, site, data = self.home / "production", self.home / "production" / "etc", self.home / "production" / "data"
+        (site / "access").mkdir(parents=True)
+        (data / "identity").mkdir(parents=True)
+        dev = (self.home / "drishti-envs" / "dev.ini").read_text(encoding="utf-8")
+        same = [line for k in ("drishti.java.home", "drishti.python") for line in re.findall(rf"(?m)^{re.escape(k)}\s*=.*$", dev)]
+        (site / "base.ini").write_text("\n".join([
+            "[roots]", "drishti.profile=production", "drishti.production.tls=proxy", f"drishti.home={self.fw}", *same, f"drishti.site.dir={site}", f"drishti.data.dir={data}",
+            "drishti.engine-lib.trust=pinned", f"lake.var.official.root={top}/official", f"lake.ccr.official.root={top}/official",
+            "[lake.demo]", f"root={self.fw}/data/delta/demo",
+            "[console.backend]", f"url=http://127.0.0.1:{self.server}", ""]), encoding="utf-8")
+        shutil.copy(app_ini, site / app_ini.name)
+        pinned, without, products = self.engine_pins(site, [self.fw / "lib" / "engines", app_home / "engines"], [self.top / "drishti-risk" / "java", self.top / "drishti-platform-engines"])
+        (site / "licence.yaml").write_text(f"licence:\n  customer: Fresh start\n  products: [ {', '.join(sorted(products))} ]\n", encoding="utf-8")
+        (site / "access" / "licence.yaml").write_text('licence:\n  customer: Fresh start\n  modules: [ "*" ]\n', encoding="utf-8")
+        db = sqlite3.connect(data / "identity" / "drishti.db")                             # rule U1: the server only compares the schema; the administrator runs the release's file
+        db.executescript((self.fw / "kernel" / "drishti-identity" / "src" / "main" / "resources" / "db" / "schema-sqlite.sql").read_text(encoding="utf-8"))
+        db.close()
+        env = site / "secrets.env"
+        env.touch(0o600)
+        env.write_text("".join(f"{k}={v}\n" for k, v in {
+            **{k: secrets.token_hex(32) for k in ("DRISHTI_TOKEN_SECRET", "DRISHTI_SESSION_SECRET")},
+            "DRISHTI_SEED_ADMIN": "true", "DRISHTI_SEED_USERNAME": "first-administrator", "DRISHTI_SEED_PASSWORD": f"a1-{secrets.token_hex(12)}",
+            "DRISHTI_SECURITY_ENABLED": "true", "DRISHTI_DEMO_ENABLED": "false", "SERVER_ADDRESS": "127.0.0.1", "DRISHTI_AUTH_ENABLED": "true", "DRISHTI_CONSOLE_HOST": "127.0.0.1",
+        }.items()), encoding="utf-8")
+        self.note("production-site", int(not pinned), 0, f"engines pinned: {', '.join(pinned) or 'none'}; no kit certificate, so off: {', '.join(without) or 'none'}")
+        if not pinned:
+            raise Stop("production-site: the build left no engine certificate, so no engine runs under trust pinned")
+        return site, env
+
+    def ask(self, port: int, path: str, headers: dict | None = None, form: dict | None = None) -> tuple[int, dict, str]:
+        """One request to this machine, no redirect followed: (status, headers, body). The session cookie is Secure, so the caller hands it on, as the proxy that ends TLS does."""
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=300)
+        try:
+            c.request("POST" if form is not None else "GET", path, urllib.parse.urlencode(form) if form is not None else None,
+                      {**({"Content-Type": "application/x-www-form-urlencoded"} if form is not None else {}), **(headers or {})})
+            r = c.getresponse()
+            return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read().decode("utf-8", "replace")
+        except OSError as e:
+            return 0, {}, str(e)
+        finally:
+            c.close()
+
+    def right(self, name: str, good: bool, t0: float, text: str) -> None:
+        self.note(name, int(not good), time.time() - t0, text)
+        if not good:
+            raise Stop(f"{name}: {text}")
+
+    def production(self, name: str, app_home: Path, envs: Path, acceptance: Path) -> None:
+        """One start under the production profile by the launcher: no demo option, no development secret, every limit as shipped."""
+        site, env_file = self.production_site(app_home, envs / f"{name}.ini")
+        given = dict(line.split("=", 1) for line in env_file.read_text(encoding="utf-8").splitlines())
+        run = {"DRISHTI_ENVS": str(site), "DRISHTI_CONSOLE__PLUGINS__DIRS": str(app_home / "console-plugins")}
+        self.step("production-setup", self.drishti("setup", "--settings", f"{site}/base.ini", "--data-dir", self.home / "production" / "data"), self.fw, run)
+        self.up = (self.drishti("stop", "all", app=name), run)
+        for what, more in (("server", ["--heap", "4g"]), ("console", [])):                   # 4 GB: deploy/jvm/server-service.args, the guide's shipped starting point
+            said = self.step(f"production-start-{what}", self.drishti("start", what, "--background", "--env-file", env_file, *more, app=name), self.fw, run)
+            if "DEVELOPMENT secrets" in said:
+                raise Stop(f"production-start-{what}: it took the development secrets")
+        for where, port, path, want in (("live", self.server, "/actuator/health/liveness", 200), ("ready", self.server, "/actuator/health/readiness", 200),
+                                        ("console-ready", self.console, "/readyz", 200), ("closed", self.server, "/api/v1/sources", 401)):
+            t0 = time.time()
+            code, _, body = self.ask(port, path)
+            self.right(f"production-{where}", code == want, t0, f"HTTP {code} (wanted {want}) {body[:160]}")
+        t0 = time.time()
+        code, _, _ = self.ask(self.console, "/login", form={"user": "drishti-dev-admin", "password": "drishti-dev-admin123", "next": "/"})
+        self.right("production-no-built-in-administrator", code == 401, t0, f"HTTP {code} (wanted 401)")
+        t0 = time.time()
+        code, h, _ = self.ask(self.console, "/login", form={"user": given["DRISHTI_SEED_USERNAME"], "password": given["DRISHTI_SEED_PASSWORD"], "next": "/"})
+        cookie = h.get("set-cookie", "")
+        self.right("production-sign-in", code == 303 and "/login" not in h.get("location", "") and "secure" in cookie.lower(), t0,
+                   f"HTTP {code} to {h.get('location', '-')}, cookie {'Secure' if 'secure' in cookie.lower() else 'not Secure or none'}")
+        self.production_var(acceptance, {"Cookie": cookie.split(";", 1)[0]})
+        self.stop("production-stop")
+
+    def production_var(self, acceptance: Path, signed: dict, wait: int = 300) -> None:
+        """The application's own acceptance question, asked as a page asks it: while the server says it prepares the date (503), again after the pause it names."""
+        text, t0, again = acceptance.read_text(encoding="utf-8"), time.time(), 0
+        path = re.search(r"(?m)^\s*get:\s*(\S+)", text)[1]
+        want = {f: int(v) for f, v in re.findall(r"field:\s*(\w+),\s*equals:\s*(\d+)", text)}
+        while True:
+            asked = time.time()
+            code, h, body = self.ask(self.console, path, signed)
+            if code != 503 or time.time() - t0 > wait:
+                break
+            again += 1
+            pause = h.get("retry-after", "")
+            time.sleep(min(int(pause), 15) if pause.isdigit() else 2)
+        last = time.time() - asked
+        (self.logs / "production-var.json").write_text(body, encoding="utf-8")
+        try:
+            got = json.loads(body) if code == 200 else {}
+        except ValueError:
+            got = {}
+        good = bool(want) and all(isinstance(got.get(f), (int, float)) and round(got[f]) == v for f, v in want.items())
+        self.right("production-var", good, t0, f"HTTP {code}, {', '.join(f'{f} {got.get(f)} (wanted {v})' for f, v in want.items())}, the answer in {last:.1f} s after {again} of 'preparing'"
+                   + ("" if good else f": {body[:400]}"))
 
 
 def inside(a) -> int:

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+"""A drill in stages: every leg notes the commits it ran on, and the end judges them against the final commits.
+
+  drill/stages.py begin <logs> <root> <leg>        (chain.sh) the commit of every clone at the leg's start
+  drill/stages.py end   <logs> <root> <leg> <rc>   (chain.sh) one line in <logs>/legs-shas.jsonl; rc 1 when a clone the leg reads moved, or held changed files, meanwhile
+  drill/stages.py judge <base> <root> <shas> [--docs-ok]
+        <shas> is the cut's file (folder repository branch commit). For each leg the LAST line of <base>/*/legs-shas.jsonl counts: it is green, and every
+        repository the leg reads (READS) is at the final commit, or differs from it only outside the paths the leg reads. A difference in documents alone
+        (*.md, docs/) is named, and is red without --docs-ok. rc 0 = every leg is green for the final commits."""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from run_id import LEGS, commits
+
+ALL = ("",)
+_BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
+_LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
+# the framework's own tests read the Rupaka checkout beside it: its console part, its controllers and its pages' tests
+_FW = {**_LIBS, "drishti": ALL, "drishti-rupaka": ("console-plugin", "modules")}
+_KIT = ("drill/chain.sh", "drill/drill.env", "drill/legs/lib.sh")
+#: leg -> repository -> the paths the leg reads there ("" = all of it). A repository that is not named is not read
+READS = {
+    "libs": {**_LIBS, "drishti-banking": ("testdata/market-risk", "testdata/counterparty-risk", "modules/banking/packs/market-risk")},
+    "extras": {**_BASE, "drishti-genui-sample": ALL},
+    **{x: _FW for x in ("framework", "homes", "stores", "p1b", "ai", "cluster")},
+    "app2": {**_FW, "drishti-genomics": ALL},
+    "rupaka": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
+    "on": {**_FW, "drishti-rupaka": ALL},
+    "app1": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
+}
+
+
+def reads(leg: str) -> dict[str, tuple[str, ...]]:
+    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh")}
+
+
+def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
+
+
+def begin(logs: Path, root: Path, leg: str) -> int:
+    (logs / f"leg-start-{leg}.shas").write_text(json.dumps({"at": time.strftime("%F %T"), "commits": commits(root)}), encoding="utf-8")
+    return 0
+
+
+def end(logs: Path, root: Path, leg: str, rc: int) -> int:
+    was, now, bad = json.loads((logs / f"leg-start-{leg}.shas").read_text(encoding="utf-8")), commits(root), []
+    for r in reads(leg):
+        if was["commits"].get(r) != now.get(r):
+            bad.append(f"{r} moved from {str(was['commits'].get(r))[:10]} to {str(now.get(r))[:10]}")
+        elif r in now and (ch := git(root / r, "status", "--porcelain", "--untracked-files=no").stdout.split("\n")[0]):
+            bad.append(f"{r} holds changed files ({ch.strip()})")
+    line = {"leg": leg, "rc": rc or (1 if bad else 0), "start": was["at"], "end": time.strftime("%F %T"), "commits": was["commits"], "bad": bad}
+    with (logs / "legs-shas.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+    for b in bad:
+        print(f"== leg {leg}: {b} while it ran: it proves no commit")
+    return 1 if bad else 0
+
+
+def changed(repo: Path, a: str, b: str, paths: tuple[str, ...]) -> list[str]:
+    r = git(repo, "diff", "--name-only", "--no-renames", a, b, "--", *(p for p in paths if p))
+    if r.returncode:
+        raise SystemExit(f"{repo}: git cannot compare {a[:10]} with {b[:10]}: {r.stderr.strip()[-200:]}")
+    return r.stdout.split("\n")[:-1]
+
+
+def is_doc(path: str) -> bool:
+    return path.endswith(".md") or path.startswith("docs/")
+
+
+def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool) -> int:
+    last, red = {}, 0
+    rows = [json.loads(x) for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
+    for row in sorted(rows, key=lambda r: r["end"]):
+        last[row["leg"]] = row
+    here = commits(root)
+    for r, sha in final.items():
+        if here.get(r) != sha:
+            print(f"RED  {r}: the clone is at {str(here.get(r))[:10]}, the final commit is {sha[:10]}")
+            red = 1
+    for leg in LEGS:
+        row = last.get(leg)
+        if not row or row["rc"] != 0:
+            print(f"RED  {leg}: {'rc ' + str(row['rc']) if row else 'not run'}")
+            red = 1
+            continue
+        code, docs = [], []
+        for r, paths in reads(leg).items():
+            a, b = row["commits"].get(r), final.get(r)
+            if not a or not b:
+                code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
+            elif a != b:
+                files = changed(root / r, a, b, paths)
+                for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
+                    if some:
+                        into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
+        bad = bool(code) or (bool(docs) and not docs_ok)
+        red |= bad
+        print(f"{'RED ' if bad else 'OK  '} {leg} {row['end']}" + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else ""))
+    return int(red)
+
+
+def main(a: list[str]) -> int:
+    if a[0] == "begin":
+        return begin(Path(a[1]), Path(a[2]), a[3])
+    if a[0] == "end":
+        return end(Path(a[1]), Path(a[2]), a[3], int(a[4]))
+    if a[0] == "judge":
+        from wave0 import read_shas                     # here only: begin and end, which the chain calls, need nothing but git
+        return judge(Path(a[1]), Path(a[2]), read_shas(Path(a[3])), "--docs-ok" in a)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
