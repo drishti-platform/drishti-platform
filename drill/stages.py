@@ -118,7 +118,7 @@ def decided(root: Path, repo: str, a: str, b: str, leg: str) -> set[str]:
     return set()
 
 
-def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[str], list[str]]:
+def moved(root: Path, row: dict, leg: str, final: dict[str, str], decisions_count: bool = True) -> tuple[list[str], list[str]]:
     """What changed between the commits of a run and the final ones, in what the leg reads: (code, documents)."""
     code, docs = [], []
     for r, paths in reads(leg).items():
@@ -126,7 +126,7 @@ def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[
         if not a or not b:
             code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
         elif a != b:
-            named = decided(root, r, a, b, leg)
+            named = decided(root, r, a, b, leg) if decisions_count else set()
             files = [f for f in changed(root / r, a, b, paths) if f not in named]
             for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
                 if some:
@@ -190,10 +190,10 @@ APP1_NUMBER = ("modules/banking/engines/market-risk.yaml", "${DRISHTI_MARKET_RIS
 APP1_KNOWN = (f"{APP1_TEST}.theShippedLimitLetsTheSameBuildEndAndItIsMadeOnce", "names its nodes by their own value (ids: leaf)")
 
 
-def reports(folder: Path) -> dict[str, tuple[str, str]]:
+def reports(folder: Path, names: str = "TEST-*.xml") -> dict[str, tuple[str, str]]:
     """The tests of a folder of JUnit reports: class.method -> (passed, red or skipped; a red one's words)."""
     out = {}
-    for f in sorted(folder.glob("TEST-*.xml")):
+    for f in sorted(folder.glob(names)):
         for t in ET.parse(f).getroot().iter("testcase"):
             bad = next((x for x in (t.find("failure"), t.find("error")) if x is not None), None)
             out[f"{t.get('classname')}.{t.get('name')}"] = ("red", f"{bad.get('message') or ''} {bad.text or ''}") if bad is not None else ("skipped" if t.find("skipped") is not None else "passed", "")
@@ -209,6 +209,25 @@ def one_number(repo: Path, a: str, b: str) -> bool:
     return was.count(old) == 1 and now == was.replace(old, new)
 
 
+#: the two browser tests that stay red in i12, known limitations (the lead, 2026-12-20), each only with these words of its report: the label of a masked name (no name reaches the reader), and
+#: the drill-down from a year to its quarters (the server refuses it, as i11.3 did)
+_CROSS = "tests.console.test_rupaka_reports_cross_browser."
+APP1_BROWSER_KNOWN = {_CROSS + "test_an_analyst_sees_the_masked_name_as_dots_and_the_report_says_it_is_masked": "assert ['\u2013'] == ['Restricted']",
+                      _CROSS + "test_the_ladder_drills_from_year_to_quarter_and_the_legs_matrix_has_totals": "Page.wait_for_function: Timeout 30000ms exceeded"}
+
+
+def junit_file(f: Path) -> dict[str, tuple[str, str]]:
+    """The tests of one JUnit report: class.method -> (passed, red or skipped; a red one's words); {} without the file."""
+    return reports(f.parent, f.name) if f.is_file() else {}
+
+
+def console_tests_only(repo: Path, a: str, b: str) -> bool:
+    """From a to b only documents and the console's own tests changed: nothing a Java class or a package reads."""
+    if not a or not b or git(repo, "cat-file", "-e", f"{a}^{{commit}}").returncode:
+        return False
+    return all(is_doc(f) or f.startswith("tests/console/") for f in changed(repo, a, b, ALL))
+
+
 def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok: bool) -> tuple[list[str], list[str], list[str]]:
     """What a red app1 has open: (the reds settled by name, the known red, the items nobody settled). Its evidence is in <base>/apps/proof-legs: app1-parts.jsonl (the journal of its parts), app1-it (the
     reports of the integration tests and their log), app1-classes (the reports of the corrected class, and `commit`: the commit of Banking it ran on). Its lake, console and browser parts ran whole after the legs, on the final commits: app1-final.jsonl (their
@@ -220,6 +239,7 @@ def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok:
     key = [x for x in lines if x["part"] == "build"][-1]["key"] if any(x["part"] == "build" for x in lines) else ""
     part = {x["part"]: x["outcome"] for x in lines if x["key"] == key}
     open_ = [f"part {p}: {part.get(p, 'not run')}" for p in APP1_PARTS if part.get(p) != "passed"]
+    good, known = [], []
     later, where = at / "app1-final.jsonl", at / "app1-final.commits"
     if later.is_file() and where.is_file():
         rows = [json.loads(x) for x in later.read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -229,10 +249,22 @@ def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok:
         code, docs = moved(root, {"commits": json.loads(where.read_text(encoding="utf-8"))}, "app1", final)
         open_ += [f"its console and browser parts ran on other commits: {x}" for x in code + ([] if docs_ok else docs)]
         for p in ("console", "browser"):
-            f = at / f"app1-final.{p}.xml"
-            tests = list(ET.parse(f).getroot().iter("testcase")) if f.is_file() else []
-            if not tests or any(t.find("failure") is not None or t.find("error") is not None for t in tests):
-                open_.append(f"part {p} on the final commits: {'no tests' if not tests else 'a red test'} in its report")
+            tests, again = (junit_file(at / f"app1-final.{p}{x}.xml") for x in ("", ".again"))
+            if not tests or not set(again) <= set(tests):
+                open_.append(f"part {p} on the final commits: {'no tests in its report' if not tests else 'its repeat holds tests the whole run did not have'}")
+            if p == "browser" and again:                             # the files with a red test, whole, on the final commits (their tests were corrected)
+                files = {t.rpartition(".")[0] for t, (o, _) in tests.items() if o == "red"}
+                open_ += [f"part browser: {t} is missing in the repeat of its file" for t in tests if t.rpartition(".")[0] in files and t not in again]
+                at2 = at / "app1-final.browser.again.commits"
+                code, docs = moved(root, {"commits": json.loads(at2.read_text(encoding="utf-8")) if at2.is_file() else {}}, "app1", final, decisions_count=False)
+                open_ += [f"the repeat of the browser files ran on other commits: {x}" for x in code + ([] if docs_ok else docs)]
+            for t, (o, words) in {**tests, **again}.items():
+                if o == "red" and p == "browser" and t in APP1_BROWSER_KNOWN and APP1_BROWSER_KNOWN[t] in words:
+                    known.append(f"RED {t}: {APP1_BROWSER_KNOWN[t]}")
+                elif o == "red" or (tests.get(t, ("",))[0] == "red" and o != "passed"):
+                    open_.append(f"part {p} on the final commits: red: {t}")
+                elif tests.get(t, ("",))[0] == "red":
+                    good.append(f"{p} part: {t} red in the whole run, green again")
     else:
         open_.append("its lake, console and browser parts on the final commits: not run")
     ran, again = reports(at / "app1-it"), reports(at / "app1-classes")
@@ -244,7 +276,6 @@ def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok:
         open_.append("the integration tests are red without a red test")
     open_ += [f"skipped: {t}" for t, (o, _) in ran.items() if o == "skipped"]
     sha = (at / "app1-classes/commit").read_text(encoding="utf-8").strip() if (at / "app1-classes/commit").is_file() else ""
-    good = []
     start = row["commits"].get("drishti-banking", "")
     if not start or not banking or not one_number(root / "drishti-banking", start, banking):
         open_.append(f"drishti-banking {start[:10]}..{banking[:10]}: the product changes more, or other, than {APP1_NUMBER[2]}")
@@ -253,8 +284,9 @@ def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok:
     have = {t.rpartition(".")[0].rpartition(".")[2] for t in again}
     open_ += [f"class {c} did not run by itself on drishti-banking {banking[:10]}" for c in APP1_CLASSES if c not in have]
     still = {t: words for t, (o, words) in again.items() if o != "passed"}             # the corrected run: every test of the class green, but for the known one with its words
-    known = [f"RED {t}: {APP1_KNOWN[1]}" for t, words in still.items() if t == APP1_KNOWN[0] and again[t][0] == "red" and APP1_KNOWN[1] in words]
-    whole = sha == banking and len(known) == len(still) and {t for t in ran if t.startswith(APP1_TEST + ".")} <= set(again)
+    late = [f"RED {t}: {APP1_KNOWN[1]}" for t, words in still.items() if t == APP1_KNOWN[0] and again[t][0] == "red" and APP1_KNOWN[1] in words]
+    known += late
+    whole = console_tests_only(root / "drishti-banking", sha, banking) and len(late) == len(still) and {t for t in ran if t.startswith(APP1_TEST + ".")} <= set(again)
     for t, words in reds.items():
         if t.rpartition(".")[0] == APP1_TEST and APP1_WORDS in words and whole:
             good += [f"{t}: {APP1_WORDS}; green corrected on drishti-banking {sha[:10]}"] if t not in still else []

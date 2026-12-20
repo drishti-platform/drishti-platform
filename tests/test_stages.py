@@ -200,7 +200,7 @@ def junit(folder, cls, tests):
 
 
 @pytest.mark.parametrize("what, rc", [
-    ("settled", 0), ("settled but for the known one", 0), ("another corrected test red with the known words", 1), ("a corrected test left out", 1), ("another number", 1), ("two numbers", 1), ("another product file", 1), ("the golden did not run on the last pack", 1), ("the golden red on the last pack", 1), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the browser part red", 1), ("a red test in the browser report", 1), ("no console report", 1), ("the console part on another commit", 1), ("the console part never ran on the finals", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
+    ("settled", 0), ("settled but for the known one", 0), ("another corrected test red with the known words", 1), ("a corrected test left out", 1), ("another number", 1), ("two numbers", 1), ("another product file", 1), ("the golden did not run on the last pack", 1), ("the golden red on the last pack", 1), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the browser part red", 1), ("a red test in the browser report", 1), ("a browser red green again", 0), ("a browser red red again", 1), ("a browser red skipped again", 1), ("another test green again", 1), ("a browser red green again on another commit", 1), ("a file not repeated whole", 1), ("the known browser red", 0), ("the known browser red with other words", 1), ("no console report", 1), ("the console part on another commit", 1), ("the console part never ran on the finals", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
     ("corrected on another commit", 1), ("no corrected run", 1), ("a report missing", 1), ("a skipped integration test", 1), ("no evidence", 1), ("a clone moved while it ran", 1)])
 def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(lab, capsys, monkeypatch, what, rc):
     root, logs = lab
@@ -253,12 +253,23 @@ def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(l
         (at / "app1-final.commits").write_text(json.dumps(at_))
         for p in ("console", "browser"):
             if (p, what) != ("console", "no console report"):
-                junit(at / "x", p, {"t": "boom" if (p, what) == ("browser", "a red test in the browser report") else None})
+                junit(at / "x", p, {"t": "boom" if p == "browser" and ("browser red" in what or what in ("a red test in the browser report", "another test green again")) else None})
                 (at / f"x/TEST-{p}.xml").rename(at / f"app1-final.{p}.xml")
+        kb, kbw = next(iter(stages.APP1_BROWSER_KNOWN.items()))
+        if "again" in what or what in ("a file not repeated whole", "the known browser red", "the known browser red with other words"):
+            known = "the known" in what
+            cls, name = kb.rsplit(".", 1) if known else ("browser", "t")
+            junit(at / "x", cls, {name: kbw.replace("'", "&apos;") if known else "boom", "v": None})
+            (at / f"x/TEST-{cls}.xml").rename(at / "app1-final.browser.xml")
+            junit(at / "x", cls, {"u" if what == "another test green again" else name: {"a browser red red again": "boom", "a browser red skipped again": "skipped", "the known browser red": kbw.replace("'", "&apos;"),
+                                  "the known browser red with other words": "a name was shown"}.get(what), **({} if what == "a file not repeated whole" else {"v": None})})
+            (at / f"x/TEST-{cls}.xml").rename(at / "app1-final.browser.again.xml")
+            (at / "app1-final.browser.again.commits").write_text(json.dumps({**stages.commits(root), **({"drishti-banking": was} if what.endswith("again on another commit") else {})}))
     capsys.readouterr()
     assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
     out = capsys.readouterr().out
-    assert (stages.APP1_KNOWN_HEADING in out and f"app1: RED {stages.APP1_KNOWN[0]}" in out) == (what == "settled but for the known one")
+    assert (f"app1: RED {stages.APP1_KNOWN[0]}" in out) == (what == "settled but for the known one")
+    assert (f"app1: RED {next(iter(stages.APP1_BROWSER_KNOWN))}" in out) == (what == "the known browser red")
     assert (stages.APP1_HEADING in out) == (rc == 0) and "OK   app1" not in out and (rc == 0 or "RED  app1" in out)
 
 
