@@ -3,8 +3,9 @@
 """Build drishti-platform-<release>-wheels-<target>-py<NN>.zip: every Python wheel the Drishti console needs on one platform and
 Python version (its requirements.txt at the release tag, plus the wheels Drishti pins, Lake and the Drishti API, and their dependencies), README.txt and SHA256SUMS.
 
-python make_wheels.py --release i7c --parent <folder> --out <folder> [--target windows-x64|linux-x64|macos-arm64|macos-x64|all] [--python 3.13]
-Needs the repositories cloned in the parent folder (clone_all.py), pip, uv and network access to PyPI. Use on the offline machine:
+python make_wheels.py --release i7c --parent <folder> --out <folder> [--target windows-x64|linux-x64|macos-arm64|macos-x64|all] [--python 3.13] [--wheels-from <folder>]
+Needs the repositories cloned in the parent folder (clone_all.py), pip, uv and network access to PyPI. With --wheels-from, no network: the third-party wheels come from an earlier release's
+packs in that folder (each file checked against its pack's SHA256SUMS, Drishti's own wheels left out); a requirement or pin of this release that they do not cover is refused. Use on the offline machine:
     py tools\\drishti.py setup --system --wheels <unzipped folder or the zip>
 """
 from __future__ import annotations
@@ -61,7 +62,25 @@ def pip_command() -> list[str]:
     raise pl.PlatformError("pip is not available for this Python (install pip, or uv)")
 
 
-def pip_download(requirements: list[str], dest: Path, target: str, python: str) -> None:
+def earlier_wheels(folder: Path, target: str, python: str, into: Path) -> Path:
+    """The third-party wheels of the one earlier pack for this target, every file equal to its line in the pack's SHA256SUMS; Drishti's own are left out."""
+    found = sorted(folder.glob(f"drishti-platform-*-wheels-{target}-py{python.replace('.', '')}.zip"))
+    if len(found) != 1:
+        raise pl.PlatformError(f"{folder} must hold one wheels pack for {target} / Python {python}, it holds {len(found)}")
+    into.mkdir(parents=True)
+    with zipfile.ZipFile(found[0]) as z:
+        sums = dict(reversed(line.split("  ", 1)) for line in z.read("SHA256SUMS").decode().splitlines())
+        held = {n for n in z.namelist() if n.endswith(".whl")}
+        wrong = sorted((held ^ set(sums)) | {n for n in held & set(sums) if hashlib.sha256(z.read(n)).hexdigest() != sums[n]})
+        if wrong:
+            raise pl.PlatformError(f"{found[0].name}: not as its SHA256SUMS says: {', '.join(wrong[:5])}")
+        for n in sorted(held):
+            if not n.lower().startswith("drishti"):
+                (into / n).write_bytes(z.read(n))
+    return into
+
+
+def pip_download(requirements: list[str], dest: Path, target: str, python: str, links: Path | None = None) -> None:
     """pip download of binary wheels only, for the target's platform tags; refuses in words when a requirement has none. Drishti's own packages are given as wheel FILES: pip then
     asks the index for no name of ours (a name asked for there is published, and could be registered by anyone). One that is named with no file beside it is refused."""
     given = {re.split(r"-\d", Path(r).name)[0].replace("_", "-").lower() for r in requirements if r.endswith(".whl")}
@@ -73,6 +92,8 @@ def pip_download(requirements: list[str], dest: Path, target: str, python: str) 
     abi = "cp" + python.replace(".", "")
     cmd = [*pip_command(), "download", "--only-binary=:all:", "--python-version", python, "--implementation", "cp",
            "--abi", abi, "-d", str(dest), "--disable-pip-version-check", "--no-input"]
+    if links:
+        cmd += ["--no-index", "--find-links", str(links)]
     for tag in PLATFORMS[target]:
         cmd += ["--platform", tag]
     cmd += requirements
@@ -84,7 +105,7 @@ def pip_download(requirements: list[str], dest: Path, target: str, python: str) 
         raise pl.PlatformError(f"no binary wheel for {target} / Python {python}: {what}")
 
 
-def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str, python: str, own_dir: Path | None = None) -> Path:
+def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str, python: str, own_dir: Path | None = None, wheels_from: Path | None = None) -> Path:
     refs = pl.refs_for(cfg, release, False)
     drishti = parent / cfg["repos"]["drishti"]["repo"]
     if not drishti.is_dir():
@@ -101,7 +122,8 @@ def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str,
         wheels.mkdir()
         for w in own:
             (wheels / w.name).write_bytes(w.read_bytes())
-        pip_download([*(str(wheels / w.name) for w in own), "-r", str(work / "requirements.txt"), "-r", str(work / "lock-pins.txt")], wheels, target, python)
+        pip_download([*(str(wheels / w.name) for w in own), "-r", str(work / "requirements.txt"), "-r", str(work / "lock-pins.txt")], wheels, target, python,
+                     earlier_wheels(wheels_from, target, python, work / "earlier") if wheels_from else None)
         files = sorted(wheels.glob("*.whl"))
         sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files)
         readme = README.format(release=release, target=target, python=python, tags=", ".join(PLATFORMS[target]), own=", ".join(w.name for w in own),
@@ -124,13 +146,13 @@ def build_one(cfg: dict, release: str, parent: Path, out_dir: Path, target: str,
     return zpath
 
 
-def build(cfg: dict, release: str, parent: Path, out_dir: Path, targets: list[str], python: str) -> list[Path]:
+def build(cfg: dict, release: str, parent: Path, out_dir: Path, targets: list[str], python: str, wheels_from: Path | None = None) -> list[Path]:
     if not python.replace(".", "").isdigit() or python.count(".") != 1:
         raise pl.PlatformError(f"--python must look like 3.13, not '{python}'")
     refs = pl.refs_for(cfg, release, False)
     with tempfile.TemporaryDirectory() as tmp:                                # Drishti's own wheels are built once for all targets
         pl.build_pinned_wheels(cfg, refs, parent, Path(tmp))
-        return [build_one(cfg, release, parent, out_dir, t, python, Path(tmp)) for t in targets]
+        return [build_one(cfg, release, parent, out_dir, t, python, Path(tmp), wheels_from) for t in targets]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -140,10 +162,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=Path.cwd())
     p.add_argument("--target", default="all", choices=[*PLATFORMS, "all"])
     p.add_argument("--python", default="3.13")
+    p.add_argument("--wheels-from", type=Path, help="no network: the third-party wheels come from an earlier release's packs in this folder")
     a = p.parse_args(argv)
     targets = list(PLATFORMS) if a.target == "all" else [a.target]
     try:
-        zips = build(pl.load(), pl.resolve_release(pl.load(), a.release), a.parent.resolve(), a.out.resolve(), targets, a.python)
+        zips = build(pl.load(), pl.resolve_release(pl.load(), a.release), a.parent.resolve(), a.out.resolve(), targets, a.python,
+                     a.wheels_from.resolve() if a.wheels_from else None)
     except pl.PlatformError as e:
         return pl.fail(e)
     for z in zips:
