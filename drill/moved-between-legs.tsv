@@ -27,6 +27,11 @@ drishti-rupaka	e5c3ddafacc83633d5d9bf487ecf021f8c7bf07e	8ab0ad49d16d698ee7e37d83
 drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report-board.js
 drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/static/js/drishti_rupaka-report.js
 drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83077b80d630513047	on	console-plugin/rupaka/tests/test_live_in_turn.py
-# 2026-12-20, drishti-banking: two test classes corrected (a data version read as an amount; quotes written round placeholders); no pack. Both ran again by themselves on the commit after (app1-classes).
-drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	5fd2ee1e0416ecca2fcbc65dea5e2ad85c9c3c09	app1-classes	modules/banking/java/banking-service/src/test/java/com/ash/drishtiplatform/banking/exposure/ExposureAccessEngineRouteTest.java
-drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	5fd2ee1e0416ecca2fcbc65dea5e2ad85c9c3c09	app1-classes	tests/it/src/test/java/com/ash/drishtiplatform/banking/it/MarketRiskBuildTimeTest.java
+# 2026-12-20, drishti-banking: two test classes corrected, and the limit of a date's build set to 600 seconds (the owner). The named classes and app1's parts ran on a pack built from the commit after.
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	CHANGELOG.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	docs/DEPLOYMENT_GUIDE.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	docs/SETTINGS.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	modules/banking/engines/market-risk.yaml
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	modules/banking/guides/VAR_GUIDE.md
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	modules/banking/java/banking-service/src/test/java/com/ash/drishtiplatform/banking/exposure/ExposureAccessEngineRouteTest.java
+drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	9f5a4eb76c97e1dab896d38d147ff5d43d9b565b	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/it/MarketRiskBuildTimeTest.java

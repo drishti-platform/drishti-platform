@@ -200,18 +200,42 @@ def junit(folder, cls, tests):
 
 
 @pytest.mark.parametrize("what, rc", [
-    ("settled", 0), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the browser part red", 1), ("a red test in the browser report", 1), ("no console report", 1), ("the console part on another commit", 1), ("the console part never ran on the finals", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
+    ("settled", 0), ("settled but for the known one", 0), ("another corrected test red with the known words", 1), ("a corrected test left out", 1), ("another number", 1), ("two numbers", 1), ("another product file", 1), ("the golden did not run on the last pack", 1), ("the golden red on the last pack", 1), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the browser part red", 1), ("a red test in the browser report", 1), ("no console report", 1), ("the console part on another commit", 1), ("the console part never ran on the finals", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
     ("corrected on another commit", 1), ("no corrected run", 1), ("a report missing", 1), ("a skipped integration test", 1), ("no evidence", 1), ("a clone moved while it ran", 1)])
-def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(lab, capsys, what, rc):
+def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(lab, capsys, monkeypatch, what, rc):
     root, logs = lab
     at, hot = logs.parent / "apps/proof-legs", f"{stages.APP1_WORDS} (but was: x)"
+    bank, (number, old, new) = root / "drishti-banking", stages.APP1_NUMBER
+    commit(bank, number)
+    (bank / number).write_text(f"hot: 10\nrequest-seconds: {old}   # words\n")
+    git(bank, "commit", "-q", "-am", "before")
+    was = stages.commits(root)["drishti-banking"]
+    stages.begin(logs, root, "rupaka")
+    stages.end(logs, root, "rupaka", 0)
+    stages.begin(logs, root, "app1")
+    if what == "a clone moved while it ran":
+        commit(root / "drishti-tools", "g.txt")
+    stages.end(logs, root, "app1", 1)
+    text = (bank / number).read_text().replace(old, {"another number": new.replace("600", "900")}.get(what, new))
+    (bank / number).write_text(text.replace("hot: 10", "hot: 9") if what == "two numbers" else text)
+    git(bank, "commit", "-q", "-am", "after")
+    if what == "another product file":
+        commit(bank, "modules/banking/java/A.java")
+    lines = [f"drishti-banking\t{was}\t{stages.commits(root)['drishti-banking']}\tapp1-classes\t{f}\n" for f in (number, *(["modules/banking/java/A.java"] if what == "another product file" else []))]
+    monkeypatch.setattr(stages, "MOVES", logs.parent / "moves.tsv")
+    stages.MOVES.write_text("".join(lines))
     reds = {"one": hot if what != "other words" else "expected: 1", "two": hot, "three": None}
+    kn, kw = stages.APP1_KNOWN[0].rpartition(".")[2], f"x {stages.APP1_KNOWN[1]} y"
+    reds[kn] = reds.pop("two")
     junit(at / "app1-it", stages.APP1_TEST, reds)
     junit(at / "app1-it", "a.OtherTest", {"o": {"another class red": hot, "a skipped integration test": "skipped"}.get(what)})
     n, skips = 2 + (what == "another class red"), int(what == "a skipped integration test")
     (at / "app1-it/it.log").write_text(f"[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1 s\n[ERROR] Tests run: {4 + (what == 'a report missing')}, Failures: {n}, Errors: 0, Skipped: {skips}\n")
     if what != "no corrected run":
-        junit(at / "app1-classes", stages.APP1_TEST, {"one": None, "two": {"the corrected class still red": hot, "skipped when corrected": "skipped"}.get(what), "three": None})
+        for c in stages.APP1_CLASSES[1:]:
+            if (c, what) != ("PackagedVarGoldenTest", "the golden did not run on the last pack"):
+                junit(at / "app1-classes", f"a.{c}", {"g": "VaR differs" if (c, what) == ("PackagedVarGoldenTest", "the golden red on the last pack") else None})
+        junit(at / "app1-classes", stages.APP1_TEST, {"one": {"another corrected test red with the known words": kw}.get(what), kn: {"the corrected class still red": hot, "skipped when corrected": "skipped", "settled but for the known one": kw}.get(what), **({} if what == "a corrected test left out" else {"three": None})})
         (at / "app1-classes/commit").write_text("f" * 40 if what == "corrected on another commit" else stages.commits(root)["drishti-banking"])
     parts = [{"part": p, "outcome": "failed" if p == "goldens" else "passed", "key": "k"} for p in stages.APP1_PARTS] + [{"part": "it", "outcome": "failed", "key": "k"}]
     if what != "the goldens red":
@@ -219,7 +243,7 @@ def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(l
     if what != "no evidence":
         (at / "app1-parts.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
     if what != "the console part never ran on the finals":
-        later = [{"part": p, "outcome": "failed" if (p, what) == ("browser", "the browser part red") else "passed", "key": "f"} for p in stages.APP1_LATER if (p, what) != ("browser", "no browser part")]
+        later = [{"part": "lake", "outcome": "passed", "key": "f"}] + [{"part": p, "outcome": "failed" if (p, what) == ("browser", "the browser part red") else "passed", "key": "f"} for p in stages.APP1_LATER if (p, what) != ("browser", "no browser part")]
         (at / "app1-final.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts + later))
         at_ = stages.commits(root)
         if what == "the console part on another commit":
@@ -231,13 +255,10 @@ def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(l
             if (p, what) != ("console", "no console report"):
                 junit(at / "x", p, {"t": "boom" if (p, what) == ("browser", "a red test in the browser report") else None})
                 (at / f"x/TEST-{p}.xml").rename(at / f"app1-final.{p}.xml")
-    stages.begin(logs, root, "app1")
-    if what == "a clone moved while it ran":
-        commit(root / "drishti-tools", "g.txt")
-    stages.end(logs, root, "app1", 1)
     capsys.readouterr()
     assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
     out = capsys.readouterr().out
+    assert (stages.APP1_KNOWN_HEADING in out and f"app1: RED {stages.APP1_KNOWN[0]}" in out) == (what == "settled but for the known one")
     assert (stages.APP1_HEADING in out) == (rc == 0) and "OK   app1" not in out and (rc == 0 or "RED  app1" in out)
 
 
