@@ -4,11 +4,14 @@
 
   drill/stages.py begin <logs> <root> <leg>        (chain.sh) the commit of every clone at the leg's start
   drill/stages.py end   <logs> <root> <leg> <rc>   (chain.sh) one line in <logs>/legs-shas.jsonl; rc 1 when a clone the leg reads moved, or held changed files, meanwhile
-  drill/stages.py judge <base> <root> <shas> [--docs-ok]
+  drill/stages.py judge <base> <root> <shas> [--docs-ok]      (DRILL_COUNTED names the side parts' file)
         <shas> is the cut's file (folder repository branch commit). For each leg the LAST line of <base>/*/legs-shas.jsonl counts: it is green, and every
         repository the leg reads (READS) is at the final commit, or differs from it only outside the paths the leg reads. A difference in documents alone
-        (*.md, docs/) is named, and is red without --docs-ok. rc 0 = every leg is green for the final commits."""
+        (*.md, docs/) is named, and is red without --docs-ok. rc 0 = every leg is green for the final commits.
+        Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
+        lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,6 +20,8 @@ from pathlib import Path
 from run_id import LEGS, commits
 
 ALL = ("",)
+BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
+HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
 # the framework's own tests read the Rupaka checkout beside it: its console part, its controllers and its pages' tests
@@ -73,7 +78,39 @@ def is_doc(path: str) -> bool:
     return path.endswith(".md") or path.startswith("docs/")
 
 
-def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool) -> int:
+def moved(root: Path, row: dict, leg: str, final: dict[str, str]) -> tuple[list[str], list[str]]:
+    """What changed between the commits of a run and the final ones, in what the leg reads: (code, documents)."""
+    code, docs = [], []
+    for r, paths in reads(leg).items():
+        a, b = row["commits"].get(r), final.get(r)
+        if not a or not b:
+            code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
+        elif a != b:
+            files = changed(root / r, a, b, paths)
+            for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
+                if some:
+                    into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
+    return code, docs
+
+
+def by_store(base: Path, rows: list[dict]) -> dict[str, dict]:
+    """The last run of each store: its own rc, with the commits of the leg run it belongs to."""
+    out = {}
+    for f in base.glob("*/stores.tsv"):
+        for at, store, rc, *_ in (x.split("\t") for x in f.read_text(encoding="utf-8").splitlines()):
+            run = next((r for r in rows if r["leg"] == "stores" and r["start"] <= at <= r["end"]), None)
+            if run and (store not in out or out[store]["end"] < at):
+                out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"]}
+    return out
+
+
+def counted_rc(counted: Path | None, part: str, sha: str) -> str:
+    """The last line of the counted parts' file for a part on this commit: its rc, or ''."""
+    rows = [x.split("\t") for x in counted.read_text(encoding="utf-8").splitlines()] if counted and counted.is_file() else []
+    return next((r[2] for r in reversed(rows) if len(r) >= 4 and r[0] == part and len(r[1]) >= 10 and sha.startswith(r[1])), "")
+
+
+def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted: Path | None = None) -> int:
     last, red = {}, 0
     rows = [json.loads(x) for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
     for row in sorted(rows, key=lambda r: r["end"]):
@@ -83,25 +120,24 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool) -> int:
         if here.get(r) != sha:
             print(f"RED  {r}: the clone is at {str(here.get(r))[:10]}, the final commit is {sha[:10]}")
             red = 1
-    for leg in LEGS:
-        row = last.get(leg)
-        if not row or row["rc"] != 0:
-            print(f"RED  {leg}: {'rc ' + str(row['rc']) if row else 'not run'}")
-            red = 1
+    stores = by_store(base, rows)
+    known = []
+    for name, leg, row in [(x, x, last.get(x)) for x in LEGS if x != "stores"] + [(f"stores/{x}", "stores", stores.get(x)) for x in (*BLOCKING, *KNOWN)]:
+        code, docs = moved(root, row, leg, final) if row and row["rc"] == 0 else ([], [])
+        bad = not row or row["rc"] != 0 or bool(code) or (bool(docs) and not docs_ok)
+        said = ("not run" if not row else f"rc {row['rc']} {row['end']}") + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else "")
+        if bad and name.removeprefix("stores/") in KNOWN:
+            known.append(f"     {name}: {said}")
             continue
-        code, docs = [], []
-        for r, paths in reads(leg).items():
-            a, b = row["commits"].get(r), final.get(r)
-            if not a or not b:
-                code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
-            elif a != b:
-                files = changed(root / r, a, b, paths)
-                for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
-                    if some:
-                        into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
-        bad = bool(code) or (bool(docs) and not docs_ok)
         red |= bad
-        print(f"{'RED ' if bad else 'OK  '} {leg} {row['end']}" + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else ""))
+        print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
+    rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
+    if rc == "0":
+        print("OK   lake-containers: rc 0")
+    else:
+        known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
+    if known:
+        print("\n".join([HEADING, *known]))
     return int(red)
 
 
@@ -112,7 +148,7 @@ def main(a: list[str]) -> int:
         return end(Path(a[1]), Path(a[2]), a[3], int(a[4]))
     if a[0] == "judge":
         from wave0 import read_shas                     # here only: begin and end, which the chain calls, need nothing but git
-        return judge(Path(a[1]), Path(a[2]), read_shas(Path(a[3])), "--docs-ok" in a)
+        return judge(Path(a[1]), Path(a[2]), read_shas(Path(a[3])), "--docs-ok" in a, Path(os.environ["DRILL_COUNTED"]) if os.environ.get("DRILL_COUNTED") else None)
     print(__doc__)
     return 2
 

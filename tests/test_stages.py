@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,10 @@ def lab(tmp_path):
         git(root / r, "init", "-q")
         commit(root / r, "f.txt")
     for leg in stages.LEGS:
-        assert stages.begin(logs, root, leg) == 0 and stages.end(logs, root, leg, 0) == 0
+        assert stages.begin(logs, root, leg) == 0
+        if leg == "stores":
+            (logs / "stores.tsv").write_text("".join(f"{time.strftime('%F %T')}\t{x}\t0\t1\n" for x in (*stages.BLOCKING, *stages.KNOWN)))
+        assert stages.end(logs, root, leg, 0) == 0
     return root, logs
 
 
@@ -43,7 +47,7 @@ def verdict(lab, capsys, *, docs_ok=False):
     capsys.readouterr()
     rc = stages.judge(logs.parent, root, stages.commits(root), docs_ok)
     out = capsys.readouterr().out.splitlines()
-    return rc, {x.split()[1].rstrip(":") for x in out if x.startswith("RED")}
+    return rc, {x.split()[1].rstrip(":").split("/")[0] for x in out if x.startswith("RED")}
 
 
 def test_every_leg_says_what_it_reads():
@@ -101,3 +105,27 @@ def test_a_clone_that_moves_under_its_leg_is_red_and_one_it_does_not_read_may_mo
     stages.begin(logs, root, "app2")
     (root / "drishti-genomics" / "f.txt").write_text("changed")
     assert stages.end(logs, root, "app2", 0) == 1 and "holds changed files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("store, rc, red", [("postgres", "1", set()), ("aerospike", None, set()), ("iceberg", "1", {"stores"}), ("files", None, {"stores"}), ("delta", "1", {"stores"})])
+def test_postgres_and_aerospike_do_not_block_and_are_never_green_the_other_stores_block(lab, capsys, store, rc, red):
+    root, logs = lab
+    f = logs / "stores.tsv"
+    f.write_text("".join(x.replace(f"{store}\t0", f"{store}\t{rc}") + "\n" for x in f.read_text().splitlines() if rc or f"\t{store}\t" not in x))
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == int(bool(red))
+    out = capsys.readouterr().out
+    green, known = out.split(stages.HEADING)
+    said = f"stores/{store}: {'rc 1' if rc else 'not run'}"
+    assert (f"RED  {said}" in green) == bool(red) and (f"     {said}" in known) == (not red) and f"OK   stores/{store}" not in out
+    assert "lake-containers: not run" in known
+
+
+def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
+    root, logs = lab
+    sha, counted = stages.commits(root)["drishti-lake"], tmp_path / "counted.tsv"
+    for line, word in ((f"lake-containers\t{sha}\t0\tx.log\n", "OK   lake-containers"), (f"lake-containers\t{sha}\t1\tx.log\n", "     lake-containers: rc 1"),
+                       ("lake-containers\t" + "0" * 40 + "\t0\tx.log\n", "     lake-containers: not run")):
+        counted.write_text(line)
+        capsys.readouterr()
+        assert stages.judge(logs.parent, root, stages.commits(root), False, counted) == 0 and word in capsys.readouterr().out
