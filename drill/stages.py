@@ -21,6 +21,7 @@ from run_id import LEGS, commits
 
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
+RED_HEADING = "Known red, accepted by the lead for i12, not green (drill/app1_reds.py): the rest of app1 ran on"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
@@ -40,7 +41,7 @@ READS = {
 
 
 def reads(leg: str) -> dict[str, tuple[str, ...]]:
-    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh")}
+    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh", *(("drill/app1_reds.py",) if leg == "app1" else ()))}
 
 
 def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
@@ -131,6 +132,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             continue
         red |= bad
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
+    reds = [x.split("\t") for f in sorted(base.glob("*/proof-legs/app1-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":
         print("OK   lake-containers: rc 0")
@@ -138,6 +140,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
     if known:
         print("\n".join([HEADING, *known]))
+    if reds:
+        print("\n".join([RED_HEADING, *(f"     app1: RED {' | '.join(r)}" for r in reds)]))
     return int(red)
 
 

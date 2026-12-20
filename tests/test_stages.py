@@ -68,6 +68,7 @@ def test_green_on_the_final_commits(lab, capsys):
     ("drishti", "kernel/A.java", set(stages.LEGS) - {"libs", "extras"}),
     ("drishti-rachana", "a.java", set(stages.LEGS)),
     ("drishti-platform", "drill/legs/app1.sh", {"app1"}),
+    ("drishti-platform", "drill/app1_reds.py", {"app1"}),
     ("drishti-platform", "README.md", set()),
 ])
 def test_a_change_after_the_run_makes_the_legs_red_that_read_it(lab, capsys, repo, name, red):
@@ -129,3 +130,13 @@ def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
         counted.write_text(line)
         capsys.readouterr()
         assert stages.judge(logs.parent, root, stages.commits(root), False, counted) == 0 and word in capsys.readouterr().out
+
+
+def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):
+    root, logs = lab
+    (logs / "proof-legs").mkdir(exist_ok=True)
+    (logs / "proof-legs/app1-known-red.tsv").write_text("a.BTest.c\texpected: 1\n")
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    green, red = capsys.readouterr().out.split(stages.RED_HEADING)
+    assert "a.BTest.c" not in green and "app1: RED a.BTest.c | expected: 1" in red
