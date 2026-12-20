@@ -160,6 +160,26 @@ mirror:
 # the same 1.1.0 and 3.3.2 as the plain tags plus the IDE launchers and documentation of i7. "main" and "develop" are branches. A release marked pending names the tags
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
+  i12:
+    status: pending
+    date: 2026-12-22
+    note: "Drishti i12: Java 25 only; hot memory for the books in use; Parquet into and out of the lake; API 1.0 (the kernel API level is 1.0: a module's manifest says '>=1.0 <2.0' and names its start page with landing:, so every module is built again); Banking 1.5.0 (needs Risk 0.5.0), Genomics 0.2.0 and Rupaka 0.12.0 are the separate applications"
+    tools: v1.3.0
+    rachana: v1.10.0
+    lake: v0.11.0
+    elements: v4.2.0
+    math: v0.3.0
+    api: v1.0.0
+    ai: v0.10.0
+    engines: v0.5.0
+    drishti: v2.9.11.i_12
+    genui: v1.5.0
+    risk: v0.5.0
+    banking: v1.5.0
+    genomics: v0.2.0
+    rupaka: v0.12.0
+    modules: i12
+    publication: i12
   i11.3:
     status: released
     date: 2026-12-17
@@ -435,6 +455,11 @@ applications:
     title: Drishti Genomics
     distribution: distribution/drishti.genomics.yaml
     releases:
+      0.2.0:
+        status: pending
+        note: "on framework i12: Java 25, Elements 4.2.0, Drishti Platform Engines 0.5.0, Drishti API 1.0.0"
+        framework: i12
+        module: v0.2.0
       0.1.4:
         status: released
         note: "rebuilt and pinned on framework i11: Elements 4.1.0, Drishti Platform Engines 0.4.0, Drishti API 0.11.0; documentation"
@@ -467,6 +492,13 @@ applications:
     distribution: distribution/drishti.banking.yaml
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
+      1.5.0:
+        status: pending
+        note: "on framework i12: hot memory for the VaR and exposure books, the trades left out of a figure are counted beside it, a bad row refuses the date; four fields leave the status answers of VaR and exposure (the CHANGELOG names them); requires Drishti Risk 0.5.0 and the Rupaka module (0.12.0, which Banking's install adds)"
+        framework: i12
+        module: v1.5.0
+        requires:
+          risk: v0.5.0
       1.4.0:
         status: released
         note: "ISDA SIMM removed from the platform (owner decision 2026-12-17): no SIMM page, API or playground; the SIMM_* risk-factor columns are optional, accepted and ignored; the guides, contracts and decks no longer mention it; requires Drishti Risk 0.4.0 and runs on framework i11.3"
@@ -522,6 +554,11 @@ applications:
     # the BI product as the module rupaka, on the framework (the standalone application that hosts it by itself is later)
     distribution: distribution/drishti.rupaka.yaml
     releases:
+      0.12.0:
+        status: pending
+        note: "on framework i12: Java 25, Elements 4.2.0, kernel API 1.0"
+        framework: i12
+        module: v0.12.0
       0.11.0:
         status: released
         note: "on framework i11: the Sutra painter folds the report path, host kind rupaka.live-chart removed, the bi names are rupaka names; Elements 4.1.0"
