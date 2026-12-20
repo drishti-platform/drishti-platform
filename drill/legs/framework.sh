@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-# leg framework: the framework's own drill (tools/drill.sh), one run. DRILL_FW_MODE: --full (default) or --resume. The framework drill is the owner of its parts, journal and -rs.
+# leg framework: the framework's own drill (tools/drill.sh), one run. DRILL_FW_MODE: --full (default), --resume, or words for some parts (--parts=N-java,O-java --resume: there only what has not passed at this commit). The framework drill is the owner of its parts, journal and -rs.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=framework
 cd "$W" || exit 2
 if smoke; then
@@ -19,4 +19,5 @@ fi
 if [ "${DRILL_FW_MODE:---full}" = --resume ]; then
   "$DRISHTI_PYTHON" "$(dirname "$(readlink -f "$0")")/../drill_ready.py" --only-api-javadoc --src "$DRILL_ROOT" --out "$PL/api-javadoc" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" > "$PL/api-javadoc.log" 2>&1 || { echo "== api Javadoc build FAILED (see $PL/api-javadoc.log)"; exit 1; }
 fi
-exec tools/drill.sh "${DRILL_FW_MODE:---full}" --no-push --keep-going --mask-indexer
+read -ra MODE <<< "${DRILL_FW_MODE:---full}"
+exec tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer

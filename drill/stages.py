@@ -11,7 +11,9 @@
         Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
         lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines.
         One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
-        reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops."""
+        reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops.
+        The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
+        <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red."""
 import json
 import os
 import re
@@ -25,6 +27,7 @@ from run_id import LEGS, commits
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
+FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
 FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
 REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
@@ -129,6 +132,23 @@ def files_refused(base: Path, row: dict | None) -> int:
     return len(refused)
 
 
+def framework_open(base: Path, root: Path, row: dict | None) -> tuple[list[str], list[str]]:
+    """What the framework's own drill has open at the commit of its last row: (the items settled outside it, the items nobody settled)."""
+    logs, sha = root / "drishti/data/drill", (row or {}).get("commits", {}).get("drishti", "")
+    state, tests = logs / "lanes-state.json", {}
+    if not row or not state.is_file() or not (logs / "journal.jsonl").is_file():
+        return [], ["its own drill's state is not there"] if row else []
+    for x in (logs / "journal.jsonl").read_text(encoding="utf-8").splitlines():
+        r = json.loads(x)
+        if r["commit"] == sha:
+            tests[r["id"]] = r["outcome"]
+    left = [p for p, s in json.loads(state.read_text(encoding="utf-8")).items() if s.get("passed_at") != sha] + sorted(t for t, o in tests.items() if o not in ("passed", "skipped"))
+    f = base / "fw-repeats.tsv"
+    said = {r[0]: r[1:] for r in (x.split("\t") for x in f.read_text(encoding="utf-8").splitlines()) if len(r) == 4} if f.is_file() else {}
+    good = {i: said[i] for i in left if i in said and said[i][0] in ("green again", "known red") and (base / said[i][1]).is_file()}
+    return [f"{'RED ' if g[0] == 'known red' else ''}{i}: {' | '.join(g)}" for i, g in good.items()], [i for i in left if i not in good]
+
+
 def counted_rc(counted: Path | None, part: str, sha: str) -> str:
     """The last line of the counted parts' file for a part on this commit: its rc, or ''."""
     rows = [x.split("\t") for x in counted.read_text(encoding="utf-8").splitlines()] if counted and counted.is_file() else []
@@ -159,12 +179,18 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             continue
         red |= bad
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
+    settled, open_ = framework_open(base, root, last.get("framework"))
+    for x in open_:
+        print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
+        red = 1
     reds = [x.split("\t") for f in sorted(base.glob("*/proof-legs/app1-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":
         print("OK   lake-containers: rc 0")
     else:
         known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
+    if settled:
+        print("\n".join([FW_HEADING, *(f"     {x}" for x in settled)]))
     if refused:
         print(f"{FILES_HEADING}\n{refused}")
     if known:

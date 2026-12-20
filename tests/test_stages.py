@@ -26,6 +26,16 @@ def commit(d, name):
     git(d, "commit", "-q", "-m", name)
 
 
+def own_drill(root, parts, tests):
+    """The state of the framework's own drill: part -> passed, and (test, outcome) in the order they ended."""
+    d, sha = root / "drishti/data/drill", git(root / "drishti", "rev-parse", "HEAD")
+    d.mkdir(parents=True, exist_ok=True)
+    (root / "drishti/.git/info").mkdir(exist_ok=True)
+    (root / "drishti/.git/info/exclude").write_text("data/\n")
+    (d / "lanes-state.json").write_text(json.dumps({p: {"passed_at": sha} if ok else {} for p, ok in parts.items()}))
+    (d / "journal.jsonl").write_text("".join(json.dumps({"id": i, "outcome": o, "commit": sha}) + "\n" for i, o in tests))
+
+
 @pytest.fixture
 def lab(tmp_path):
     root, logs = tmp_path / "root", tmp_path / "base" / "spine"
@@ -34,6 +44,7 @@ def lab(tmp_path):
         (root / r).mkdir(parents=True)
         git(root / r, "init", "-q")
         commit(root / r, "f.txt")
+    own_drill(root, {}, [])
     for leg in stages.LEGS:
         assert stages.begin(logs, root, leg) == 0
         if leg == "stores":
@@ -179,3 +190,27 @@ def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):
     assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
     green, red = capsys.readouterr().out.split(stages.RED_HEADING)
     assert "a.BTest.c" not in green and "app1: RED a.BTest.c | expected: 1" in red
+
+
+@pytest.mark.parametrize("rows, rc", [("N-tools\tgreen again\tr.log\tby its own command\nt::b\tknown red\tr.log\tthe path guard\n", 0), ("N-tools\tgreen again\tr.log\tx\n", 1),
+                                      ("N-tools\tgreen again\tr.log\tx\nt::b\tknown red\tgone.log\tx\n", 1), ("N-tools\tfine\tr.log\tx\nt::b\tknown red\tr.log\tx\n", 1), (None, 1)])
+def test_what_the_frameworks_own_drill_left_red_needs_a_repeat_or_a_name(lab, capsys, rows, rc):
+    root, logs = lab
+    own_drill(root, {"N-java": True, "N-tools": False}, [("t::a", "failed"), ("t::a", "passed"), ("t::b", "failed"), ("t::c", "skipped")])
+    (logs.parent / "r.log").write_text("x")
+    if rows:
+        (logs.parent / "fw-repeats.tsv").write_text(rows)
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
+    out = capsys.readouterr().out
+    assert "t::a" not in out and "t::c" not in out and "N-java" not in out
+    if rc == 0:
+        assert "RED t::b: known red" in out.split(stages.FW_HEADING)[1]
+    else:
+        assert "RED  framework: " in out
+
+
+def test_without_the_state_of_its_own_drill_the_framework_is_red(lab, capsys):
+    root, logs = lab
+    (root / "drishti/data/drill/lanes-state.json").unlink()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == 1
