@@ -426,7 +426,7 @@ class Run:
 
     def rupaka(self) -> None:
         here, app_home, envs = self.top / "drishti-rupaka", self.home / "rupaka-app", self.settings("rupaka")
-        env = {"DRISHTI_FRAMEWORK": str(self.fw), "DRISHTI_APP_HOME": str(app_home), "DRISHTI_ENVS": str(envs), "DRISHTI_LOCAL_MAVEN_REPO": str(self.home / "apps-m2"), **self.closed_site("apps-m2")}
+        env = {"DRISHTI_FRAMEWORK": str(self.fw), "DRISHTI_APP_HOME": str(app_home), "DRISHTI_ENVS": str(envs), "DRISHTI_LOCAL_MAVEN_REPO": str(self.home / ".m2/repository"), **self.closed_site(".m2/repository")}
         self.step("sdk", self.drishti("build", "sdk", "--framework"), self.fw)                                                   # section 2 of its guide
         for verb in ("check", "build", "pack", "install"):
             self.step(f"rupaka-{verb}", [self.py, "tools/app.py", verb], here, env)
@@ -437,8 +437,8 @@ class Run:
 
     def banking(self) -> None:
         top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")
-        here, risk, m2 = top / "drishti-banking", top / "drishti-risk", self.home / "apps-m2"                       # the folder of Rupaka's build, as its guide says
-        env = {"DRISHTI_RUPAKA_HOME": str(top / "drishti-rupaka"), **self.closed_site("apps-m2")}
+        here, risk, m2 = top / "drishti-banking", top / "drishti-risk", self.home / ".m2/repository"                       # the user's own Maven repository: Risk (its README line), Rupaka and Banking share it, as Banking's guide says
+        env = {"DRISHTI_RUPAKA_HOME": str(top / "drishti-rupaka"), **self.closed_site(".m2/repository")}
         self.step("risk-build", ["./mvnw", "clean", "install", "-DskipTests"], risk / "java")                         # its README: install a release
         tool = [self.py, "tools/app.py", "--framework", self.fw, "--risk-home", risk, "--maven-repo", m2]                        # sections 3 and 4 of its guide
         for verb in ("check", "build", "pack"):
