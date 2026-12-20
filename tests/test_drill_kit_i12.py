@@ -316,14 +316,23 @@ def test_a_side_part_beside_a_drill_waits_for_app1s_console_part_and_a_low_load(
     load.write_text("20.0 1 1 1/1 1\n")
     env = {"PATH": f"{bin_}:{os.environ['PATH']}", "DRILL_LOG_DIR": str(logs), "DRILL_LOADAVG": str(load), "DRILL_SIDE_POLL": "0.1"}
 
-    def waits(seconds=1.0):
-        try:
-            r = subprocess.run(["bash", "-uc", fns + "\nwait_turn elements"], env=env, capture_output=True, text=True, timeout=seconds)
-            assert r.returncode == 0, r.stderr
-            return None
-        except subprocess.TimeoutExpired as e:
-            return (e.stdout or b"").decode()
-    assert waits(10) is None                                                                 # no drill: at once, whatever the load
+    def goes() -> bool:
+        r = subprocess.run(["bash", "-uc", fns + "\nwait_turn elements"], env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr
+        return True
+
+    def waits(part="elements") -> str:
+        """The first line it says while it waits (a busy machine may need seconds for it), and that it is still waiting then."""
+        with subprocess.Popen(["timeout", "30", "bash", "-uc", fns + f"\nwait_turn {part}"], env=env, stdout=subprocess.PIPE, text=True) as r:
+            line = r.stdout.readline()
+            try:
+                r.wait(0.5)
+            except subprocess.TimeoutExpired:
+                return line
+            finally:
+                r.terminate()
+            raise AssertionError(f"it did not wait (rc {r.returncode}): {line}")
+    assert goes()                                                                 # no drill: at once, whatever the load
     (tmp_path / "on").write_text("")
     old = logs / "apps" / "leg-app1.log"
     old.write_text("== app1-console start 2026-12-18\n")                                    # an earlier run's log
@@ -333,14 +342,13 @@ def test_a_side_part_beside_a_drill_waits_for_app1s_console_part_and_a_low_load(
     os.utime(old)
     assert "the load is not under 12" in waits()
     load.write_text("11.9 1 1 1/1 1\n")
-    assert waits(10) is None
+    assert goes()
     load.write_text("20.0 1 1 1/1 1\n")
     load.write_text("1.0 1 1 1/1 1\n")
-    r = subprocess.run(["timeout", "1", "bash", "-uc", fns + "\nwait_turn lake-containers"], env=env, capture_output=True, text=True)
-    assert r.returncode == 124 and "alone on the machine, after the drill" in r.stdout
+    assert "alone on the machine, after the drill" in waits("lake-containers")
     load.write_text("20.0 1 1 1/1 1\n")
     (tmp_path / "on").unlink()                                                               # the drill is over
-    assert waits(10) is None
+    assert goes()
 
 
 def test_a_side_part_counts_only_on_the_same_commit_with_rc_0_and_its_log(tmp_path):
