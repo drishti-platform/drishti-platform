@@ -576,5 +576,5 @@ def test_ai_is_built_against_the_api_checkout_beside_it(tmp_path):
 
 def test_the_platform_pom_passes_skip_tests_on_to_the_unit_and_the_integration_tests():
     """The engines' kit tests need a Python with packages: a build that skips the tests must not need one."""
-    lines = [x for x in (ROOT / "pom.xml").read_text(encoding="utf-8").splitlines() if "<commandlineArgs>" in x]
+    lines = [x for x in (Path(build_all.__file__).parent / "pom.xml").read_text(encoding="utf-8").splitlines() if "<commandlineArgs>" in x]
     assert lines and all("-DskipTests=${skipTests} -DskipITs=${skipTests} " in x for x in lines)
