@@ -289,7 +289,7 @@ s = u.find_spec("drishti_lake"); print(drishti_sdk.__file__); print(s.origin if 
 
 def console_row(env: dict, root: Path) -> tuple[str, bool, str]:
     """What a console process of the tests gets: it starts with a PYTHONPATH of its own (wb_live.py), so the wheels that drill.env puts there do not reach it. drishti_sdk must
-    be the pinned wheel, or the folder DRISHTI_API_HOME names when every file of the wheel is there byte for byte (the API tests need that variable). drishti_lake is only
+    be the pinned wheel, or a folder (installed, or DRISHTI_API_HOME's, which the API tests need) that holds every file of the wheel byte for byte. drishti_lake is only
     looked for by the console's start, not imported: its version is printed, and judged when console code imports it."""
     name, fw = "our packages in a console process", root / "drishti"
     e = {k: v for k, v in env.items() if k != "PYTHONPATH"} | {"PYTHONDONTWRITEBYTECODE": "1"}
@@ -308,10 +308,11 @@ def console_row(env: dict, root: Path) -> tuple[str, bool, str]:
     how = "the pinned wheel"
     if not Path(sdk).is_relative_to(wheel_file):
         how = f"the files of the pinned wheel {v['api-wheel.pin']}, byte for byte"
+        at = Path(sdk).parent.parent                                # the folder it is imported from: installed in the interpreter, or DRISHTI_API_HOME's
         with zipfile.ZipFile(wheel_file) as z:
-            other = [n for n in z.namelist() if ".dist-info/" not in n and not ((api / n).is_file() and (api / n).read_bytes() == z.read(n))]
-        if other or not Path(sdk).is_relative_to(api):
-            bad.append(f"drishti_sdk is neither the pinned wheel nor equal to it ({', '.join(other[:4]) or 'another folder'})")
+            other = [n for n in z.namelist() if ".dist-info/" not in n and not ((at / n).is_file() and (at / n).read_bytes() == z.read(n))]
+        if other:
+            bad.append(f"drishti_sdk is neither the pinned wheel nor equal to it ({', '.join(other[:4])})")
     used = [str(f.relative_to(fw)) for f in sorted((fw / "drishti-console").rglob("*.py")) if "tests" not in f.parts and re.search(r"^\s*(?:import|from)\s+drishti_lake\b", f.read_text(encoding="utf-8", errors="replace"), re.M)]
     if used and lake_version != v["lake-wheel.pin"]:
         bad.append(f"{used[0]} imports drishti_lake, pinned {v['lake-wheel.pin']}")
