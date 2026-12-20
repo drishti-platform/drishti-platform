@@ -14,6 +14,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+import evidence_check
 import make_release_page as page
 import platform_lib as pl
 
@@ -77,6 +78,9 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | 
     if absent:
         raise pl.PlatformError("DOCS.md lists paths not in the zip: " + ", ".join(absent[:5]))
     files["DOCS.md"] = (text.encode(), 0o644)
+    found = evidence_check.refuse({n: d for n, (d, _mode) in files.items()})
+    if found:                                                                       # an environment or a secret never leaves in the zip
+        raise pl.PlatformError("the everything zip would hold an environment or a secret, nothing written: " + "; ".join(found[:5]))
     target = out_dir / f"drishti-everything-{release}-source.zip"
     out_dir.mkdir(parents=True, exist_ok=True)
     sums = []

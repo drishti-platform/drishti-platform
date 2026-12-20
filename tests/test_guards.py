@@ -137,6 +137,12 @@ def test_pins_hold_a_release_to_the_row_of_platform_yaml_and_read_a_v_prefix(tmp
     assert len(pins.check(table(*SITES), gl.RepoSet(tmp_path), "i11", {})[0]) == 1
 
 
+def test_pins_read_the_frameworks_tag_as_its_revision(tmp_path):
+    write(tmp_path, {"drishti/.mvn/maven.config": "-Drevision=2.9.11.i12\n"})
+    t = table(("drishti", "regex", {"file": ".mvn/maven.config", "pattern": "-Drevision=(\\S+)"}))
+    for tag, wrong in (("v2.9.11.i_12", 0), ("v2.9.11.i_12.1", 0), ("v2.9.11.i_11", 1), ("v2.9.11.i_121", 1)):
+        assert len(pins.check(t, gl.RepoSet(tmp_path), "i12", {"lake": tag})[0]) == wrong, tag
+
 def test_pins_dirname_and_json_and_pom_version_sites(tmp_path):
     write(tmp_path, {"drishti/vendor/drishti-elements/4.0.0/drishti-elements.json": '{"version": "4.0.1"}', "drishti-lake/java/pom.xml":
                      '<project xmlns="http://maven.apache.org/POM/4.0.0"><version>0.9.6</version></project>'})

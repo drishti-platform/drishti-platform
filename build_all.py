@@ -9,7 +9,7 @@ python build_all.py --bundle <unzipped source bundle folder> [--skip-tests]
 Tests are opt-out and explicit: they run unless --skip-tests is given.
 --release   checks that each repository is at the release's tag (clone_all.py puts it there); --bundle builds what is in the folder.
 --repo-local  a dedicated Maven repository <parent>/.m2-drishti instead of ~/.m2.
-Python 3.10+, JDK 21 (JAVA_HOME). No bash, no .exe, no Maven install (each repository's wrapper). The same build as the
+Python 3.10+, JDK 25 (JAVA_HOME). No bash, no .exe, no Maven install (each repository's wrapper). The same build as the
 platform pom's IntelliJ launcher platform-clean-install: on Windows the Windows certificate store and py, the format check skipped.
 """
 from __future__ import annotations

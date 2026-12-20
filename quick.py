@@ -561,6 +561,7 @@ def cmd_doctor(a) -> int:
 
 
 def main(argv=None) -> int:
+    os.environ.setdefault("MAVEN_ARGS", "-o")                     # no Maven call of any entry asks a public repository (as heavy.sh, for the entries that run outside it)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("commit", help="tier 0")

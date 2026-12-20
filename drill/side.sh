@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+# The side parts of the release drill: each belongs to ONE repository and no leg runs it (lake-containers: leg libs runs it). A part with a green run on the commit the drill
+# clone holds is COUNTED, not run again; a part whose repository moved runs. Sourced environment: DRILL_SITE_ENV, then drill/drill.env (as chain.sh).
+#   drill/side.sh --release i12 [--plan]                 every part: "counted ..." or "run ..."; without --plan the parts to run are run, one after another, through heavy.sh
+#   drill/side.sh --release i12 --only PART              one part (run even when counted)
+#   drill/side.sh --counted PART                         for a leg (environment already loaded): prints the record and rc 0 when the part is counted, else rc 1
+# Counted results: DRILL_COUNTED (drill.env: logs/<release>/counted.tsv), tab-separated: part, commit (10 characters or more), rc, log file. Only rc 0, a commit that is the clone's HEAD and a
+# log that exists and is not empty count. A part run here appends its own line.
+#   elements         drishti-elements   tools/run_tests.py, then the census (0 differences)
+#   engines-python   drishti-engines    the Python worker's tests and the capacity planner copy (reads DRISHTI_HOME)
+#   lake-containers  drishti-lake       the PostgreSQL and Aerospike containers part and the parity kit
+#   api-pins         drishti-api        the API's build against the Rachana and Lake versions this release ships
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; PARTS=(elements engines-python lake-containers api-pins)
+repo_of() { case "$1" in elements) echo drishti-elements;; engines-python) echo drishti-engines;; lake-containers) echo drishti-lake;; api-pins) echo drishti-api;; *) return 1;; esac; }
+counted() {   # PART: the record, or rc 1
+  local f=$DRILL_COUNTED head p c rc log; head=$(git -C "$DRILL_ROOT/$(repo_of "$1")" rev-parse HEAD 2>/dev/null) || return 1; [ -f "$f" ] || return 1
+  while IFS=$'\t' read -r p c rc log _; do
+    [ "$p" = "$1" ] && [ "$rc" = 0 ] && [ ${#c} -ge 10 ] && [ "${head#"$c"}" != "$head" ] && [ -s "$log" ] && { echo "$1 rc 0 on ${c:0:10}, log $log"; return 0; }
+  done < "$f"; return 1; }
+[ "${1:-}" != --counted ] || { counted "${2:?--counted needs a part}"; exit; }
+REL="${DRILL_RELEASE:-}"; PLAN=0; ONLY=""
+while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --plan) PLAN=1;; --only) ONLY=${2:?}; shift;; *) echo "side: unknown option $1" >&2; exit 3;; esac; shift; done
+[ -n "$REL" ] || { echo "side: --release is required" >&2; exit 3; }
+[ -z "$ONLY" ] || repo_of "$ONLY" >/dev/null || { echo "side: no part $ONLY (parts: ${PARTS[*]})" >&2; exit 3; }
+export DRILL_RELEASE=$REL; set -a; . "${DRILL_SITE_ENV:?DRILL_SITE_ENV is not set}" || exit 3; . "${DRILL_ENV_FILE:-$HERE/drill.env}" || exit 3; set +a
+D=$DRILL_LOG_DIR/side; HV=${XDG_CACHE_HOME}/drishti-lanes/heavy.sh; M="-Dmaven.repo.local=$DRISHTI_LOCAL_MAVEN_REPO"; R=$DRILL_ROOT; RED=0
+pom() { sed -n "s/.*<$2>\(.*\)<\/$2>.*/\1/p" "$R/$1" | head -1; }
+do_part() { case "$1" in
+  elements) ( cd "$R/drishti-elements" && env -u DRISHTI_RACHANA_HOME "$HV" "$DRISHTI_PYTHON" tools/run_tests.py -n 4 && "$DRISHTI_PYTHON" tools/elements/census.py check );;
+  engines-python) ( cd "$R/drishti-engines" && DRISHTI_HOME=$R/drishti DRISHTI_WORKER_LIB=$R/drishti-api/java/engine-host/src/main/resources/com/ash/drishtiplatform/api/engine/host/process \
+      "$HV" "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider python/worker/tests tools/test_capacity_planner_copy.py );;
+  lake-containers) ( cd "$R/drishti-lake" && "$HV" python3 tools/ci/check.py --skip-build --containers && "$HV" python3 tools/tck/tck.py --containers --stores postgres,aerospike --out "$D/lake-containers-kit.jsonl" );;
+  api-pins) local x=$TMPDIR/api-pins-$REL rc; rm -rf "$x"; mkdir -p "$x"; git -C "$R/drishti-api" archive HEAD | tar -x -C "$x"      # a copy: the property override changes no file of the clone
+    ( cd "$x/java" && HEAVY_TIMEOUT=30m "$HV" ./mvnw -B -o clean verify -Drachana.api.version="$(pom drishti/pom.xml drishti.rachana.version)" -Drachana.version="$(pom drishti/pom.xml drishti.rachana.version)" \
+      -Dlake.version="$(pom drishti/pom.xml drishti.lake.version)" "$M" ); rc=$?; rm -rf "$x"; return $rc;;
+esac; }
+[ "$PLAN" = 1 ] || mkdir -p "$D" "$(dirname "$DRILL_COUNTED")"
+for p in "${PARTS[@]}"; do
+  [ -z "$ONLY" ] || [ "$ONLY" = "$p" ] || continue
+  head=$(git -C "$R/$(repo_of "$p")" rev-parse HEAD 2>/dev/null) || { echo "== side $p: NO CHECKOUT $R/$(repo_of "$p")"; RED=1; continue; }
+  if [ -z "$ONLY" ] && c=$(counted "$p"); then echo "== side counted: $c"; continue; fi
+  [ "$PLAN" = 0 ] || { echo "== side run: $p on ${head:0:10}"; continue; }
+  [ "$p" != lake-containers ] || [ -n "$ONLY" ] || { echo "== side $p: leg libs runs it"; continue; }
+  echo "== side $p start $(date '+%F %T')"; do_part "$p" > "$D/$p.log" 2>&1; rc=$?
+  printf '%s\t%s\t%s\t%s\n' "$p" "$head" "$rc" "$D/$p.log" >> "$DRILL_COUNTED"
+  echo "== side $p end $(date '+%F %T') rc=$rc (log $D/$p.log)"; [ "$rc" = 0 ] || RED=1
+done
+exit $RED

@@ -86,7 +86,7 @@ def chain_env(tmp_path):
     site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
                     f"DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n", encoding="utf-8")
     return {"DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRILL_NO_INDEXER_MASK": "1",
-            "DRILL_START_MIN_FREE_GB": "0", "DRILL_CLEAN": "0"}      # the disk guard and the clean-up have their own tests (test_testkit4.py)
+            "DRILL_START_MIN_FREE_GB": "0", "DRILL_CLEAN": "0", "DRILL_PREFLIGHT": "0"}      # the disk guard and the clean-up have their own tests (test_testkit4.py)
 
 
 def test_chain_dry_run_lists_the_legs_in_order_and_checks_the_leg_files(tmp_path):
@@ -103,7 +103,7 @@ def test_chain_journals_every_leg_keeps_going_past_a_red_and_resume_skips_the_gr
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "java25"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg}\n{mk}" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
@@ -192,7 +192,7 @@ def test_chain_smoke_runs_every_leg_with_drill_smoke_set_keeps_going_and_writes_
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "java25"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho {leg} smoke=$DRILL_SMOKE\n" + ("exit 1\n" if leg == "app1" else ""), encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
     clone.mkdir(parents=True)
@@ -212,7 +212,8 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     d = tmp_path / "idx"
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n", encoding="utf-8")
-    legs = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "java25")
+    shutil.copy(ROOT / "evidence_check.py", d)
+    legs = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras")
     def stubs(red):
         for leg in legs:
             mk = 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n' if leg == "homes" else ""
@@ -229,8 +230,19 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
     assert r.returncode == 0 and "failed=0" in r.stdout and "sha sets on the journal: 1" in r.stdout, r.stdout + r.stderr
     rows = [l.split("\t") for l in (base / "chain.journal.tsv").read_text().splitlines()]
-    assert sorted(x[1] for x in rows) == sorted(l for l in legs if l != "java25") and {x[3] for x in rows} == {"0"}
+    assert sorted(x[1] for x in rows) == sorted(legs) and {x[3] for x in rows} == {"0"}
     assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "on", "proof", "app2", "extras"))
+    shutil.rmtree(tmp_path / "b")
+    # p1b, ai and cluster share one kill time: each gets its own limit, never more than what is left; with none left the rest is not run
+    for leg in ("p1b", "ai", "cluster"):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho limit $DRILL_KILL_MIN_{leg}\n", encoding="utf-8")
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    got = [int((base / "proof" / f"leg-{leg}.log").read_text().split()[1]) for leg in ("p1b", "ai", "cluster")]
+    assert r.returncode == 0 and got[:2] == [10, 10] and 25 <= got[2] <= 30, got
+    shutil.rmtree(tmp_path / "b")
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path), "DRILL_KILL_MIN_proof": "0"})
+    assert r.returncode == 1 and all(f"RED or not run: {leg}" in r.stdout for leg in ("p1b", "ai", "cluster"))
+    assert (base / "proof.out").read_text().count("is not run") == 3
     shutil.rmtree(tmp_path / "b")
     stubs("app1")
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
@@ -297,29 +309,20 @@ def test_start_one_stops_what_it_started_when_the_start_fails():
     assert "ports_free $P $C" in (ROOT / "drill" / "legs" / "p1b.sh").read_text(encoding="utf-8")
 
 
-def test_java25_leg_is_opt_in_report_only_and_every_other_leg_is_pinned_to_java_21(tmp_path):
-    """i12 carry-in (y): Java 25 is its own leg (--with-java25 / --only java25), never a hard stop; drill.env pins JAVA_HOME to JDK 21 for all the others."""
-    env = {**os.environ, **chain_env(tmp_path)}
-    chain = ["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry"]
-    plain = subprocess.run(chain, capture_output=True, text=True, env=env).stdout
-    assert "leg java25" not in plain
-    withj = subprocess.run(chain + ["--with-java25"], capture_output=True, text=True, env=env).stdout
-    legs = [l.split()[2].rstrip(":") for l in withj.splitlines() if l.startswith("chain: leg ")]
-    assert legs[-1] == "java25" and "dry run ok" in withj and "(a red stops the chain)" not in [l for l in withj.splitlines() if "leg java25" in l][0]
-    only = subprocess.run(chain + ["--only", "java25"], capture_output=True, text=True, env=env).stdout
-    assert [l.split()[2].rstrip(":") for l in only.splitlines() if l.startswith("chain: leg ")] == ["java25"]
-    # no JDK 25: said in the report, nothing run, rc 0 (the leg never installs anything)
-    d = tmp_path / "legrun"
-    (d / "proof").mkdir(parents=True)
-    script = ('set -e; export DRILL_BENCH_ROOT=%s DRILL_ROOT=%s DRILL_FW_M2=%s DRILL_LOG_DIR=%s DRILL_STATE=%s TMPDIR=%s JAVA25_HOME=%s DRILL_API_VERSION=0 DRILL_LOCAL_MAVEN_REPO=x; '
-              'bash %s; echo rc=$?' % (d, d, d, d, d, d, d / "no-jdk", ROOT / "drill" / "legs" / "java25.sh"))
-    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env)
-    assert "NOT RUNNABLE" in r.stdout and r.stdout.strip().endswith("rc=0"), r.stdout + r.stderr
-    assert "NOT RUNNABLE" in (d / "proof-legs" / "java25-report.txt").read_text()
-    # the pin: whatever JAVA_HOME the caller had, a sourced drill.env leaves JDK 21 first
-    jdk = "/usr/lib/jvm/java-21-openjdk-amd64"
+def test_one_jdk_for_every_leg(tmp_path):
+    """drill.env names one JDK (25, or DRILL_JAVA_HOME) whatever JAVA_HOME the caller had; another Java release there stops the drill; no switch and no leg of its own."""
+    env = {**os.environ, **chain_env(tmp_path), "DRILL_RELEASE": "t1"}
+    env.pop("DRILL_JAVA_HOME", None)
+    show = 'set -a; . "$DRILL_SITE_ENV"; . %s || exit 3; echo "$JAVA_HOME|$DRISHTI_JAVA_HOME|${PATH%%%%:*}"' % (ROOT / "drill" / "drill.env")
+    jdk = "/usr/lib/jvm/java-25-openjdk-amd64"
     if Path(jdk, "bin", "java").is_file():
-        site = Path(env["DRILL_SITE_ENV"]).read_text(encoding="utf-8")
-        pin = subprocess.run(["bash", "-c", 'set -a; . "$DRILL_SITE_ENV"; DRILL_RELEASE=t1; . %s; echo "$JAVA_HOME|${PATH%%%%:*}"' % (ROOT / "drill" / "drill.env")],
-                             capture_output=True, text=True, env={**env, "JAVA_HOME": "/usr/lib/jvm/default-java"})
-        assert pin.stdout.strip().endswith(f"{jdk}|{jdk}/bin"), pin.stdout + pin.stderr + site
+        r = subprocess.run(["bash", "-c", show], capture_output=True, text=True, env={**env, "JAVA_HOME": "/nowhere"})
+        assert r.stdout.strip().endswith(f"{jdk}|{jdk}|{jdk}/bin"), r.stdout + r.stderr
+    old = tmp_path / "old"
+    (old / "bin").mkdir(parents=True)
+    (old / "bin" / "java").write_text("#!/bin/sh\necho 'openjdk version \"17.0.1\"' >&2\n", encoding="utf-8")
+    (old / "bin" / "java").chmod(0o755)
+    r = subprocess.run(["bash", "-c", show], capture_output=True, text=True, env={**env, "DRILL_JAVA_HOME": str(old)})
+    assert r.returncode != 0 and "|" not in r.stdout and "25" in r.stderr, r.stdout + r.stderr
+    r = subprocess.run(["bash", str(ROOT / "drill" / "chain.sh"), "--release", "t1", "--dry", "--with-java25"], capture_output=True, text=True, env=env)
+    assert r.returncode == 3 and not (ROOT / "drill" / "legs" / "java25.sh").exists()

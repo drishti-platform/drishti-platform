@@ -37,7 +37,7 @@ REPOS = ("drishti", "drishti-tools", "drishti-rachana", "drishti-lake", "drishti
 HOMES = {"DRISHTI_FRAMEWORK": "drishti", "DRISHTI_TOOLS_HOME": "drishti-tools", "DRISHTI_AI_HOME": "drishti-ai", "DRISHTI_API_HOME": "drishti-api",
          "DRISHTI_RUPAKA_HOME": "drishti-rupaka", "DRISHTI_RISK_HOME": "drishti-risk", "DRISHTI_ENGINES_HOME": "drishti-platform-engines",
          "DRISHTI_BANKING_HOME": "drishti-banking", "DRISHTI_ELEMENTS_HOME": "drishti-elements", "DRISHTI_RACHANA_HOME": "drishti-rachana",
-         "DRISHTI_RACHANA": "drishti-rachana", "DRISHTI_LAKE_HOME": "drishti-lake"}
+         "DRISHTI_RACHANA": "drishti-rachana", "DRISHTI_LAKE_HOME": "drishti-lake", "DRISHTI_ELEMENTS": "drishti-elements"}
 # the framework guard tests (class names; the module is found by searching the checkout)
 GUARD_TESTS = ["BrandingLiteralTest", "ArchitectureRulesTest", "MicrokernelBoundaryGuardsTest", "MicrokernelReachGuardsTest",
                "MicrokernelLauncherAndMemoryGuardsTest", "MicrokernelThreadGuardsTest", "MicrokernelDocTest", "NoBiProductInKernelGuardTest",
@@ -73,9 +73,10 @@ class Ctx:
                  DRISHTI_PARENT=str(self.src), DRISHTI_METRICS="/nonexistent-drill-ready-metrics/m.jsonl")
         for k, r in HOMES.items():
             e[k] = str(self.src / r)
-        j21 = e.get("JAVA21_HOME") or "/usr/lib/jvm/java-21-openjdk-amd64"
-        if Path(j21).is_dir():
-            e["JAVA_HOME"] = j21
+        jdk = e.get("DRILL_JAVA_HOME") or "/usr/lib/jvm/java-25-openjdk-amd64"      # the drill's one JDK, the default of drill.env
+        e["JAVA_HOME"] = e["DRISHTI_JAVA_HOME"] = e["DRILL_JAVA_HOME"] = jdk
+        e.setdefault("MAVEN_ARGS", "-o")      # no public repository (as heavy.sh and drill.env)
+        e["PATH"] = os.path.join(jdk, "bin") + os.pathsep + e.get("PATH", "")
         e["MAVEN_OPTS"] = f"-Dmaven.repo.local={self.m2}"
         e["DRISHTI_LOCAL_MAVEN_REPO"] = str(self.m2)
         e["DRILL_PYOVERLAY"] = e.get("DRILL_PYOVERLAY") or str(SCRATCH / "i9b-pyoverlay")
@@ -160,6 +161,20 @@ def docker_row(c: Ctx) -> tuple[str, str]:
     free = shutil.disk_usage(SCRATCH).free / 2**30
     need = 100 + STORE_LAKES * STORE_LAKE_GB
     return ("FAIL", f"Docker {r.stdout.strip()}; {free:.0f} GB free, the stores leg needs {need} GB (100 kept + {STORE_LAKES} lakes)") if free < need else ("PASS", f"Docker {r.stdout.strip()}; {free:.0f} GB free for the {STORE_LAKES} store lakes")
+
+
+def preflight_rows(c: Ctx, built: bool = False) -> bool:
+    """What the drill's legs need (preflight.py), one row each, judged on the checkouts of --src with the environment the legs get. True when every row passes."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import preflight
+    if built:
+        env, why = preflight.load_env(c.a.drill_release)
+        got = preflight.built_rows(env, c.src) if env else [("drill environment", False, why)]
+    else:
+        got = preflight.rows(c.a.drill_release, c.src)
+    for name, ok_, detail in got:
+        c.add("B" if built else "0", ("built: " if built else "drill: ") + name, "PASS" if ok_ else "FAIL", 0, detail)
+    return all(r[1] for r in got)
 
 
 def dirty(c: Ctx) -> dict[str, str]:
@@ -543,6 +558,8 @@ def build(c: Ctx) -> bool:
             t2 = time.time()
             rc2, tt = c.sh("build-app-" + n, line, cwd, 1800, env={**c.env, "DRISHTI_RUPAKA_HOME": str(c.src / "drishti-rupaka")}, heavy=True)
             c.add("B", f"build {n}", "PASS" if rc2 == 0 else "FAIL", time.time() - t2, "" if rc2 == 0 else tail(tt, 3))
+        if a.drill_release:
+            preflight_rows(c, built=True)
     return s == "PASS"
 
 
@@ -560,6 +577,7 @@ def main() -> int:
     ap.add_argument("--src", required=True, help="folder holding one checkout per repository (layout of i11-batch/B<nn>/src)")
     ap.add_argument("--out", required=True, help="log folder (created)")
     ap.add_argument("--release", action="store_true", help="strict: no -dev/SNAPSHOT label, pins checked as a release")
+    ap.add_argument("--drill-release", default="", help="the release the drill names its folders after (i12): judges the environment its legs get (DRILL_SITE_ENV, drill.env) first, one row each, and stops before any build when one fails. Required with --release")
     ap.add_argument("--m2", default=str(SCRATCH / "drill-ready-m2"), help="Maven repository of the run (never ~/.m2)")
     ap.add_argument("--m2-seed", help="read-only Maven repository copied into an empty --m2 (default: i11-batch/current/m2 when it exists)")
     ap.add_argument("--python", default=os.environ.get("DRISHTI_PYTHON", ""), help="the test interpreter (default DRISHTI_PYTHON)")
@@ -572,6 +590,9 @@ def main() -> int:
     a = ap.parse_args()
     if not a.python:
         print("drill_ready: set DRISHTI_PYTHON or --python", file=sys.stderr)
+        return 2
+    if a.release and not a.drill_release and not a.only_api_javadoc:
+        print("drill_ready: --release needs --drill-release <name> (and DRILL_SITE_ENV): the drill's own environment is checked first", file=sys.stderr)
         return 2
     c = Ctx(a)
     c.logs.mkdir(parents=True, exist_ok=True)
@@ -589,6 +610,9 @@ def main() -> int:
     before = dirty(c)
     c.check("0", "disk: free space and scratch size", disk_row, c)
     c.check("0", "docker usable and disk for the stores leg's lakes", docker_row, c)
+    if a.drill_release and not preflight_rows(c):
+        print("drill_ready: STOP: the drill could not run with this environment; nothing was built")
+        return finish(c, began)
     c.add("0", "worktrees clean at start", "FAIL" if before else "PASS", 0, "; ".join(f"{r}: {v.splitlines()[0].strip()}" for r, v in before.items()))
 
     # static phase: nothing here needs a build

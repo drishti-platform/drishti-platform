@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
+# Maven never asks a public repository from here (owner rule): offline unless the caller sets MAVEN_ARGS itself
+export MAVEN_ARGS="${MAVEN_ARGS--o}"
 # The machine-wide gate for heavy jobs (Maven builds and tests, browser suites). Versioned here; installed as ~/.cache/drishti-lanes/heavy.sh (cp, then `cmp`).
 # Usage: ~/.cache/drishti-lanes/heavy.sh <command...>   (blocks until a slot is free)
 #

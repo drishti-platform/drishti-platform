@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The release drill chain (i11 test plan, sections 1, 4 and 7): every leg in order, one journal line per leg, resumable. Versioned here, generic for every release.
 #
-#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--with-java25] [--smoke] [--dry]
+#   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
 #   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=6h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
@@ -16,8 +16,8 @@
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
-#   java25     (only with --with-java25 or --only java25) the libraries' Java tests again on JDK 25 (javac target stays 21 until i14): REPORT-ONLY, rc 0; a red test is a finding in
-#              <DRILL_LOG_DIR>/proof-legs/java25-report.txt (triaged as i14 prep); no JDK 25 (JAVA25_HOME) = "NOT RUNNABLE" in that report, still rc 0. Everything else runs on JDK 21 (drill.env pins JAVA_HOME)
+# Every leg runs on the one JDK 25 of drill.env (DRILL_JAVA_HOME).
+# A leg that runs longer than its kill time (minutes, table kill_min; DRILL_KILL_MIN_<leg> overrides, 0 = none) is stopped like one under the disk floor (TERM to its own tree): rc 124.
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
 # --smoke        every leg, ONE test per part (each leg's own DRILL_SMOKE branch; a part that ran no test is red): implies --keep-going and --with-extras; journal and logs go to <DRILL_LOG_DIR>/smoke
@@ -37,14 +37,14 @@
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras java25)
+LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)
 HARD_STOP=" libs homes "
-SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; J25=0; REL="${DRILL_RELEASE:-}"
-usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; }
+SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
+usage() { sed -n '4,29p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) REL=${2:?--release needs a name (i11)}; shift;; --release=*) REL=${1#*=};;
-    --keep-going) KEEP=1;; --smoke) SMOKE=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;; --with-java25) J25=1;;
+    --keep-going) KEEP=1;; --smoke) SMOKE=1;; --resume) RESUME=1;; --dry|--dry-run) DRY=1;; --with-extras) EXTRAS=1;;
     --from) FROM=${2:?}; shift;; --to) TO=${2:?}; shift;; --only) ONLY=${2:?}; shift;;
     -h|--help) usage; exit 0;; *) echo "chain: unknown option $1" >&2; usage >&2; exit 3;;
   esac; shift
@@ -68,7 +68,7 @@ last_rc() { [ -f "$JOURNAL" ] && awk -F'\t' -v l="$1" -v s="$2" '$2==l && $3==s 
 skips_check() {
   local leg=$1 mark=$2 repo logs=() mode=${DRILL_SKIPS:-}
   [ "$mode" != off ] && [ "$SMOKE" = 0 ] && [ -f "$IDX/quick.py" ] || return 0
-  [ -n "$mode" ] || case "$leg" in framework|libs|homes|extras|java25) mode=advisory;; *) mode=strict;; esac
+  [ -n "$mode" ] || case "$leg" in framework|libs|homes|extras) mode=advisory;; *) mode=strict;; esac
   case "$leg" in
     framework|on|p1b|ai|cluster) repo=$DRILL_ROOT/drishti;; rupaka) repo=$DRILL_RUPAKA_HOME;; app1) repo=$DRILL_APP1_HOME;; app2) repo=$DRILL_APP2_HOME;; *) repo=$DRILL_ROOT/drishti;;
   esac
@@ -80,7 +80,7 @@ skips_check() {
   if [ "$src" != 0 ]; then echo "== leg $leg skips ($mode): $(grep -c . "$DRILL_LOG_DIR/skips-$leg.txt") line(s) in $DRILL_LOG_DIR/skips-$leg.txt"; head -8 "$DRILL_LOG_DIR/skips-$leg.txt"; [ "$mode" = strict ] && return 1; fi
   return 0
 }
-enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; java25) [ "$J25" = 1 ] || [ "$ONLY" = java25 ];; *) true;; esac; }
+enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; *) true;; esac; }
 
 problems=0
 for leg in "${LEGS[@]}"; do
@@ -107,6 +107,9 @@ free_gb() { python3 "$HERE/clean.py" free "${DRILL_DISK_PATH:-$DRILL_BENCH_ROOT}
 f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR/disk.log"
 [ "$f" -ge "${DRILL_START_MIN_FREE_GB:-100}" ] || { echo "chain: REFUSED: ${f} GB free is under ${DRILL_START_MIN_FREE_GB:-100} GB (clean the scratch folder: drill/clean.py)" >&2; exit 28; }
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
+# the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
+kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
+  case "$1" in libs) echo 25;; extras) echo 60;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 100;; stores) echo 180;; *) echo 0;; esac; }
 # the home copies are made by leg homes and deleted after the legs that use them: a later leg needs them (--from homes, or the whole chain)
 # a leg needs ITS home only: legs run in separate invocations (--only), and an earlier leg's clean-up has deleted the homes of the legs behind it, not this leg's
 homes_of() { case "$1" in p1b|ai|cluster) echo "${DRILL_FW_HOME_PROOF:-}";; rupaka|on) echo "${DRILL_FW_HOME_RUPAKA:-}";; app1) echo "${DRILL_FW_HOME_APP1:-}";; app2) echo "${DRILL_FW_HOME_APP2:-}";; esac; }
@@ -137,12 +140,15 @@ for i in "${!LEGS[@]}"; do
   stopf="$DRILL_LOG_DIR/disk-stop-$leg.flag"; rm -f "$stopf"; : > "$DRILL_LOG_DIR/leg-start-$leg.mark"
   bash "$HERE/legs/$leg.sh" > "$DRILL_LOG_DIR/leg-$leg.log" 2>&1 & lpid=$!
   trap 'echo "chain: interrupted: stopping leg $leg (pid $lpid)" >&2; kill_tree "$lpid"; wait "$lpid" 2>/dev/null; exit 130' INT TERM
+  lim=$(kill_min "$leg"); latef="$DRILL_LOG_DIR/late-$leg.flag"; rm -f "$latef"
   ( while sleep "${DRILL_DISK_POLL:-30}"; do g=$(free_gb)
+      if [ "$lim" != 0 ] && [ $(( $(date +%s) - t0 )) -ge $(( lim * 60 )) ]; then : > "$latef"; echo "== KILL TIME: leg $leg ran over $lim min: stopping it (pid $lpid)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"; kill_tree "$lpid"; break; fi
       if [ "$g" -lt "${DRILL_STOP_FREE_GB:-40}" ]; then : > "$stopf"; echo "== DISK GUARD: ${g} GB free is under ${DRILL_STOP_FREE_GB:-40} GB: stopping leg $leg (pid $lpid)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"; kill_tree "$lpid"; break; fi
     done ) & wd=$!
   wait "$lpid"; rc=$?
   pkill -P "$wd" 2>/dev/null; kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; trap - INT TERM
   [ -e "$stopf" ] && { rc=28; rm -f "$stopf"; }
+  [ -e "$latef" ] && { rc=124; rm -f "$latef"; }
   echo "$(date '+%F %T') leg $leg end rc=$rc free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
   secs=$(( $(date +%s) - t0 ))
   if [ "$rc" = 0 ]; then skips_check "$leg" "$DRILL_LOG_DIR/leg-start-$leg.mark" || rc=1

@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Ashutosh Sinha. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""The version flip of a release cut: one table (cut-<release>.toml) applied to every repository. It never pushes and never tags.
+
+    cut.py trees  --from DIR --parent DIR            a worktree per repository on the cut's branch, at the commit DIR's checkout is on
+    cut.py flip   --parent DIR --dry-run             every edit in memory, all checks, the diff; writes nothing
+    cut.py flip   --parent DIR [--commit]            the same, then the files, the generators that need no JVM and (--commit) the commits
+    cut.py check  --parent DIR                       the scans alone: no old version, no family version the table doesn't know
+    cut.py wheels --parent DIR                       both pinned wheels, built twice from the committed checkouts; sha256 into the pins
+    cut.py redate --parent DIR --date DAY [--commit] another day: the CHANGELOG headings and the release row (and COMPATIBILITY, made from it), nothing else
+    cut.py later                                     the steps that need a build, by name
+    options: --table FILE, --only repo,repo, --date YYYY-MM-DD (default today), --out DIR (one patch per repository and group)
+
+Nothing is written unless every repository passes. The flip stops when a place in the table is not there exactly as often as it says, when an old
+version is left anywhere that [[stays]] does not name, when a pom holds a family version under a name or with a value the table doesn't know, when a
+vendored copy of Elements is not the tag's (compared file by file, not by its label), when a checkout has changes or is on another branch, or when a generator writes outside its own files.
+A repository that has the cut's commit already is passed over. Needs Python 3.11 (tomllib); the generators run with the same Python."""
+from __future__ import annotations
+
+import argparse
+import datetime
+import difflib
+import fnmatch
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+AUTHOR = ["-c", "user.name=ajsinha", "-c", "user.email=ajsinha" + "@" + "gmail.com"]
+GENERATED = "documents written by their generators"
+GROUPS = {"versions": "versions, pins and manifests", "landing": "every module names its start page (kernel API 1.0)"}
+# not read for old versions: what records the past, copies of other products, data, lock files, pictures and mock-ups
+PAST = re.compile(r"(^|/)(CHANGELOG|RELEASE_NOTES|MIGRATION)[^/]*\.md$|(^|/)vendor/|^docs/products/|(^|/)(mockups|plans|strategy)/|(^|/)data/|/capacity/"
+                  r"|\.(jsonl|csv|svg|html|ipynb|lock|gz|xml\.txt)$|package-lock\.json$|merge_log|^(platform\.yaml|COMPATIBILITY\.md)$")
+POM_PROPERTY = re.compile(r"<((?:[a-z][a-z-]*\.)*version)>\s*([^<$\s]+)\s*</\1>")
+POM_ARTEFACT = re.compile(r"<groupId>([^<]+)</groupId>\s*<artifactId>[^<]+</artifactId>\s*<version>([^<$]+)</version>")
+VERSIONISH = re.compile(r"v?\d+(?:\.[0-9i_]+)+(?:-SNAPSHOT|-ide\d)?|\d{4}-\d\d-\d\d")
+
+
+class Stop(Exception):
+    pass
+
+
+def git(repo: Path, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(f"{repo.name}: git {args[0]}: {r.stderr.strip()[-300:]}")
+    return r.stdout
+
+
+class Cut:
+    def __init__(self, table: dict, parent: Path, date: str, only: set[str] | None = None):
+        self.t, self.parent, self.date = table, parent, date
+        self.versions = table["versions"]
+        self.repos = {n: r for n, r in table["repos"].items() if not only or n in only}
+        self.problems: list[str] = []
+        self.unknown = sorted((only or set()) - set(table["repos"]))
+        self._files: dict[str, list[str]] = {}
+
+    # ---- the repositories
+    def folder(self, name: str) -> Path:
+        for d in self.t["repos"][name]["dirs"]:
+            if (self.parent / d / ".git").exists():
+                return self.parent / d
+        raise Stop(f"{name}: no checkout in {self.parent} (tried {', '.join(self.t['repos'][name]['dirs'])})")
+
+    def message(self, name: str, group: str) -> str:
+        own = self.t["repos"][name]["own"]
+        return f"{self.t['release']} cut{' (' + name + ' ' + self.versions[own][1] + ')' if own else ''}: {GROUPS.get(group, group)}"
+
+    def flipped(self, name: str) -> bool:
+        m = self.message(name, "versions")
+        return m in git(self.folder(name), "log", "--fixed-strings", "--grep", m, "--format=%s").splitlines()
+
+    def files(self, name: str) -> list[str]:
+        if name not in self._files:
+            self._files[name] = git(self.folder(name), "ls-files").splitlines()
+        return self._files[name]
+
+    def fill(self, text: str, new: bool) -> str:
+        def one(m):
+            if m.group(1) == "DATE":
+                return self.date
+            if m.group(1) not in self.versions:
+                raise Stop(f"the table names @{m.group(1)}@, which [versions] does not have")
+            return self.versions[m.group(1)][1 if new else 0]
+        return re.sub(r"@([A-Za-z]+)@", one, text)
+
+    # ---- the edits, in memory
+    def edit(self, name: str, group: str, text_of: dict[str, str]) -> None:
+        repo = self.folder(name)
+        for e in self.t["edit"]:
+            if e["repo"] != name or e.get("group", "versions") != group:
+                continue
+            files = [f for f in self.files(name) if any(fnmatch.fnmatchcase(f, g) for g in e["files"]) and not ("text" in e and e["count"] == "some" and PAST.search(f))]
+            pat = re.compile(e["regex"]) if "regex" in e else re.compile(re.escape(self.fill(e.get("find", e.get("text", "")), False)))
+            sub = self.fill(e.get("sub", e.get("put", e.get("text", ""))), True)
+            n = 0
+            for f in files:
+                p = repo / f
+                if f not in text_of:
+                    if p.is_symlink() or not p.is_file():
+                        continue
+                    try:
+                        with open(p, encoding="utf-8", newline="") as h:
+                            text_of[f] = h.read()
+                    except UnicodeDecodeError:
+                        continue
+                text_of[f], k = pat.subn(sub if "regex" in e else lambda m: sub, text_of[f])
+                n += k
+            if n != e["count"] and not (e["count"] == "some" and n):
+                what = e.get("regex") or e.get("find") or e["text"]
+                self.problems.append(f"{name}: {', '.join(e['files'])}: {what.strip()[:110]!r} is there {n} time(s), the table says {e['count']}")
+
+    # ---- the scans
+    def scan(self, name: str, text_of: dict[str, str]) -> None:
+        repo = self.folder(name)
+        own = self.t["repos"][name]["own"]
+        used = {v for e in self.t["edit"] if e["repo"] == name for k in ("text", "find", "put", "sub") for v in re.findall(r"@([a-z]+)@", e.get(k, ""))}
+        moved = {v for v in used if self.versions[v][0] != self.versions[v][1]}
+        old = sorted({self.versions[v][0] for v in moved})
+        names = {v: re.compile(p) for v, p in self.t["names"].items()}
+
+        def is_left(line: str) -> bool:
+            """An old number of a product the line names (in its own repository: of any line), unless it is the new number of one the line names."""
+            for got in left.findall(line):
+                if not any(new == got and names[v].search(line) for v, (_, new) in self.versions.items() if v in names) \
+                        and any(self.versions[v][0] == got and (v == own or v not in names or names[v].search(line)) for v in moved):
+                    return True
+            return False
+        left = re.compile(r"(?<![\w.])v?(" + "|".join(map(re.escape, old)) + r")(?![\w]|\.\d|-rc)") if old else None
+        stays = [(s["files"], re.compile(s["line"])) for s in self.t.get("stays", []) if s["repo"] == name]
+        for f in self.files(name):
+            if PAST.search(f) and not f.endswith("pom.xml"):
+                continue
+            p = repo / f
+            if f in text_of:
+                text = text_of[f]
+            else:
+                if p.is_symlink() or not p.is_file() or p.stat().st_size > 3 * 2**20:
+                    continue
+                try:
+                    text = p.read_text(encoding="utf-8")
+                except UnicodeDecodeError:
+                    continue
+            if left and left.search(text):
+                for i, line in enumerate(text.splitlines(), 1):
+                    if is_left(line) and not any(any(fnmatch.fnmatchcase(f, g) for g in gs) and pat.search(line) for gs, pat in stays):
+                        self.problems.append(f"{name}: {f}:{i}: an old version is left: {line.strip()[:150]}")
+            if f.endswith("pom.xml"):
+                self.pom(name, f, text)
+
+    def vendored(self) -> None:
+        """The vendored copies of Elements by content: against the tag, and what the tag doesn't hold (built files) against the reference's copy."""
+        v = self.t.get("vendored")
+        if not v or not set(v["places"]) & set(self.repos):
+            return
+        want, source = self.versions[v["product"]][1], self.parent / v["repo"]
+        if not source.exists():
+            raise Stop(f"{v['repo']}: no checkout in {self.parent}; the vendored copies are compared with its tag {v['tag']}")
+        tag = {p: meta.split()[2] for meta, p in (x.split("\t", 1) for x in git(source, "-c", "core.quotePath=off", "ls-tree", "-r", v["tag"]).splitlines())}
+        built: dict[str, str] = {}
+        for name in [v["reference"], *(n for n in v["places"] if n != v["reference"])]:
+            if name not in self.repos and name != v["reference"]:
+                continue
+            if name not in self.repos and not any((self.parent / d / ".git").exists() for d in self.t["repos"][name]["dirs"]):
+                print(f"note: {name} is not in {self.parent}: built files of the vendored copies are not compared with its copy")
+                continue
+            repo, place = self.folder(name), v["places"][name] + "/"
+            copy = {f[len(place):] for f in self.files(name) if f.startswith(place)}
+            folders = sorted({f.split("/", 1)[0] for f in copy if "/" in f})
+            if folders != [want]:
+                self.problems.append(f"{name}: {place} holds {', '.join(folders) or 'nothing'}; the table says {want} (the re-vendor comes before the flip)")
+                continue
+            hashes = {}
+            for f in sorted(copy):
+                data = (repo / place / f).read_bytes()
+                hashes[f.split("/", 1)[1]] = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()      # git's own name of the content
+            if name == v["reference"]:
+                built = {f: h for f, h in hashes.items() if f not in tag}
+            for what, ref in ((f"the tag {v['tag']}", tag), (f"the copy in {v['reference']}", built)):
+                differ = [f for f, h in hashes.items() if f in ref and ref[f] != h]
+                if differ:
+                    self.problems.append(f"{name}: {place}{want}: {len(differ)} file(s) are not those of {what}, e.g. {', '.join(differ[:3])}")
+
+    def pom(self, name: str, f: str, text: str) -> None:
+        props, groups = self.t["pom-properties"], self.t["pom-groups"]
+        family = re.compile(r"^(drishti|rachana|lake|engines?|risk|kit)\.")
+        for k, v in POM_PROPERTY.findall(text):
+            if k in props and v != self.versions[props[k]][1]:
+                self.problems.append(f"{name}: {f}: {k} is {v}, the table's {props[k]} is {self.versions[props[k]][1]}")
+            elif k not in props and k not in self.t.get("pom-stays", {}) and family.match(k) and re.match(r"\d", v):
+                self.problems.append(f"{name}: {f}: {k} = {v} is a version that the table doesn't know")
+        stays = [re.compile(s["line"]) for s in self.t.get("stays", []) if s["repo"] == name and any(fnmatch.fnmatchcase(f, g) for g in s["files"])]
+        for g, v in POM_ARTEFACT.findall(text):
+            if any(s.search(f"{g} {v.strip()}") for s in stays):
+                continue
+            if g in groups and "." in v and v.strip() != self.versions[groups[g]][1]:
+                self.problems.append(f"{name}: {f}: an artefact of {g} is at {v.strip()}, the table's {groups[g]} is {self.versions[groups[g]][1]}")
+        for line in text.splitlines():
+            if "SNAPSHOT</" in line:
+                self.problems.append(f"{name}: {f}: a snapshot is left: {line.strip()[:120]}")
+
+    # ---- the generators that need no JVM
+    def generate(self, name: str) -> list[str]:
+        repo, ran = self.folder(name), []
+        for r in self.t.get("run", []):
+            if r["repo"] != name:
+                continue
+            before = status(repo)
+            if r.get("builtin") == "kernel-surface":
+                d = repo / "java/drishti-kernel-api/src/test/resources"
+                live = (d / "kernel-api-surface.txt").read_text(encoding="utf-8").splitlines(keepends=True)
+                (d / "kernel-api-surface-1.0.txt").write_text("".join(x for x in live if not x.startswith(("preview.", "  preview."))), encoding="utf-8")
+                ran.append("kernel-api-surface-1.0.txt")
+                continue
+            cmd = [sys.executable if c == "{py}" else c for c in r["cmd"].split()]
+            got = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            if got.returncode:
+                raise Stop(f"{name}: {r['cmd']}: {(got.stdout + got.stderr).strip()[-600:]}")
+            strange = [f for f in status(repo) - before if not any(fnmatch.fnmatchcase(f, g) for g in r["writes"])]
+            if strange:
+                raise Stop(f"{name}: {r['cmd']} wrote outside its files: {', '.join(sorted(strange)[:5])}")
+            ran.append(r["cmd"])
+        return ran
+
+
+def status(repo: Path) -> set[str]:
+    return {f for line in git(repo, "status", "--porcelain", "-uall", "--no-renames").splitlines() for f in [line[3:].strip('"')]}
+
+
+def patch(name: str, before: dict[str, str], after: dict[str, str]) -> tuple[str, int, list[str]]:
+    """The diff, how many changed lines differ in a version alone, and the changed lines that hold something else."""
+    out, pure, other = [], 0, []
+    for f in sorted(after):
+        if before[f] == after[f]:
+            continue
+        a, b = before[f].splitlines(keepends=True), after[f].splitlines(keepends=True)
+        out += [x if x.endswith("\n") else x + "\n" for x in difflib.unified_diff(a, b, f"a/{f}", f"b/{f}", n=1)]
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+            if tag == "equal":
+                continue
+            if i2 - i1 == j2 - j1 and all(VERSIONISH.sub("#", x) == VERSIONISH.sub("#", y) for x, y in zip(a[i1:i2], b[j1:j2])):
+                pure += i2 - i1
+            else:
+                other += [f"{f}: {y.strip()[:170]}" for y in b[j1:j2]]
+    return "".join(out), pure, other
+
+
+def cmd_flip(cut: Cut, a) -> int:
+    write = not a.dry_run
+    plan = []
+    cut.vendored()
+    for name in cut.repos:
+        repo = cut.folder(name)
+        if cut.flipped(name):
+            print(f"{name}: has the cut's commit already")
+            continue
+        if write:
+            dirty = [x for x in git(repo, "status", "--porcelain").splitlines() if not x.startswith("??")]
+            if dirty:
+                raise Stop(f"{name}: the checkout has changes: {dirty[0]}")
+            branch = git(repo, "branch", "--show-current").strip()
+            if branch != cut.t["branch"]:
+                raise Stop(f"{name}: is on {branch or 'a detached commit'}, not on {cut.t['branch']} (cut.py trees makes the worktrees)")
+        text_of: dict[str, str] = {}
+        stages = []
+        for group in GROUPS:
+            prior = dict(text_of)
+            cut.edit(name, group, text_of)
+            before = {f: prior[f] if f in prior else open(repo / f, encoding="utf-8", newline="").read() for f in text_of}
+            stages.append((group, before, dict(text_of)))
+        cut.scan(name, text_of)
+        plan.append((name, repo, stages))
+    out = Path(a.out) if a.out else None
+    if out:
+        out.mkdir(parents=True, exist_ok=True)
+    for name, _, stages in plan:
+        for group, before, after in stages:
+            text, pure, other = patch(name, before, after)
+            if not text:
+                continue
+            n = sum(before[f] != after[f] for f in after)
+            print(f"{name} [{group}]: {n} file(s), {pure} line(s) differ in a version alone, {len(other)} hold more:")
+            for x in other:
+                print(f"    {x}")
+            if out:
+                (out / f"{name}.{group}.patch").write_text(text, encoding="utf-8")
+            else:
+                print(text)
+    if cut.problems:
+        print(f"\nSTOP: {len(cut.problems)} problem(s); nothing was written", file=sys.stderr)
+        for p in cut.problems:
+            print(f"  {p}", file=sys.stderr)
+        return 1
+    if not write:
+        runs = [f"{r['repo']}: {r.get('cmd') or r['builtin']}" for r in cut.t.get("run", []) if r["repo"] in cut.repos]
+        print("\ndry run: all checks passed, nothing written. The flip would then run:\n  " + "\n  ".join(runs))
+        return 0
+    for name, repo, stages in plan:
+        start = git(repo, "rev-parse", "HEAD").strip()
+        untracked = set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines())
+        try:
+            put(cut, a, name, repo, stages)
+        except Exception as e:
+            if a.commit:                                                      # the tracked files were clean at the start: only this run's work is taken back
+                git(repo, "reset", "-q", "--hard", start)
+                for f in set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines()) - untracked:
+                    (repo / f).unlink()
+                raise Stop(f"{e}\n{name} is as it was; the repositories before it have their commits. Put it right and run the same command again") from e
+            raise
+    print("\nflipped; nothing pushed, nothing tagged. Next: cut.py later")
+    return 0
+
+
+def put(cut: Cut, a, name: str, repo: Path, stages: list) -> None:
+    for group, before, after in stages:
+        changed = [f for f in after if before[f] != after[f]]
+        for f in changed:
+            with open(repo / f, "w", encoding="utf-8", newline="") as h:
+                h.write(after[f])
+        commit(cut, a, name, repo, group)
+        if group == "versions":
+            ran = cut.generate(name)
+            if ran:
+                print(f"{name} [generated]: {'; '.join(ran)}")
+                commit(cut, a, name, repo, GENERATED)
+
+
+def commit(cut: Cut, a, name: str, repo: Path, group: str) -> None:
+    if not a.commit or not status(repo):
+        return
+    git(repo, "add", "-u")
+    new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
+           if any(fnmatch.fnmatchcase(f, g) for r in cut.t.get("run", []) if r["repo"] == name for g in r.get("writes", []))]
+    if new:
+        git(repo, "add", "--", *new)
+    if git(repo, "diff", "--cached", "--name-only").strip():
+        git(repo, *AUTHOR, "commit", "-q", "-m", cut.message(name, group))
+        print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
+
+
+def cmd_redate(cut: Cut, a) -> int:
+    """Another day for the release: the dated lines of the table (CHANGELOG headings and the release row) and what is generated from them; nothing else."""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", a.date):
+        raise Stop(f"--date {a.date}: not YYYY-MM-DD")
+    early = [] if a.only else [n for n in cut.t.get("early", []) if n in cut.repos]
+    for n in early:
+        print(f"{n}: has its own date, left alone (name it in --only to change it)")
+    work = []
+    for e in cut.t["edit"]:
+        name = e["repo"]
+        line = next((x for x in e.get("put", "").splitlines() if "@DATE@" in x), None)
+        if line is None or name not in cut.repos or name in early:
+            continue
+        repo = cut.folder(name)
+        if not cut.flipped(name):
+            raise Stop(f"{name}: is not flipped yet: cut.py flip --date {a.date}")
+        dirty = [x for x in git(repo, "status", "--porcelain").splitlines() if not x.startswith("??")]
+        if dirty:
+            raise Stop(f"{name}: the checkout has changes: {dirty[0]}")
+        head, tail = (re.escape(cut.fill(x, 1)) for x in line.split("@DATE@"))
+        f = e["files"][0]
+        with open(repo / f, encoding="utf-8", newline="") as h:
+            text = h.read()
+        pat = re.compile("(?m)^(" + head + r")\d{4}-\d\d-\d\d(" + tail + ")$")
+        found = pat.findall(text)
+        # the release row comes first in its file, and older rows have the same form; a CHANGELOG heading names its version and is there once
+        if not found or (len(found) > 1 and f != "platform.yaml"):
+            raise Stop(f"{name}: {f}: the dated line is there {len(found)} time(s), expected 1: {line}")
+        work.append((name, repo, f, text, pat.sub(lambda m: m.group(1) + a.date + m.group(2), text, count=1)))
+    for name, repo, f, old, new in work:
+        print(f"{name}: {f}: {'dated ' + a.date if old != new else 'has that date already'}")
+        if a.dry_run or old == new:
+            continue
+        with open(repo / f, "w", encoding="utf-8", newline="") as h:
+            h.write(new)
+        if f == "platform.yaml":
+            cut.generate(name)
+        commit(cut, a, name, repo, f"dated {a.date}")
+    return 0
+
+
+def cmd_check(cut: Cut) -> int:
+    cut.vendored()
+    for name in cut.repos:
+        cut.scan(name, {})
+    for p in cut.problems:
+        print(p, file=sys.stderr)
+    print(f"check: {'FAIL, ' + str(len(cut.problems)) + ' finding(s)' if cut.problems else 'PASS'}")
+    return 1 if cut.problems else 0
+
+
+def cmd_trees(cut: Cut, source: Path) -> int:
+    branch = cut.t["branch"]
+    cut.parent.mkdir(parents=True, exist_ok=True)
+    for name, r in cut.repos.items():
+        src = next((source / d for d in r["dirs"] if (source / d / ".git").exists()), None)
+        if src is None:
+            raise Stop(f"{name}: no checkout in {source}")
+        target = cut.parent / r["dirs"][0]
+        if target.exists():
+            print(f"{name}: {target} is there already")
+            continue
+        there = re.findall(r"(?m)^worktree (.+)\nHEAD \w+\nbranch refs/heads/" + re.escape(branch) + "$", git(src, "worktree", "list", "--porcelain"))
+        if there:                                    # flipped early on its own: the same worktree serves, the branch cannot be checked out twice
+            target.symlink_to(there[0])
+            print(f"{name}: {target} is a link to {there[0]}, which is on {branch} already")
+            continue
+        head = git(src, "rev-parse", "HEAD").strip()
+        if git(src, "branch", "--list", branch).strip():
+            raise Stop(f"{name}: has a branch {branch} that no worktree is on: look at it, then remove it or check it out at {target}")
+        git(src, "worktree", "add", "-q", "-b", branch, str(target), head)
+        print(f"{name}: {target} on {branch} at {head[:10]}")
+    elements = cut.parent / "drishti-elements"     # frozen: read only, for its tag
+    if (source / "drishti-elements").exists() and not elements.exists():
+        elements.symlink_to((source / "drishti-elements").resolve())
+    link = cut.parent / "drishti-engines"          # drishti's tools and the guards look for this name
+    if (cut.parent / "drishti-platform-engines").exists() and not link.exists():
+        link.symlink_to("drishti-platform-engines")
+    return 0
+
+
+def wheel(repo: Path, work: Path) -> Path:
+    """python/ of the checkout's HEAD as a wheel, built twice; the two must be the same bytes."""
+    got = []
+    for i in (1, 2):
+        src, dist = work / f"src{i}", work / f"dist{i}"
+        src.mkdir(parents=True)
+        tar = subprocess.run(["git", "-C", str(repo), "archive", "HEAD", "python"], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(src)], input=tar, check=True)
+        r = subprocess.run(["uv", "build", "--wheel", "--offline", str(src / "python"), "--out-dir", str(dist)], capture_output=True, text=True)
+        if r.returncode:
+            raise Stop(f"{repo.name}: uv build: {r.stderr.strip()[-400:]}")
+        got += dist.glob("*.whl")
+    if len(got) != 2 or got[0].name != got[1].name or got[0].read_bytes() != got[1].read_bytes():
+        raise Stop(f"{repo.name}: two builds of the wheel differ: {[g.name for g in got]}")
+    return got[0]
+
+
+def cmd_wheels(cut: Cut) -> int:
+    home = cut.folder("drishti")
+    for name, pin, dist in (("drishti-lake", "lake-wheel.pin", "drishti_lake"), ("drishti-api", "api-wheel.pin", "drishti_client")):
+        f = home / "lib" / pin
+        text = f.read_text(encoding="utf-8")
+        version = re.search(r"(?m)^version=(.+)$", text).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            w = wheel(cut.folder(name), Path(tmp))
+            if w.name != f"{dist}-{version}-py3-none-any.whl":
+                raise Stop(f"{name} builds {w.name}; lib/{pin} says version {version}")
+            data = w.read_bytes()
+            (home / "lib" / "wheels").mkdir(parents=True, exist_ok=True)
+            (home / "lib" / "wheels" / w.name).write_bytes(data)
+        sha = hashlib.sha256(data).hexdigest()
+        f.write_text(re.sub(r"(?m)^sha256=.*$", f"sha256={sha}", text), encoding="utf-8")
+        print(f"{w.name}: sha256 {sha} in lib/{pin}, the wheel in lib/wheels")
+    print("commit both pins in drishti")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "later"])
+    ap.add_argument("--table", default=str(HERE / "cut-i12.toml"))
+    ap.add_argument("--parent", help="the folder that holds the repositories")
+    ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--date", default=datetime.date.today().isoformat())
+    ap.add_argument("--out", help="the patches go here instead of the screen")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--commit", action="store_true")
+    a = ap.parse_args(argv)
+    table = tomllib.loads(Path(a.table).read_text(encoding="utf-8"))
+    if a.command == "later":
+        for i, s in enumerate(table["later"], 1):
+            print(f"{i}. {s['name']}: {s['do']}")
+        return 0
+    if not a.parent or (a.command == "trees" and not a.source):
+        ap.error("--parent is needed" + (", and --from" if a.command == "trees" else ""))
+    try:
+        cut = Cut(table, Path(a.parent).resolve(), a.date, {x for x in a.only.split(",") if x} or None)
+        if cut.unknown:
+            raise Stop(f"--only: the table has no {', '.join(cut.unknown)}")
+        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a)}[a.command]()
+    except Stop as e:
+        print(f"STOP: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
