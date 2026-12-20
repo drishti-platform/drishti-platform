@@ -135,5 +135,5 @@ def test_another_version_of_tools_in_the_drills_repository_stops_wave0(lab, caps
 
 def test_the_compile_proof_runs_leg_libs_without_tests_and_the_chain_never_does():
     leg, chain = ((ROOT / "drill" / f).read_text() for f in ("legs/libs.sh", "chain.sh"))
-    assert '[ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT=-DskipTests' in leg and "clean install $NT $X" in leg
+    assert '[ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT="-DskipTests -DskipITs"' in leg and "clean install $NT $X" in leg
     assert "unset DRILL_LIBS_COMPILE" in chain

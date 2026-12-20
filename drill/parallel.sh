@@ -16,6 +16,8 @@ last_rc() { awk -F'\t' -v l="$2" '$2==l {rc=$4} END {print rc}' "$BASE/$1$SUB/ch
 finish() { wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE"/*"$SUB"/chain.journal.tsv 2>/dev/null | sort > "$out"
   awk -F'\t' '{rc[$2]=$4; d[$3]=1} END {n=0; for (k in d) n++; bad=(n!=1); m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; print "== sha sets on the journal: " n; exit bad}' "$out"; local rc=$?
+  # the one side part a leg used to hold: without a green run that counts the drill is not green
+  [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
   python3 "$HERE/../evidence_check.py" "$BASE" > "$BASE/../evidence-check.txt" 2>&1 || { echo "== EVIDENCE: $(tail -1 "$BASE/../evidence-check.txt") (list: $BASE/../evidence-check.txt; delete those files, the legs' results stand)"; rc=1; }
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }

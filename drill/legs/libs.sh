@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-# leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these). Then (i12 B5) the Lake containers part and the parity kit on PostgreSQL and Aerospike in Docker: Docker unusable = this leg RED.
+# leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these). The Lake's containers part is counted or owed, never run here.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=libs; RED=0
 # Tools and Rachana, which every library reads, are in the drill's Maven repository already: drill/wave0.py builds them from the drill's clones (preflight.py checks it).
 LIBS="drishti-lake drishti-api drishti-engines drishti-risk drishti-ai"; [ -d "$DRILL_ROOT/drishti-math/java" ] && LIBS="drishti-math $LIBS"   # the framework's compute module builds against the math jars
 # DRILL_LIBS_COMPILE=1 (wave0.py --compile-libs, never chain.sh): every library compiled with its tests and installed, no test run, no container: a proof of the set-up, not a leg result
-NT=""; [ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT=-DskipTests
+NT=""; [ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT="-DskipTests -DskipITs"
 if smoke; then
   for r in $LIBS; do
     X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set}"
@@ -27,13 +27,8 @@ for r in $LIBS; do
 done
 [ "$RED" = 0 ] || exit $RED
 [ -z "$NT" ] || { echo "== libs compiled, no test run: $LIBS"; exit 0; }
-# the containers legs (i12 B5): PostgreSQL and Aerospike run the Lake's own containers part and the parity kit on their pinned images. Docker unusable = RED, never a skip
-# (tools/ci/check.py --containers and tools/tck/tck.py --containers both fail in words when the daemon is not usable). The Lake is built above (--skip-build).
-# A green run of this part on the SAME Lake commit is not run again (counted.tsv, drill/side.sh): the line names the log that is the record.
-if counted=$(bash "$(dirname "$(readlink -f "$0")")/../side.sh" --counted lake-containers); then echo "== lake containers counted: $counted"
-elif [ -d "$DRILL_ROOT/drishti-lake/tools/ci" ]; then
-  echo "== lake containers $(date '+%F %T')"
-  ( cd "$DRILL_ROOT/drishti-lake" && python3 tools/ci/check.py --skip-build --containers ) > "$PL/lake-containers-check.log" 2>&1 || { echo "== lake containers check FAILED (see $PL/lake-containers-check.log)"; RED=1; }
-  ( cd "$DRILL_ROOT/drishti-lake" && python3 tools/tck/tck.py --containers --stores postgres,aerospike --out "$PL/lake-containers-kit.jsonl" ) > "$PL/lake-containers-kit.log" 2>&1 || { echo "== lake containers kit FAILED (see $PL/lake-containers-kit.log)"; RED=1; }
-fi
+# the Lake's containers part and the parity kit on PostgreSQL and Aerospike (i12 B5) take longer under load than this leg may: they are a side part (drill/side.sh, lake-containers).
+# A green run counts (counted.tsv); without one this leg says OWED and parallel.sh's verdict stays red until it is there. Never a skip.
+if counted=$(bash "$(dirname "$(readlink -f "$0")")/../side.sh" --counted lake-containers); then echo "== lake containers counted, not run in this leg: $counted"
+else echo "== lake containers OWED: no green run counts for this Lake commit: drill/side.sh --release $DRILL_RELEASE --only lake-containers, alone on the machine (up to 100 minutes)"; fi
 exit $RED
