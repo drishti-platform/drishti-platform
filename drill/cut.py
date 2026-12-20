@@ -8,6 +8,7 @@
     cut.py flip   --parent DIR [--commit]            the same, then the files, the generators that need no JVM and (--commit) the commits
     cut.py check  --parent DIR                       the scans alone: no old version, no family version the table doesn't know
     cut.py wheels --parent DIR                       both pinned wheels, built twice from the committed checkouts; sha256 into the pins
+    cut.py redate --parent DIR --date DAY [--commit] another day: the CHANGELOG headings and the release row (and COMPATIBILITY, made from it), nothing else
     cut.py later                                     the steps that need a build, by name
     options: --table FILE, --only repo,repo, --date YYYY-MM-DD (default today), --out DIR (one patch per repository and group)
 
@@ -32,6 +33,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AUTHOR = ["-c", "user.name=ajsinha", "-c", "user.email=ajsinha" + "@" + "gmail.com"]
+GENERATED = "documents written by their generators"
 GROUPS = {"versions": "versions, pins and manifests", "landing": "every module names its start page (kernel API 1.0)"}
 # not read for old versions: what records the past, copies of other products, data, lock files, pictures and mock-ups
 PAST = re.compile(r"(^|/)(CHANGELOG|RELEASE_NOTES|MIGRATION)[^/]*\.md$|(^|/)vendor/|^docs/products/|(^|/)(mockups|plans|strategy)/|(^|/)data/|/capacity/"
@@ -70,10 +72,11 @@ class Cut:
 
     def message(self, name: str, group: str) -> str:
         own = self.t["repos"][name]["own"]
-        return f"{self.t['release']} cut{' (' + name + ' ' + self.versions[own][1] + ')' if own else ''}: {GROUPS[group]}"
+        return f"{self.t['release']} cut{' (' + name + ' ' + self.versions[own][1] + ')' if own else ''}: {GROUPS.get(group, group)}"
 
     def flipped(self, name: str) -> bool:
-        return any(s == self.message(name, "versions") for s in git(self.folder(name), "log", "-30", "--format=%s").splitlines())
+        m = self.message(name, "versions")
+        return m in git(self.folder(name), "log", "--fixed-strings", "--grep", m, "--format=%s").splitlines()
 
     def files(self, name: str) -> list[str]:
         if name not in self._files:
@@ -165,6 +168,9 @@ class Cut:
         built: dict[str, str] = {}
         for name in [v["reference"], *(n for n in v["places"] if n != v["reference"])]:
             if name not in self.repos and name != v["reference"]:
+                continue
+            if name not in self.repos and not any((self.parent / d / ".git").exists() for d in self.t["repos"][name]["dirs"]):
+                print(f"note: {name} is not in {self.parent}: built files of the vendored copies are not compared with its copy")
                 continue
             repo, place = self.folder(name), v["places"][name] + "/"
             copy = {f[len(place):] for f in self.files(name) if f.startswith(place)}
@@ -298,12 +304,13 @@ def cmd_flip(cut: Cut, a) -> int:
         print("\ndry run: all checks passed, nothing written. The flip would then run:\n  " + "\n  ".join(runs))
         return 0
     for name, repo, stages in plan:
+        start = git(repo, "rev-parse", "HEAD").strip()
         untracked = set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines())
         try:
             put(cut, a, name, repo, stages)
         except Exception as e:
             if a.commit:                                                      # the tracked files were clean at the start: only this run's work is taken back
-                git(repo, "reset", "-q", "--hard", "HEAD")
+                git(repo, "reset", "-q", "--hard", start)
                 for f in set(git(repo, "ls-files", "-o", "--exclude-standard").splitlines()) - untracked:
                     (repo / f).unlink()
                 raise Stop(f"{e}\n{name} is as it was; the repositories before it have their commits. Put it right and run the same command again") from e
@@ -318,18 +325,66 @@ def put(cut: Cut, a, name: str, repo: Path, stages: list) -> None:
         for f in changed:
             with open(repo / f, "w", encoding="utf-8", newline="") as h:
                 h.write(after[f])
-        ran = cut.generate(name) if group == "versions" else []
-        if ran:
-            print(f"{name}: generated: {'; '.join(ran)}")
-        if a.commit and status(repo):
-            git(repo, "add", "-u")
-            new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
-                   if any(fnmatch.fnmatchcase(f, g) for r in cut.t.get("run", []) if r["repo"] == name for g in r.get("writes", []))]
-            if new:
-                git(repo, "add", "--", *new)
-            if git(repo, "diff", "--cached", "--name-only").strip():
-                git(repo, *AUTHOR, "commit", "-q", "-m", cut.message(name, group))
-                print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
+        commit(cut, a, name, repo, group)
+        if group == "versions":
+            ran = cut.generate(name)
+            if ran:
+                print(f"{name} [generated]: {'; '.join(ran)}")
+                commit(cut, a, name, repo, GENERATED)
+
+
+def commit(cut: Cut, a, name: str, repo: Path, group: str) -> None:
+    if not a.commit or not status(repo):
+        return
+    git(repo, "add", "-u")
+    new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
+           if any(fnmatch.fnmatchcase(f, g) for r in cut.t.get("run", []) if r["repo"] == name for g in r.get("writes", []))]
+    if new:
+        git(repo, "add", "--", *new)
+    if git(repo, "diff", "--cached", "--name-only").strip():
+        git(repo, *AUTHOR, "commit", "-q", "-m", cut.message(name, group))
+        print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
+
+
+def cmd_redate(cut: Cut, a) -> int:
+    """Another day for the release: the dated lines of the table (CHANGELOG headings and the release row) and what is generated from them; nothing else."""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", a.date):
+        raise Stop(f"--date {a.date}: not YYYY-MM-DD")
+    early = [] if a.only else [n for n in cut.t.get("early", []) if n in cut.repos]
+    for n in early:
+        print(f"{n}: has its own date, left alone (name it in --only to change it)")
+    work = []
+    for e in cut.t["edit"]:
+        name = e["repo"]
+        line = next((x for x in e.get("put", "").splitlines() if "@DATE@" in x), None)
+        if line is None or name not in cut.repos or name in early:
+            continue
+        repo = cut.folder(name)
+        if not cut.flipped(name):
+            raise Stop(f"{name}: is not flipped yet: cut.py flip --date {a.date}")
+        dirty = [x for x in git(repo, "status", "--porcelain").splitlines() if not x.startswith("??")]
+        if dirty:
+            raise Stop(f"{name}: the checkout has changes: {dirty[0]}")
+        head, tail = (re.escape(cut.fill(x, 1)) for x in line.split("@DATE@"))
+        f = e["files"][0]
+        with open(repo / f, encoding="utf-8", newline="") as h:
+            text = h.read()
+        pat = re.compile("(?m)^(" + head + r")\d{4}-\d\d-\d\d(" + tail + ")$")
+        found = pat.findall(text)
+        # the release row comes first in its file, and older rows have the same form; a CHANGELOG heading names its version and is there once
+        if not found or (len(found) > 1 and f != "platform.yaml"):
+            raise Stop(f"{name}: {f}: the dated line is there {len(found)} time(s), expected 1: {line}")
+        work.append((name, repo, f, text, pat.sub(lambda m: m.group(1) + a.date + m.group(2), text, count=1)))
+    for name, repo, f, old, new in work:
+        print(f"{name}: {f}: {'dated ' + a.date if old != new else 'has that date already'}")
+        if a.dry_run or old == new:
+            continue
+        with open(repo / f, "w", encoding="utf-8", newline="") as h:
+            h.write(new)
+        if f == "platform.yaml":
+            cut.generate(name)
+        commit(cut, a, name, repo, f"dated {a.date}")
+    return 0
 
 
 def cmd_check(cut: Cut) -> int:
@@ -404,7 +459,7 @@ def cmd_wheels(cut: Cut) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "later"])
+    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "later"])
     ap.add_argument("--table", default=str(HERE / "cut-i12.toml"))
     ap.add_argument("--parent", help="the folder that holds the repositories")
     ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
@@ -425,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         cut = Cut(table, Path(a.parent).resolve(), a.date, {x for x in a.only.split(",") if x} or None)
         if cut.unknown:
             raise Stop(f"--only: the table has no {', '.join(cut.unknown)}")
-        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut)}[a.command]()
+        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a)}[a.command]()
     except Stop as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 1

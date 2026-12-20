@@ -16,6 +16,7 @@ import cut  # noqa: E402
 TABLE = """
 release = "t1"
 branch = "t1/cut"
+early = ["drishti-lib"]
 [versions]
 lib = ["1.2.0", "1.3.0"]
 app = ["0.4.0", "1.2.0"]
@@ -43,6 +44,18 @@ repo = "drishti-lib"
 files = ["*pom.xml"]
 text = "<version>@lib@</version>"
 count = 2
+[[edit]]
+repo = "drishti-lib"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\\n"
+put = "## @lib@ (@DATE@)\\n"
+count = 1
+[[edit]]
+repo = "drishti-app"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\\n"
+put = "## @app@ (@DATE@; with lib @lib@)\\n"
+count = 1
 [[edit]]
 repo = "drishti-app"
 files = ["pom.xml"]
@@ -91,14 +104,14 @@ def lab(tmp_path):
     el = repo(p / "drishti-elements", {"a.js": "tagged\n"}, "main")
     git(el, "tag", "v4.2.0")
     v = {"vendor/drishti-elements/4.2.0/a.js": "tagged\n", "vendor/drishti-elements/4.2.0/built.js": "built\n"}
-    repo(p / "drishti-lib", {"pom.xml": "<version>1.2.0</version>\n", "x/pom.xml": "<version>1.2.0</version>\n", **v})
-    repo(p / "drishti-app", {"pom.xml": "<p><drishti.lib.version>1.2.0</drishti.lib.version></p>\n", "module.yaml": "title: App\nversion: 0.4.0\n", "GENERATED.md": "old\n",
+    repo(p / "drishti-lib", {"pom.xml": "<version>1.2.0</version>\n", "x/pom.xml": "<version>1.2.0</version>\n", "CHANGELOG.md": "## Unreleased\n- b\n\n## 1.2.0 (2025-01-01)\n", **v})
+    repo(p / "drishti-app", {"pom.xml": "<p><drishti.lib.version>1.2.0</drishti.lib.version></p>\n", "module.yaml": "title: App\nversion: 0.4.0\n", "GENERATED.md": "old\n", "CHANGELOG.md": "## Unreleased\n- a\n\n## 0.4.0 (2025-01-01; with lib 1.2.0)\n",
                              "gen.py": "open('GENERATED.md','w').write(open('module.yaml').read())\n", "README.md": "Another tool 1.2.0 is fine here.\n", **v})
     return p
 
 
-def run(lab, *a):
-    return cut.main([*a, "--table", str(lab.parent / "t.toml"), "--parent", str(lab), "--date", "2026-01-02"])
+def run(lab, *a, date="2026-01-02"):
+    return cut.main([*a, "--table", str(lab.parent / "t.toml"), "--parent", str(lab), "--date", date])
 
 
 def change(d: Path, f: str, text: str):
@@ -117,7 +130,8 @@ def test_a_dry_run_writes_nothing_and_the_flip_commits_versions_and_landing_apar
     app = lab / "drishti-app"
     assert (app / "module.yaml").read_text() == 'title: App\nlanding: "route:a"\nversion: 1.2.0\n' and "1.3.0" in (app / "pom.xml").read_text()
     assert "landing" in git(app, "show", "HEAD") and "version: 1.2.0" in (app / "GENERATED.md").read_text()
-    assert "landing:" not in git(app, "show", "HEAD~1") and "GENERATED.md" in git(app, "show", "--stat", "HEAD~1")
+    assert git(app, "show", "--format=%s", "--name-only", "HEAD~1").split("\n\n") == ["t1 cut (drishti-app 1.2.0): documents written by their generators", "GENERATED.md\n"]
+    assert "landing:" not in git(app, "show", "HEAD~2") and "GENERATED.md" not in git(app, "show", "--stat", "HEAD~2")
     assert not git(app, "status", "--porcelain") and not git(app, "tag")
     assert run(lab, "check") == 0
     capsys.readouterr()
@@ -161,6 +175,24 @@ def test_a_stop_while_committing_leaves_the_repository_as_it_was_and_the_same_co
     assert not git(lab / "drishti-app", "status", "--porcelain") and not (lab / "drishti-app" / "ELSEWHERE.md").exists()
     change(lab / "drishti-app", "gen.py", good)
     assert run(lab, "flip", "--commit") == 0 and "drishti-lib: has the cut's commit already" in capsys.readouterr().out
+
+
+def test_one_repository_goes_first_with_its_own_date_and_the_flip_of_all_leaves_it_alone(lab, capsys):
+    assert run(lab, "flip", "--commit", "--only", "drishti-lib", date="2026-01-01") == 0
+    head = git(lab / "drishti-lib", "rev-parse", "HEAD")
+    assert run(lab, "flip", "--commit") == 0 and "drishti-lib: has the cut's commit already" in capsys.readouterr().out
+    assert git(lab / "drishti-lib", "rev-parse", "HEAD") == head and "(2026-01-01)" in (lab / "drishti-lib" / "CHANGELOG.md").read_text()
+    assert run(lab, "check") == 0
+
+
+def test_redate_changes_the_dated_lines_alone(lab, capsys):
+    assert run(lab, "redate", "--commit") == 1 and "is not flipped yet" in capsys.readouterr().err
+    assert run(lab, "flip", "--commit") == 0 and run(lab, "redate", "--commit", date="2026-01-09") == 0
+    app = lab / "drishti-app"
+    assert (app / "CHANGELOG.md").read_text() == "## 1.2.0 (2026-01-09; with lib 1.3.0)\n- a\n\n## 0.4.0 (2025-01-01; with lib 1.2.0)\n"
+    assert git(app, "show", "--format=%s", "--name-only").split("\n\n") == ["t1 cut (drishti-app 1.2.0): dated 2026-01-09", "CHANGELOG.md\n"]
+    assert "(2026-01-02)" in (lab / "drishti-lib" / "CHANGELOG.md").read_text()
+    assert run(lab, "redate", "--commit", date="22 Dec") == 1
 
 
 def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):

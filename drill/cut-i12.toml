@@ -6,6 +6,7 @@
 # committed apart from the versions. What needs a build is in [[later]], never here.
 release = "i12"
 branch = "i12/cut"
+early = ["drishti-tools", "drishti-rachana"]     # flipped and dated on their own (--only), so redate leaves them alone
 
 # [old, new]; the order of the tables is the build order
 [versions]
