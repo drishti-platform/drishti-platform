@@ -6,7 +6,7 @@
 #   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
-#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=10h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
+#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=10h -p InaccessiblePaths=$HOME/IdeaProjects/drishti-platform bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
 #
 # Legs, in order (each is drill/legs/<leg>.sh; its output goes to <DRILL_LOG_DIR>/leg-<leg>.log):
 #   libs       the libraries, clean install with tests                                 a red stops the chain (everything downstream builds on it)

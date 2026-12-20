@@ -10,22 +10,29 @@
            IdeaProjects/drishti-platform, as START_HERE_LINUX.md says.
   network  none (its own network with a loopback only), so its ports never meet this machine's.
   environment  empty but for PATH, HOME, JAVA_HOME, LANG, TMPDIR, DRISHTI_ENVS and the ports: no DRISHTI_* variable of the caller.
-  given    what the zip does not hold and the guide asks for, read only: the JDK (--java-home), the Python with the console's libraries (--python; a Lake or API wheel
-           installed in it is hidden, so the pinned ones of the zip must serve), Maven's third-party files (--m2-seed, copied without com/ash) and the Maven distribution of the wrappers.
-Steps (one log each in <work>/home/logs, the summary in fresh-start.tsv there): the framework (START_HERE_LINUX.md, "Without an IDE"): build, setup, demo lake, start, acceptance,
-home page, stop; then Banking on (its DEPLOYMENT_GUIDE.md): the SDK, Risk, Rupaka, Banking built and installed, its demo lake, start, acceptance with the figures, the VAR BANK page, stop.
+  given    what the guide asks for and the zip does not hold: the JDK (--java-home, read only); a plain Python 3.13 with nothing installed (--python), over which a throwaway layer takes
+           what the guide's two pip commands install, so this machine's Python stays as it is; the release's wheels zip (--wheels); Maven's third-party files in place of the network
+           (--m2-seed, copied without com/ash) and the Maven distribution of the wrappers.
+Steps (one log each in <work>/home/logs, the summary in fresh-start.tsv there): the command block of START_HERE_LINUX.md, "Without an IDE", read from the zip and run line by line as it
+stands; status, acceptance, home page, stop; then each application as its own DEPLOYMENT_GUIDE.md says, built, installed into its own folder, started, checked and stopped: Genomics, Rupaka (with a
+Python table's answer), Banking (with its demo lake, the acceptance figures and the VAR BANK page). No step gets an option that no guide names.
 The first failure stops the run with exit 1 (what was started is stopped first; leaving the sandbox ends every process of it). Linux only, standard library only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import http.cookiejar
+import json
 import os
+import re
+import shlex
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -33,7 +40,7 @@ from pathlib import Path
 
 TAKEN = {18480, 18791, 18792, 17480, 8765}                      # ports of the owner's stack and its neighbours: never used, even in a network of its own
 UNPACKED = "IdeaProjects/drishti-platform"
-OWN_WHEELS = ("drishti_lake", "drishti_client", "drishti_sdk")
+GUIDE, SECTION = "START_HERE_LINUX.md", "## Without an IDE"
 
 
 class Stop(Exception):
@@ -69,31 +76,41 @@ def seed_maven(seed: Path, m2: Path) -> None:
         raise Stop("the copied Maven repository still holds com/ash")
 
 
-def hidden(python: Path) -> list[Path]:
-    """The folders of our own wheels installed in the given Python: an empty folder is put over each."""
-    out = subprocess.run([str(python), "-c", "import site,sys; print(*site.getsitepackages(), sep='\\n')"], capture_output=True, text=True, check=True).stdout.split("\n")
-    return [p for s in out if s for n in OWN_WHEELS for p in sorted(Path(s).glob(f"{n}*")) if p.is_dir()]
+def base_of(python: Path) -> Path:
+    """The folder of a plain Python 3.13 that holds no library yet: the one the guide tells the user to install."""
+    out = subprocess.run([str(python), "-c", "import sys, sysconfig; print(sys.version_info[:2] == (3, 13), sys.prefix == sys.base_prefix, sys.base_prefix); print(sysconfig.get_path('purelib'))"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    right, plain, base = out[0].split(" ", 2)
+    held = sorted(p.name for p in Path(out[1]).glob("*") if p.name != "README.txt" and not p.name.startswith("pip"))
+    if right != "True" or plain != "True" or held:
+        raise Stop(f"--python {python}: it must be a Python 3.13 of its own (no virtual environment) with nothing but pip installed" + (f"; it holds {', '.join(held[:5])}" if held else ""))
+    return Path(base)
+
+
+# a network of its own that leads nowhere (no route out), with one address besides loopback: the nodes of a cluster advertise the machine's address
+NETWORK = ["unshare", "--user", "--map-current-user", "--keep-caps", "--net", "sh", "-ec",
+           'ip link set lo up; ip link add eth0 type dummy; ip addr add 10.77.0.2/24 dev eth0; ip link set eth0 up; exec setpriv --ambient-caps=-all --inh-caps=-all "$@"', "network"]
 
 
 def sandbox(a, home: Path, inner: list[str]) -> list[str]:
     real = str(Path.home())
-    prefix, base = subprocess.run([str(a.python), "-c", "import sys; print(sys.prefix); print(sys.base_prefix)"], capture_output=True, text=True, check=True).stdout.split("\n")[:2]
-    cmd = ["bwrap", "--die-with-parent", "--unshare-net", "--unshare-pid", "--new-session", "--clearenv", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-           "--tmpfs", "/tmp", "--tmpfs", "/home", "--bind", str(home), real]
-    links, at = [], Path(a.python)
-    while at.is_symlink():                                                        # a virtual environment's python is a link, at times to a folder that is a link itself
-        at = at.parent / os.readlink(at)
-        links.append(str(at.parent.parent))
-    for given in dict.fromkeys((prefix, base, *links, str(a.java_home))):
-        if not given.startswith(("/usr/", "/opt/")):
-            cmd += ["--ro-bind", given, given]
-    for p in hidden(a.python):
-        cmd += ["--tmpfs", str(p)]
-    env = {"HOME": real, "USER": os.environ.get("USER", "user"), "PATH": f"{a.java_home}/bin:/usr/bin:/bin", "JAVA_HOME": str(a.java_home), "LANG": "C.UTF-8", "TMPDIR": f"{real}/tmp",
-           "DRISHTI_ENVS": f"{real}/drishti-envs", "DRISHTI_PORT": str(a.server_port), "DRISHTI_CONSOLE_PORT": str(a.console_port), "MAVEN_ARGS": "-o"}
+    base = base_of(a.python)
+    cmd = [*NETWORK, "bwrap", "--die-with-parent", "--unshare-pid", "--new-session", "--clearenv", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+           "--tmpfs", "/tmp", "--tmpfs", "/home", "--bind", str(home), real, "--overlay-src", str(base), "--tmp-overlay", str(base)]     # what pip writes there is gone with the sandbox
+    if not str(a.java_home).startswith(("/usr/", "/opt/")):
+        cmd += ["--ro-bind", str(a.java_home), str(a.java_home)]
+    env = {"HOME": real, "USER": os.environ.get("USER", "user"), "PATH": f"{base}/bin:{a.java_home}/bin:/usr/bin:/bin", "JAVA_HOME": str(a.java_home), "LANG": "C.UTF-8", "TMPDIR": f"{real}/tmp",
+           "DRISHTI_ENVS": f"{real}/drishti-envs", "DRISHTI_PORT": str(a.server_port), "DRISHTI_CONSOLE_PORT": str(a.console_port)}
     for k, v in env.items():
         cmd += ["--setenv", k, v]
-    return [*cmd, "--chdir", real, str(a.python), f"{real}/fresh_start.py", "--inside", *inner]
+    return [*cmd, "--chdir", real, str(base / "bin" / "python3.13"), f"{real}/fresh_start.py", "--inside", *inner]
+
+
+def company_mirror(seed: Path, home: Path) -> None:
+    """The stand-in for a company's Maven server: third-party parts only, in a folder, and the settings file that names it. The modules and applications build with it and with
+    a Maven folder that starts empty, so every part of ours must come from the SDK."""
+    seed_maven(seed, home / "company-mirror")
+    (home / "company.xml").write_text(f"<settings><mirrors><mirror><id>company</id><mirrorOf>external:*</mirrorOf><url>file://{Path.home()}/company-mirror</url></mirror></mirrors></settings>\n", encoding="utf-8")
 
 
 def prepare(a) -> Path:
@@ -108,7 +125,10 @@ def prepare(a) -> Path:
         (home / d).mkdir(parents=True)
     n = unpack(a.zip, home / UNPACKED)
     print(f"  . {a.zip.name}: {n} files unpacked and checked")
+    with zipfile.ZipFile(a.wheels) as z:                                          # step 2.2 of the guide
+        z.extractall(home / "drishti-wheels")
     seed_maven(a.m2_seed, home / ".m2" / "repository")
+    company_mirror(a.m2_seed, home)
     if a.maven_dist.is_dir():
         shutil.copytree(a.maven_dist, home / ".m2" / "wrapper", symlinks=True)
     shutil.copy(__file__, home / "fresh_start.py")
@@ -124,6 +144,7 @@ class Run:
         self.logs = self.home / "logs"
         self.py = sys.executable
         self.server, self.console = server, console
+        self.more: list[int] = []                                  # the ports of a cluster's other nodes
         self.up: tuple[list[str], dict] | None = None             # how to stop what runs now
         self.tsv = self.logs / "fresh-start.tsv"
 
@@ -146,28 +167,28 @@ class Run:
             raise Stop(f"{name} failed (rc {rc}), the end of {log.name}:\n" + "\n".join(text.splitlines()[-25:]))
         return text
 
-    def page(self, name: str, path: str, words: list[str]) -> None:
-        """A page as a person sees it: signed in through the console's form, 200, not the sign-in page, holding ``words``."""
+    def page(self, name: str, path: str, words: list[str], signed: bool = True) -> None:
+        """A page as a person sees it: signed in through the console's form, 200, not the sign-in page, holding ``words`` (signed False: what a person sees before the sign-in)."""
         t0 = time.time()
         sys.path.insert(0, str(self.fw / "tools" / "launch"))
         import devsecrets
         op = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         form = urllib.parse.urlencode({"user": "drishti-dev-admin", "password": devsecrets.DEV["DRISHTI_SEED_PASSWORD"], "next": path}).encode()
         try:
-            with op.open(f"http://127.0.0.1:{self.console}/login", data=form, timeout=300) as r:
+            with (op.open(f"http://127.0.0.1:{self.console}/login", data=form, timeout=300) if signed else op.open(f"http://127.0.0.1:{self.console}{path}", timeout=300)) as r:
                 code, landed, body = r.status, r.geturl(), r.read().decode("utf-8", "replace")
         except OSError as e:
             code, landed, body = getattr(e, "code", 0), path, str(e)
         (self.logs / f"{name}.html").write_text(body, encoding="utf-8")
         gone = [w for w in words if w.lower() not in body.lower()]
-        bad = code != 200 or "/login" in landed or bool(gone)
+        bad = code != 200 or (signed and "/login" in landed) or bool(gone)
         self.note(name, int(bad), time.time() - t0, f"HTTP {code}, {len(body)} bytes, {urllib.parse.urlsplit(landed).path}" + (f", lacks {gone}" if gone else ""))
         if bad:
             raise Stop(f"{name}: {landed} answered HTTP {code}" + (f" without {gone}" if gone else ""))
 
     def open_ports(self) -> list[int]:
         out = []
-        for p in (self.server, self.console):
+        for p in (self.server, self.console, *self.more):
             with socket.socket() as s:
                 s.settimeout(2)
                 out += [p] if s.connect_ex(("127.0.0.1", p)) == 0 else []
@@ -191,6 +212,55 @@ class Run:
                     seen[key] = seen.get(key, 0) + 1
         (self.logs / f"{name}.txt").write_text("".join(f"{n}\t{k}\n" for k, n in sorted(seen.items())), encoding="utf-8")
 
+    def python_setting(self, name: str) -> None:
+        """No DRISHTI_PYTHON from outside, and the interpreter that setup wrote into the settings file."""
+        given = sorted(k for k in os.environ if k.startswith("DRISHTI_"))
+        written = [f"{f.name}: {line.strip()}" for f in sorted(Path(os.environ["DRISHTI_ENVS"]).glob("*.ini")) for line in f.read_text(encoding="utf-8").splitlines()
+                   if re.match(r"(drishti\.)?python\s*=", line.strip())]
+        bad = "DRISHTI_PYTHON" in given or not written
+        self.note(name, int(bad), 0, f"variables given: {', '.join(given)}; {'; '.join(written) or 'setup wrote no drishti.python'}")
+        if bad:
+            raise Stop(f"{name}: DRISHTI_PYTHON must stay unset and setup must write drishti.python")
+
+    def python_answers(self, name: str) -> None:
+        """A build function run by the Python engine of the started server: its answer, and the interpreter the worker process runs."""
+        t0, seen, done = time.time(), set(), threading.Event()
+        sys.path.insert(0, str(self.fw / "tools" / "launch"))
+        import clusterctl
+        import devsecrets
+
+        def watch() -> None:
+            while not done.is_set():
+                for p in Path("/proc").glob("[0-9]*"):
+                    try:
+                        args = (p / "cmdline").read_bytes().split(b"\0")
+                        if any(x.endswith(b"boot.py") for x in args):
+                            seen.add(args[0].decode())
+                    except OSError:
+                        pass
+                done.wait(0.05)
+        table = "table: probe.python_answer\nfrom: { python: probe-answer }\ncolumns:\n  ANSWER: { type: integer }\n  PANDAS: { type: string }\n"
+        code = "import pandas as pd\n\ndef build(inputs, params):\n    return pd.DataFrame({'ANSWER': [6 * 7], 'PANDAS': [pd.__version__]})\n"
+        req = urllib.request.Request(f"http://127.0.0.1:{self.server}/api/v1/tables/editor/python/run", json.dumps({"yaml": table, "source": code}).encode(), {
+            "Content-Type": "application/json", "Authorization": "Bearer " + clusterctl.token("drishti-dev-admin", devsecrets.DEV["DRISHTI_TOKEN_SECRET"])})
+        w = threading.Thread(target=watch, daemon=True)
+        w.start()
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=300) as r:
+                code_, body = r.status, r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            code_, body = e.code, e.read().decode("utf-8", "replace")
+        except OSError as e:
+            code_, body = 0, str(e)
+        done.set()
+        w.join()
+        (self.logs / f"{name}.json").write_text(body, encoding="utf-8")
+        rows = json.loads(body).get("rows") if code_ == 200 else None
+        bad = not rows or rows[0][0] != 42
+        self.note(name, int(bad), time.time() - t0, f"HTTP {code_}, rows {rows}, worker interpreter {', '.join(sorted(seen)) or 'not seen'}")
+        if bad:
+            raise Stop(f"{name}: the Python engine did not answer: HTTP {code_} {body[:600]}")
+
     def stop(self, name: str) -> None:
         cmd, env = self.up
         self.up = None
@@ -199,50 +269,162 @@ class Run:
         if left:
             raise Stop(f"{name}: ports {left} still answer after the stop")
 
-    def drishti(self, *args, app: bool = False) -> list:
-        return [self.py, "tools/drishti.py", *(["--app", "banking"] if app else []), *args]
+    def drishti(self, *args, app: str = "") -> list:
+        return [self.py, "tools/drishti.py", *(["--app", app] if app else []), *args]
 
-    def doctor(self, name: str, app: bool, env: dict | None = None, want: str = "PASS") -> None:
+    def doctor(self, name: str, app: str, env: dict | None = None, want: str = "PASS") -> None:
         self.step(name, self.drishti("doctor", "--acceptance", "--server", f"http://127.0.0.1:{self.server}", "--console", f"http://127.0.0.1:{self.console}", app=app), self.fw, env, want=want)
 
+    def guide(self) -> list[tuple[str, Path]]:
+        """(command, folder) of the guide's own command block, word for word; <you> is the user."""
+        block = (self.top / GUIDE).read_text(encoding="utf-8").split(SECTION, 1)[1].split("```", 2)[1]
+        at, out = self.home, []
+        for line in block.strip().splitlines():
+            line = line.strip().replace("/home/<you>", str(self.home))
+            if line.startswith("cd "):
+                at = (at / shlex.split(line)[1]).resolve()
+            elif line:
+                out.append((line, at))
+        if not any("start all" in c for c, _ in out) or not any("setup" in c for c, _ in out):
+            raise Stop(f"{GUIDE}: its block {SECTION!r} has no setup or no start: {out}")
+        return out
+
     def framework(self) -> None:
-        self.step("build-all", [self.py, "build_all.py", "--skip-tests"], self.top)
-        self.step("setup", self.drishti("setup"), self.fw)
-        self.step("lake-demo", self.drishti("lake", "demo", "--engine", "java"), self.fw)
-        self.up = (self.drishti("stop", "all"), {})
-        self.step("start", self.drishti("start", "all", "--demo"), self.fw)
+        for marker in Path(sys.base_prefix).glob("lib/python3*/EXTERNALLY-MANAGED"):     # a tool's note that only it may install into this Python; the user's own Python has none
+            marker.unlink()
+        for n, (line, at) in enumerate(self.guide(), 1):
+            words = [w for w in shlex.split(line)[1:] if not w.startswith("-")]
+            if "start all" in line:
+                self.up = (self.drishti("stop", "all"), {})
+            self.step(f"guide-{n}-" + "-".join(Path(w).name for w in (words[1:3] if "drishti.py" in line else [*words[-1:]] if "pip" in line else words[:1])), ["bash", "-c", line], at)
+            if line.endswith("drishti.py setup"):
+                self.python_setting("python-setting")
         self.step("status", self.drishti("status"), self.fw)
-        self.doctor("acceptance", False)
+        self.doctor("acceptance", "")
         self.page("home-page", "/", ["<title", "drishti"])
         self.outside("open-files")
         self.stop("stop")
 
-    def banking(self) -> None:
-        top, app_home, envs, m2 = self.top, self.home / "banking-app", self.home / "banking-envs", self.home / ".m2" / "repository"
-        app = top / "drishti-banking"
-        env = {"DRISHTI_FRAMEWORK": str(self.fw), "DRISHTI_LOCAL_MAVEN_REPO": str(m2), "DRISHTI_RISK_HOME": str(top / "drishti-risk"), "DRISHTI_RUPAKA_HOME": str(top / "drishti-rupaka"),
-               "DRISHTI_APP_HOME": str(app_home), "DRISHTI_ENVS": str(envs)}
-        tool = [self.py, "tools/app.py", "--framework", self.fw, "--offline"]
-        self.step("build-sdk", self.drishti("build", "sdk", "--framework", "--offline", "--maven-repo", str(m2)), self.fw)
-        self.step("risk-build", ["./mvnw", "-B", "package", "-DskipTests", "-Dspotless.check.skip=true"], top / "drishti-risk" / "java")
-        for verb in ("build", "pack"):
-            self.step(f"rupaka-{verb}", [*tool, verb], top / "drishti-rupaka", env)
-        for verb in ("check", "build", "pack"):
-            self.step(f"banking-{verb}", [*tool, verb], app, env)
-        envs.mkdir()
-        shutil.copy(self.home / "drishti-envs" / "dev.ini", envs / "base.ini")          # the guide: base.ini is a copy of the dev.ini that setup made
-        for verb in ("install", "demo-lake"):
-            self.step(f"banking-{verb}", [*tool, "--app-home", app_home, "--envs", envs, verb], app, env)
+    def closed_site(self, folder: str) -> dict:
+        """Maven as at a site without internet: the company's mirror and a Maven folder of its own, empty at first. The guides' commands stay word for word."""
+        return {"MAVEN_ARGS": f"-gs {self.home}/company.xml -Dmaven.repo.local={self.home}/{folder}"}
+
+    def module(self) -> None:
+        """DEVELOPER_GUIDE.md section 1.6, its quickstart: a module from the archetype, built, loaded, asked and removed."""
+        block = (self.fw / "docs" / "guides" / "DEVELOPER_GUIDE.md").read_text(encoding="utf-8").split("**Quickstart with Maven", 1)[1].split("```", 2)[1]
+        sdk, generate, verify, copy, ask, remove = [x.strip() for x in block.split("\n", 1)[1].replace("\\\n", " ").splitlines() if x.strip()]
+        self.step("module-sdk", ["bash", "-c", sdk], self.fw)
+        if (Path(f"{self.home}/company-mirror") / "org/apache/maven/plugins/maven-archetype-plugin").is_dir():
+            self.step("module-generate", ["bash", "-c", generate], self.fw, self.closed_site("module-m2"))
+        else:
+            self.archetype(generate)
+        self.step("module-verify", ["bash", "-c", verify], self.fw, self.closed_site("module-m2"))
+        self.step("module-copy", ["bash", "-c", copy], self.fw / "greet")
+        self.up = (self.drishti("stop", "all"), {})
+        self.step("module-start", self.drishti("start", "all", "--demo"), self.fw)
+        self.step("module-ask", ["bash", "-c", ask.replace(":18480", f":{self.server}")], self.fw / "greet", want="Asha")
+        self.stop("module-stop")
+        self.step("module-remove", ["bash", "-c", remove], self.fw / "greet")
+
+    def archetype(self, command: str) -> None:
+        """Maven's archetype plugin isn't among the third-party parts: the template is filled here the way the plugin does it (archetype-metadata.xml), from the jar and with the values that
+        the guide's command names. What this doesn't show is the plugin's own run of the command."""
+        t0 = time.time()
+        words = subprocess.run(["bash", "-c", "printf '%s\\n' " + command.split(" ", 1)[1]], cwd=self.fw, capture_output=True, text=True, check=True).stdout.splitlines()
+        v = dict(w[2:].split("=", 1) for w in words if w.startswith("-D"))
+        repo = Path(v["archetypeRepository"].removeprefix("file://")).joinpath(*v["archetypeGroupId"].split("."), v["archetypeArtifactId"], v["archetypeVersion"])
+        with zipfile.ZipFile(repo / f"{v['archetypeArtifactId']}-{v['archetypeVersion']}.jar") as z:
+            meta = z.read("META-INF/maven/archetype-metadata.xml").decode()
+            v = {**dict(re.findall(r'key="(\w+)"><defaultValue>(.*?)<', meta)), **v}
+            n = 0
+            for name in (x for x in z.namelist() if x.startswith("archetype-resources/") and not x.endswith("/")):
+                to = name.removeprefix("archetype-resources/").replace("__artifactId__", v["artifactId"])
+                if to.endswith(".java"):
+                    to = re.sub(r"(src/(?:main|test)/java/)", lambda m: m[1] + v["package"].replace(".", "/") + "/", to)
+                text = z.read(name).decode().replace("${artifactId.toUpperCase()}", v["artifactId"].upper())
+                text = re.sub(r"\$\{(artifactId|groupId|version|package|domain|drishtiVersion)\}", lambda m: v[m[1]], text)
+                f = self.fw / v["artifactId"] / to
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding="utf-8")
+                n += 1
+        self.note("module-generate", 0, time.time() - t0, f"{n} files from the template {repo.name}, filled by this script: Maven's archetype plugin isn't among the parts given")
+
+    def app(self, name: str, app_home: Path, envs: Path, checks, secret: bool = False, want: str = "PASS", starts=(("start", "all", "--demo"),), more: dict | None = None) -> None:
+        """An installed application, as its guide's "start" section says (starts: its start commands): start, acceptance, its pages, stop."""
         sys.path.insert(0, str(self.fw / "tools" / "launch"))
         import devsecrets
-        run = {"DRISHTI_ENVS": str(envs), "DRISHTI_CONSOLE__PLUGINS__DIRS": str(app_home / "console-plugins")}
-        self.up = (self.drishti("stop", "all", app=True), run)
-        self.step("banking-start", self.drishti("start", "all", "--demo", app=True), self.fw, run)
-        self.doctor("banking-acceptance", True, {**run, "DRISHTI_TOKEN_SECRET": devsecrets.DEV["DRISHTI_TOKEN_SECRET"]}, want="VaR 99%")     # Banking's own check, not the kernel's alone
-        self.page("banking-home-page", "/", ["<title", "banking"])
-        self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])
-        self.outside("banking-open-files")
-        self.stop("banking-stop")
+        run = {"DRISHTI_ENVS": str(envs), "DRISHTI_CONSOLE__PLUGINS__DIRS": str(app_home / "console-plugins"), **(more or {})}
+        self.up = (self.drishti("stop", "all", app=name), run)
+        for words in starts:
+            self.step(f"{name}-start-{words[1]}", self.drishti(*words, app=name), self.fw, run)
+        self.step(f"{name}-status", self.drishti("status", app=name), self.fw, run)
+        if not any("--demo" in words for words in starts):                          # no demo profile, so nobody to sign in for the acceptance check: the guide asks for the plain one
+            self.step(f"{name}-doctor", self.drishti("doctor", "--server", f"http://127.0.0.1:{self.server}"), self.fw, run)
+        else:
+            self.doctor(f"{name}-acceptance", name, {**run, "DRISHTI_TOKEN_SECRET": devsecrets.DEV["DRISHTI_TOKEN_SECRET"]} if secret else run, want=want)
+        checks()
+        self.outside(f"{name}-open-files")
+        self.stop(f"{name}-stop")
+
+    def cluster(self, name: str, app_home: Path, envs: Path, folder: Path, file: str, want: str = "PASS") -> None:
+        """Three nodes and the console with the application's layered settings, on the cluster file's own ports (18480, 18791, 18792, 17480): this sandbox has a network of its own.
+        Banking ships its cluster file; the others run on the framework's, as the framework's guide says."""
+        shutil.copytree(folder, envs / "stack")
+        run, stack = {"DRISHTI_ENVS": str(envs), "DRISHTI_CONSOLE__PLUGINS__DIRS": str(app_home / "console-plugins")}, envs / "stack" / file
+        layered, before = [self.py, "tools/drishti.py", "--settings", f"{envs}/base.ini,{envs}/{name}.ini"], (self.server, self.console)
+        self.server, self.console, self.more = 18480, 17480, [18791, 18792]
+        self.up = ([*layered, "stop", "cluster", "--cluster", stack], run)
+        self.step(f"{name}-cluster-start", [*layered, "start", "cluster", "--cluster", stack], self.fw, run)
+        self.step(f"{name}-cluster-status", [*layered, "status", "--cluster", stack], self.fw, run)
+        self.step(f"{name}-cluster-acceptance", ["bash", "-c", f"set -a; . {stack.parent}/secrets.env; set +a; exec {self.py} tools/drishti.py --app {name} doctor --acceptance"], self.fw,
+                  {**run, "DRISHTI_PORT": "18480", "DRISHTI_CONSOLE_PORT": "17480"}, want=want)
+        self.page(f"{name}-cluster-home-page", "/", ["<title", "drishti"])
+        self.stop(f"{name}-cluster-stop")
+        (self.server, self.console), self.more = before, []
+
+    def settings(self, name: str) -> Path:
+        """The guides: base.ini is a copy of the dev.ini that the framework's setup made."""
+        envs = self.home / f"{name}-envs"
+        envs.mkdir()
+        shutil.copy(self.home / "drishti-envs" / "dev.ini", envs / "base.ini")
+        return envs
+
+    def genomics(self) -> None:
+        here, app_home, envs = self.top / "drishti-genomics", self.home / "genomics-app", self.settings("genomics")
+        env = {"DRISHTI_HOME": str(self.fw), "DRISHTI_ENVS": str(envs)}
+        self.step("genomics-sdk", self.drishti("build", "sdk"), self.fw)                                                         # section 2.1 of its guide
+        self.step("genomics-build", ["mvn", "-s", self.fw / "sdk" / "settings.xml", f"-Ddrishti.home={self.fw}", "clean", "verify"], here, {**env, **self.closed_site("genomics-m2")})     # section 3
+        self.step("genomics-install", [self.py, "tools/app.py", "install", "--app-home", app_home, "--engines-build",
+                                       self.top / "drishti-platform-engines" / "java" / "engine-genomics-workbench" / "target"], here, env)
+        self.step("genomics-modules", self.drishti("module", "list", app="genomics"), self.fw, env, want="genomics")
+        self.app("genomics", app_home, envs, lambda: self.page("genomics-first-page", "/", ["<title", "genomics"], signed=False),
+                 starts=(("start", "server", "--background"), ("start", "console", "--background")))                             # section 6
+        self.cluster("genomics", app_home, envs, self.fw / "deploy" / "stack", "stack.yaml")
+
+    def rupaka(self) -> None:
+        here, app_home, envs = self.top / "drishti-rupaka", self.home / "rupaka-app", self.settings("rupaka")
+        env = {"DRISHTI_FRAMEWORK": str(self.fw), "DRISHTI_APP_HOME": str(app_home), "DRISHTI_ENVS": str(envs), "DRISHTI_LOCAL_MAVEN_REPO": str(self.home / "apps-m2"), **self.closed_site("apps-m2")}
+        self.step("sdk", self.drishti("build", "sdk", "--framework"), self.fw)                                                   # section 2 of its guide
+        for verb in ("check", "build", "pack", "install"):
+            self.step(f"rupaka-{verb}", [self.py, "tools/app.py", verb], here, env)
+        self.app("rupaka", app_home, envs, lambda: (self.page("bi-catalogue", "/bi/catalogue", ["<title", "catalogue"]),
+                                                    self.python_answers("python-engine")),
+                 more={"DRISHTI_COMPUTE_ENABLED": "true"})                                       # a Python table's sample run: the Rupaka module serves it, with compute on (NOTEBOOK_AND_PYTHON.md)
+        self.cluster("rupaka", app_home, envs, self.fw / "deploy" / "stack", "stack.yaml")
+
+    def banking(self) -> None:
+        top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")
+        here, risk, m2 = top / "drishti-banking", top / "drishti-risk", self.home / "apps-m2"                       # the folder of Rupaka's build, as its guide says
+        env = {"DRISHTI_RUPAKA_HOME": str(top / "drishti-rupaka"), **self.closed_site("apps-m2")}
+        self.step("risk-build", ["./mvnw", "clean", "install", "-DskipTests"], risk / "java")                         # its README: install a release
+        tool = [self.py, "tools/app.py", "--framework", self.fw, "--risk-home", risk, "--maven-repo", m2]                        # sections 3 and 4 of its guide
+        for verb in ("check", "build", "pack"):
+            self.step(f"banking-{verb}", [*tool, verb], here, env)
+        self.step("banking-install", [*tool, "--app-home", app_home, "--envs", envs, "install"], here, env)
+        self.step("banking-demo-lake", [self.py, "tools/app.py", "--framework", self.fw, "--app-home", app_home, "--envs", envs, "demo-lake"], here, env)
+        self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
+                 secret=True, want="VaR 99%")                                                                                    # Banking's own check, not the kernel's alone
+        self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
 
 
 def inside(a) -> int:
@@ -250,6 +432,9 @@ def inside(a) -> int:
     try:
         r.framework()
         if not a.only_framework:
+            r.module()
+            r.genomics()
+            r.rupaka()
             r.banking()
     except Stop as e:
         print(f"FAIL: {e}", flush=True)
@@ -266,6 +451,7 @@ def inside(a) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--zip", type=Path)
+    ap.add_argument("--wheels", type=Path, help="the release's wheels-linux-x64-py313.zip")
     ap.add_argument("--work", type=Path)
     ap.add_argument("--m2-seed", type=Path)
     ap.add_argument("--python", type=Path, default=Path(sys.executable))
@@ -273,16 +459,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--maven-dist", type=Path, default=Path.home() / ".m2" / "wrapper", help="the Maven distribution the wrappers downloaded (read, copied)")
     ap.add_argument("--server-port", type=int, default=28480)
     ap.add_argument("--console-port", type=int, default=27480)
-    ap.add_argument("--only-framework", action="store_true", help="without Banking")
+    ap.add_argument("--only-framework", action="store_true", help="without the applications")
     ap.add_argument("--prepare-only", action="store_true", help="unpack, seed and print the sandbox's command; run nothing")
     ap.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.inside:
         return inside(a)
-    for name in ("zip", "work", "m2_seed", "java_home"):
+    for name in ("zip", "wheels", "work", "m2_seed", "java_home"):
         if getattr(a, name) is None:
             ap.error(f"--{name.replace('_', '-')} is required")
-    a.zip, a.work, a.m2_seed, a.java_home, a.python = a.zip.resolve(), a.work.resolve(), a.m2_seed.resolve(), Path(a.java_home), a.python.absolute()
+    a.zip, a.wheels, a.work, a.m2_seed, a.java_home, a.python = a.zip.resolve(), a.wheels.resolve(), a.work.resolve(), a.m2_seed.resolve(), Path(a.java_home), a.python.absolute()
     try:
         home = prepare(a)
         cmd = sandbox(a, home, ["--server-port", str(a.server_port), "--console-port", str(a.console_port), *(["--only-framework"] if a.only_framework else [])])

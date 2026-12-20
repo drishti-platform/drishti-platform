@@ -250,10 +250,26 @@ def test_preflight_without_a_site_file_is_one_line_and_exit_1():
     assert r.returncode == 1 and "FAIL drill environment" in r.stdout and "STOP: 1 line" in r.stdout
 
 
+def test_the_owners_folder_is_neither_named_nor_open(tmp_path):
+    e = site(tmp_path)
+    env, root = preflight.load_env("t1", e)[0], tmp_path / "src"
+    row = lambda x: next(r for r in preflight.env_rows(x, root) if r[0] == "the owner's folder")
+    assert row({k: v for k, v in env.items() if preflight.OWNER + "/" not in v})[1]
+    bad = row({**env, "DRISHTI_API_HOME": preflight.OWNER + "/drishti-api"})
+    assert not bad[1] and "DRISHTI_API_HOME" in bad[2]
+    assert "IdeaProjects/drishti-platform" not in "".join(f.read_text(encoding="utf-8") for f in (ROOT / "drill" / "legs").glob("*.sh"))
+    (tmp_path / "home" / "IdeaProjects" / "drishti-platform" / "drishti").mkdir(parents=True)
+    run = lambda: subprocess.run(["bash", str(ROOT / "drill" / "parallel.sh"), "--release", "t1"], capture_output=True, text=True, timeout=120,
+                                 env={**e, "HOME": str(tmp_path / "home"), "DRILL_LOG_DIR": ""} | {"DRILL_PREFLIGHT": "1"})
+    r = run()
+    assert r.returncode == 3 and "is open to this run" in r.stderr, r.stdout + r.stderr
+
+
 def test_maven_is_offline_in_the_gate_and_in_every_leg_unless_the_caller_says_otherwise(tmp_path):
     e = site(tmp_path)
     e.pop("MAVEN_ARGS", None)
-    assert preflight.load_env("t1", e)[0]["MAVEN_ARGS"] == "-o" and preflight.load_env("t1", {**e, "MAVEN_ARGS": "-q"})[0]["MAVEN_ARGS"] == "-q"
+    SDK = "-Daether.offline.protocols=file"      # without it offline Maven refuses the SDK's own repository, a folder on this machine
+    assert preflight.load_env("t1", e)[0]["MAVEN_ARGS"] == "-o " + SDK and preflight.load_env("t1", {**e, "MAVEN_ARGS": "-q"})[0]["MAVEN_ARGS"] == "-q " + SDK
     r = subprocess.run(["bash", str(ROOT / "drill" / "heavy.sh"), "bash", "-c", "echo args=$MAVEN_ARGS"], capture_output=True, text=True,
                        env={**e, "HEAVY_HOME": str(tmp_path / "slots"), "HEAVY_MIN_FREE_GB": "0", "HEAVY_STOP_FREE_GB": "0"})
     assert "args=-o" in r.stdout, r.stdout + r.stderr

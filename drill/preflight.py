@@ -319,6 +319,9 @@ def console_row(env: dict, root: Path) -> tuple[str, bool, str]:
     return name, not bad, f"drishti_sdk from {sdk} ({how}); drishti_lake {lake_version} at {lake or 'nowhere'} ({'imported by ' + used[0] if used else 'no console file imports it'})" + "".join(f"; {b}" for b in bad)
 
 
+OWNER = str(Path.home() / "IdeaProjects" / "drishti-platform")      # the owner's running installation: no leg reads it (parallel.sh also wants it closed)
+
+
 def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     rows = []
     def home(name: str, proof: str, what: str):
@@ -333,6 +336,8 @@ def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     rows.append(("checkouts", not missing, f"{len(CHECKOUTS)} in {root}" if not missing else f"missing in {root}: {', '.join(missing)}"))
     link = root / ENGINES_LINK
     rows.append((f"{ENGINES_LINK} beside drishti", link.is_dir(), str(link) if link.is_dir() else f"{link} is missing: ln -s drishti-engines {link} (the framework's tools look for that name)"))
+    named = sorted(k for k, v in env.items() if OWNER + "/" in v)
+    rows.append(("the owner's folder", not named, f"no setting names a path below {OWNER}" if not named else f"{', '.join(named)}: a path below {OWNER}; the drill reads its own clones only"))
     home("DRISHTI_API_HOME", "java/pom.xml", "the drishti-api checkout (the API and SDK tests skip without it)")
     home("DRISHTI_RISK_HOME", "java/pom.xml", "the drishti-risk checkout (the official-record tests)")
     home("DRISHTI_RACHANA", "java/pom.xml", "the Rachana checkout (Elements' tests)")

@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drill"))
+ROOT = Path(__file__).resolve().parent.parent
+PLAIN = Path(sys.base_prefix) / "bin" / "python3.13"                          # the Python below the test one: nothing installed
+sys.path.insert(0, str(ROOT / "drill"))
 import fresh_start as F  # noqa: E402
 
 needs_bwrap = pytest.mark.skipif(shutil.which("bwrap") is None, reason="bubblewrap (bwrap) is not installed")
@@ -36,7 +38,9 @@ def args(tmp_path, *more):
     z = tmp_path / "e.zip"
     if not z.exists():
         make_zip(z, {"build_all.py": (b"print('hello')", 0o644), "drishti/mvnw": (b"#!/bin/sh\n", 0o755)})
-    return ["--zip", str(z), "--work", str(tmp_path / "work"), "--m2-seed", str(seed(tmp_path)), "--python", sys.executable, "--java-home", "/usr/lib/jvm/x", "--maven-dist", str(tmp_path / "none"), *more]
+    with zipfile.ZipFile(tmp_path / "w.zip", "w") as w:
+        w.writestr("x-1.whl", "x")
+    return ["--zip", str(z), "--wheels", str(tmp_path / "w.zip"), "--work", str(tmp_path / "work"), "--m2-seed", str(seed(tmp_path)), "--python", str(PLAIN), "--java-home", "/usr/lib/jvm/x", "--maven-dist", str(tmp_path / "none"), *more]
 
 
 def test_the_folder_holds_the_zip_with_its_modes_and_third_party_maven_files_only(tmp_path):
@@ -61,15 +65,42 @@ def test_a_used_folder_the_owner_s_ports_and_a_changed_zip_are_refused(tmp_path,
 @needs_bwrap
 def test_the_sandbox_shows_the_rehearsal_s_home_only_no_network_and_no_variable_of_the_caller(tmp_path, monkeypatch):
     monkeypatch.setenv("DRISHTI_API_HOME", "/somewhere")
-    a = F.argparse.Namespace(python=Path(sys.executable), java_home=Path("/usr/lib/jvm/x"), server_port=28480, console_port=27480)
+    a = F.argparse.Namespace(python=PLAIN, java_home=Path("/usr/lib/jvm/x"), server_port=28480, console_port=27480)
     home = tmp_path / "home"
     (home / "tmp").mkdir(parents=True)
-    probe = "import os,socket; print(sorted(os.listdir(os.path.expanduser('~')))); print(sorted(k for k in os.environ if k.startswith('DRISHTI_'))); print([n for _, n in socket.if_nameindex()])"
+    probe = "import os,socket; print(sorted(os.listdir(os.path.expanduser('~')))); print(sorted(k for k in os.environ if k.startswith('DRISHTI_'))); print([n for _, n in socket.if_nameindex()])\n" \
+            "try: socket.create_connection(('192.0.2.1', 80), 3); print('connected')\nexcept TimeoutError: print('waits')\nexcept OSError: print('no way out')\n" \
+            "print([x.split()[1] for x in open('/proc/self/status') if x.startswith('CapEff')][0])"
     (home / "fresh_start.py").write_text(probe)
     out = subprocess.run(F.sandbox(a, home, []), capture_output=True, text=True, check=True).stdout.splitlines()
     shown = eval(out[0])
     assert {"fresh_start.py", "tmp"} <= set(shown) and not {"drishti-envs", ".m2", ".ssh", "Downloads"} & set(shown)
-    assert eval(out[1]) == ["DRISHTI_CONSOLE_PORT", "DRISHTI_ENVS", "DRISHTI_PORT"] and eval(out[2]) == ["lo"]
+    assert eval(out[1]) == ["DRISHTI_CONSOLE_PORT", "DRISHTI_ENVS", "DRISHTI_PORT"] and eval(out[2]) == ["lo", "eth0"]
+    assert out[3] == "no way out" and int(out[4], 16) == 0                     # its one address leads nowhere, and the programs hold no right to change that
+
+
+def test_the_guide_s_own_command_block_is_what_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    top = tmp_path / F.UNPACKED
+    top.mkdir(parents=True)
+    (top / F.GUIDE).write_text((ROOT / F.GUIDE).read_text(encoding="utf-8"), encoding="utf-8")
+    steps = F.Run(1, 2).guide()
+    assert steps[0] == ("python3.13 build_all.py --skip-tests", top)
+    pips = [(c, at) for c, at in steps if " pip install " in c]
+    assert len(pips) == 2 and all(f'"{tmp_path}/drishti-wheels"' in c and at == top / "drishti" / "drishti-console" for c, at in pips)
+    assert [c for c, at in steps if at == top / "drishti"] == ["python3.13 tools/drishti.py setup", "python3.13 tools/drishti.py lake demo --engine java", "python3.13 tools/drishti.py start all --demo"]
+
+
+def test_a_python_that_holds_libraries_or_is_a_virtual_environment_is_refused(monkeypatch, tmp_path):
+    def says(line):
+        monkeypatch.setattr(F.subprocess, "run", lambda *a, **k: F.argparse.Namespace(stdout=f"{line}\n{tmp_path}\n"))
+    says("True True /opt/py")
+    assert F.base_of(Path("p")) == Path("/opt/py")
+    (tmp_path / "pandas").mkdir()
+    for line in ("True True /opt/py", "True False /opt/py", "False True /opt/py"):
+        says(line)
+        with pytest.raises(F.Stop, match="nothing but pip"):
+            F.base_of(Path("p"))
 
 
 def test_a_failed_step_is_told_and_what_runs_is_stopped(tmp_path, monkeypatch, capsys):
@@ -88,3 +119,19 @@ def test_a_failed_step_is_told_and_what_runs_is_stopped(tmp_path, monkeypatch, c
     assert "stopped it" in (tmp_path / "logs" / "stop-after-failure.log").read_text()
     with pytest.raises(F.Stop):
         F.Run(1, 2).step("quiet", [sys.executable, "-c", "print('PASS kernel only')"], tmp_path, want="VaR 99%")
+
+
+def test_a_module_is_made_from_the_sdks_own_template_with_the_values_of_the_guides_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda c: tmp_path))
+    r = F.Run(28480, 27480)
+    r.logs.mkdir()
+    at = r.fw / "sdk" / "repo" / "com" / "x" / "arch" / "1.0.0"
+    at.mkdir(parents=True)
+    with zipfile.ZipFile(at / "arch-1.0.0.jar", "w") as z:
+        z.writestr("META-INF/maven/archetype-metadata.xml", '<requiredProperty key="version"><defaultValue>0.1.0</defaultValue></requiredProperty>')
+        z.writestr("archetype-resources/module.yaml", "id: ${artifactId}\nkind: ${artifactId.toUpperCase()}\nversion: ${version}\n")
+        z.writestr("archetype-resources/java/__artifactId__/src/main/java/A.java", "package ${package};\n")
+    r.archetype("mvn -B -s sdk/settings.xml archetype:generate -DarchetypeGroupId=com.x -DarchetypeArtifactId=arch -DarchetypeVersion=$(ls sdk/repo/com/x/arch) "
+                "-DarchetypeRepository=file://$PWD/sdk/repo -DgroupId=com.e.greet -DartifactId=greet -Dpackage=com.e.greet")
+    assert (r.fw / "greet" / "module.yaml").read_text() == "id: greet\nkind: GREET\nversion: 0.1.0\n"
+    assert (r.fw / "greet" / "java" / "greet" / "src" / "main" / "java" / "com" / "e" / "greet" / "A.java").read_text() == "package com.e.greet;\n"

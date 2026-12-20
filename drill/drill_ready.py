@@ -518,13 +518,10 @@ def git_clean(c: Ctx, before: dict) -> tuple[str, str]:
 
 # ------------------------------------------------------------------------------------------------------------------------ build
 def app_steps(c: Ctx) -> list[tuple[str, Path, str]]:
-    """The --build-apps steps, in order: sdk, risk, rupaka (pack, then install into --m2: Banking resolves drishti-rupaka there), banking."""
-    sys.path.insert(0, str(c.index))
-    import quick_batch
+    """The --build-apps steps, in order: sdk, risk, rupaka (its build installs its jar into --m2, where Banking resolves it), banking."""
     return [("sdk", c.fw, "python3 tools/drishti.py build sdk --framework"),
             ("risk", c.src / "drishti-risk" / "java", f"./mvnw -B -o install -DskipTests -Dmaven.repo.local={c.m2}"),
             ("rupaka", c.src / "drishti-rupaka", "python3 tools/app.py build && python3 tools/app.py pack"),
-            ("rupaka-install", c.src / "drishti-rupaka", quick_batch.rupaka_install_line(c.src, c.m2)),
             ("banking", c.src / "drishti-banking", "python3 tools/app.py build && python3 tools/app.py pack")]
 
 

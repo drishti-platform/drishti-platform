@@ -31,5 +31,6 @@ mint() { export DRISHTI_TOKEN=$(cd "$W" && python3 -c "import sys;sys.path.inser
 # --- smoke (chain.sh --smoke exports DRILL_SMOKE=1): every leg runs, each part with ONE test; a part that ran no test is red, never a skip
 smoke() { [ "${DRILL_SMOKE:-0}" = 1 ]; }
 first_java_test() { find "$1" -path '*/src/test/java/*' -name '*Test.java' 2>/dev/null | sort | while read -r f; do grep -q 'containers' "$f" || echo "$f"; done | head -1 | sed 's#.*/##; s#\.java$##'; }   # a containers-tagged test is not run in the default profile
-first_py_test() { local d=$1; shift; ( cd "$d" && "$DRISHTI_PYTHON" -m pytest --co -q -p no:cacheprovider "$@" 2>/dev/null | grep '::' | head -1 ); }
+first_py_test() { local d=$1 o t; shift; o=$( cd "$d" && "$DRISHTI_PYTHON" -m pytest --co -q -p no:cacheprovider "$@" 2>&1 ); t=$(grep '::' <<< "$o" | grep -v '^ERROR' | head -1)
+  [ -n "$t" ] && echo "$t" || { echo "no test collected in $d $*, pytest says:" >&2; tail -5 <<< "$o" | cut -c1-600 >&2; }; }      # the reason goes to the leg's log
 ran_tests() { grep -Eq "Tests run: [1-9]|[1-9][0-9]* passed" "$1"; }      # a log that shows at least one test passed

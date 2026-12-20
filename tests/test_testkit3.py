@@ -258,14 +258,14 @@ def test_every_leg_has_a_smoke_branch_that_exits_and_the_batch_env_names_a_writa
     assert 'export DRISHTI_DATA_DIR="${DRISHTI_DATA_DIR:-$LANE/data}"' in env
 
 
-def test_batch_build_steps_install_rupaka_and_risk_and_the_framework_entry_gets_its_own_maven_repository(tmp_path):
+def test_batch_build_steps_install_risk_and_the_framework_entry_gets_its_own_maven_repository(tmp_path):
     import quick_batch
     s = tmp_path / "B09"
     for r in ("drishti", "drishti-rupaka", "drishti-banking"):
         (s / "src" / r).mkdir(parents=True)
     (s / "src" / "drishti-risk" / "java").mkdir(parents=True)
     names = [x["step"] for x in quick_batch.build_steps(ROOT, s)]
-    assert names == ["chain", "sdk", "install-drishti-risk", "pack-drishti-rupaka", "install-drishti-rupaka", "pack-drishti-banking", "shared-lake"]
+    assert names == ["chain", "sdk", "install-drishti-risk", "pack-drishti-rupaka", "pack-drishti-banking", "shared-lake"]
     last = quick_batch.build_steps(ROOT, s)[-1]
     assert last["cwd"] == str(s / "src" / "drishti") and "DRISHTI_LAKE_CACHE" in last["env"] and last["run"].endswith("lake_cache.py shared")
     plan = [{"folder": "drishti", "name": "lanes", "run": "bash tools/drill.sh --lanes N-java", "heavy": "slot", "timeout": "5h"}]

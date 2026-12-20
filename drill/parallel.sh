@@ -24,6 +24,9 @@ finish() { wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
   python3 "$HERE/../evidence_check.py" "$BASE" > "$BASE/../evidence-check.txt" 2>&1 || { echo "== EVIDENCE: $(tail -1 "$BASE/../evidence-check.txt") (list: $BASE/../evidence-check.txt; delete those files, the legs' results stand)"; rc=1; }
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
+# the owner's installation is closed to the drill by the kernel, not by a promise: whatever opens a file there gets "Permission denied" at that very place. Nothing changes for the owner
+OWNER="$HOME/IdeaProjects/drishti-platform"
+[ "${DRILL_PREFLIGHT:-1}" = 0 ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
 # what every leg needs, one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
 : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it

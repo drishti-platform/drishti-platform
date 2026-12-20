@@ -3,6 +3,7 @@
 """Test-kit review (i11, 2026-12-15): heavy.sh (re-entrant, fair queue, disk guard), the disk guard and clean-up of the chain (drill/clean.py), the cluster leg's
 command-line ports, the chain's resume and rc recording. Pure Python and bash: no Maven, no server, no network."""
 import os
+import re
 import subprocess
 import sys
 import time
@@ -319,14 +320,14 @@ def _ctx(tmp_path):
     return drill_ready, c
 
 
-def test_build_apps_installs_rupaka_into_the_m2_between_its_pack_and_banking(tmp_path):
+def test_no_kit_helps_a_build_with_a_step_that_no_guide_names(tmp_path):
+    """Rupaka's own build puts its jar where Banking's build finds it. When the batch, the readiness check and the drill's leg did it in its place, no run showed that a customer's could not."""
     dr, c = _ctx(tmp_path)
-    steps = dr.app_steps(c)
-    names = [n for n, _, _ in steps]
-    assert names == ["sdk", "risk", "rupaka", "rupaka-install", "banking"]
-    cwd, line = [(w, l) for n, w, l in steps if n == "rupaka-install"][0]
-    assert cwd == c.src / "drishti-rupaka"
-    assert " install " in line and "-pl :drishti-rupaka" in line and f"-Dmaven.repo.local={c.m2}" in line and "~/.m2" not in line
+    assert [n for n, _, _ in dr.app_steps(c)] == ["sdk", "risk", "rupaka", "banking"]
+    legs = {f: (ROOT / "drill" / "legs" / f"{f}.sh").read_text(encoding="utf-8") for f in ("rupaka", "app1", "app2")}
+    for name, text in legs.items():
+        code = "\n".join(x for x in text.splitlines() if not x.lstrip().startswith("#"))
+        assert not re.search(r"\bmvnw?\b[^\n]* install\b", code), name                                 # no jar of the framework or of Rupaka by a side door
 
 
 def test_build_apps_keeps_the_framework_sdk_and_does_not_check_for_its_absence():

@@ -24,6 +24,8 @@ for r in $LIBS; do
   [ "$r" = drishti-risk ] && X="-Drisk.reference.dir=$REF"
   echo "== lib $r $(date '+%F %T') commit $(git -C "$DRILL_ROOT/$r" rev-parse --short HEAD)"
   ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o clean install $NT $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
+  # a test that lacks its data folder skips, and the build stays green: every skip is on the list or the leg is red (the other libraries still run)
+  [ -n "$NT" ] || python3 "$(dirname "$(readlink -f "$0")")/../lib_skips.py" "$DRILL_ROOT/$r" || RED=1
 done
 [ "$RED" = 0 ] || exit $RED
 [ -z "$NT" ] || { echo "== libs compiled, no test run: $LIBS"; exit 0; }

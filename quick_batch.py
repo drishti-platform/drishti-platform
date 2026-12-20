@@ -142,12 +142,6 @@ def place_pinned_wheels(index: Path, src: Path) -> list[Path]:
     return out
 
 
-def rupaka_install_line(src: Path, m2: Path) -> str:
-    """Installs the rupaka jar into the Maven repository m2 (run in the rupaka checkout): Banking's build and tests resolve drishti-rupaka there. One line for the batch plan and drill_ready."""
-    return (f"mvn -B -o -Drevision=$(sed -n 's/^-Drevision=//p' .mvn/maven.config) -s {shlex.quote(str(src / 'drishti' / 'sdk' / 'settings.xml'))} -Dmaven.repo.local={shlex.quote(str(m2))} "
-            f"-Ddrishti.framework={shlex.quote(str(src / 'drishti'))} install -DskipTests -pl :drishti-rupaka -am")
-
-
 def build_steps(index: Path, set_dir: Path) -> list[dict]:
     """The chain build and what must be made against it: data, so a leg and a test read the same list (UNVERIFIED end to end: first run is B01)."""
     src, m2 = set_dir / "src", set_dir / "m2"
@@ -162,8 +156,6 @@ def build_steps(index: Path, set_dir: Path) -> list[dict]:
         if (src / app).is_dir():
             # banking requires the rupaka module: its pack names the rupaka checkout (packed by the step before)
             steps.append({"step": f"pack-{app}", "cwd": str(src / app), "env": {**env, "DRISHTI_RUPAKA_HOME": str(src / "drishti-rupaka")}, "kind": "incremental", "run": "python3 tools/app.py build && python3 tools/app.py pack"})
-            if app == "drishti-rupaka":      # banking's tests need the rupaka jar in the Maven repository (the rupaka leg's install step)
-                steps.append({"step": "install-drishti-rupaka", "cwd": str(src / app), "env": env, "kind": "incremental", "run": rupaka_install_line(src, m2)})
     # the ONE shared demo lake, built once in the set's own clone before any part runs (never beside fw-lanes, whose pre-check refuses running Java)
     steps.append({"step": "shared-lake", "cwd": str(src / "drishti"), "kind": "incremental",
                   "env": {**env, "DRISHTI_LAKE_CACHE": os.environ.get("DRISHTI_LAKE_CACHE") or str(Path.home() / "drishti-bench-scratch" / "lake-cache"), "PYTHONDONTWRITEBYTECODE": "1"},
