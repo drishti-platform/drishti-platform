@@ -200,7 +200,7 @@ def junit(folder, cls, tests):
 
 
 @pytest.mark.parametrize("what, rc", [
-    ("settled", 0), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
+    ("settled", 0), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the browser part red", 1), ("a red test in the browser report", 1), ("no console report", 1), ("the console part on another commit", 1), ("the console part never ran on the finals", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
     ("corrected on another commit", 1), ("no corrected run", 1), ("a report missing", 1), ("a skipped integration test", 1), ("no evidence", 1), ("a clone moved while it ran", 1)])
 def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(lab, capsys, what, rc):
     root, logs = lab
@@ -213,11 +213,24 @@ def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(l
     if what != "no corrected run":
         junit(at / "app1-classes", stages.APP1_TEST, {"one": None, "two": {"the corrected class still red": hot, "skipped when corrected": "skipped"}.get(what), "three": None})
         (at / "app1-classes/commit").write_text("f" * 40 if what == "corrected on another commit" else stages.commits(root)["drishti-banking"])
-    parts = [{"part": p, "outcome": "failed" if p == "goldens" else "passed", "key": "k"} for p in stages.APP1_PARTS if (p, what) != ("browser", "no browser part")] + [{"part": "it", "outcome": "failed", "key": "k"}]
+    parts = [{"part": p, "outcome": "failed" if p == "goldens" else "passed", "key": "k"} for p in stages.APP1_PARTS] + [{"part": "it", "outcome": "failed", "key": "k"}]
     if what != "the goldens red":
         parts.append({"part": "goldens", "outcome": "passed", "key": "other" if what == "the goldens passed for another build" else "k"})
     if what != "no evidence":
         (at / "app1-parts.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
+    if what != "the console part never ran on the finals":
+        later = [{"part": p, "outcome": "failed" if (p, what) == ("browser", "the browser part red") else "passed", "key": "f"} for p in stages.APP1_LATER if (p, what) != ("browser", "no browser part")]
+        (at / "app1-final.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts + later))
+        at_ = stages.commits(root)
+        if what == "the console part on another commit":
+            commit(root / "drishti-rupaka", "console-plugin/a.js")
+            at_ = stages.commits(root)
+            git(root / "drishti-rupaka", "reset", "-q", "--hard", "HEAD~1")
+        (at / "app1-final.commits").write_text(json.dumps(at_))
+        for p in ("console", "browser"):
+            if (p, what) != ("console", "no console report"):
+                junit(at / "x", p, {"t": "boom" if (p, what) == ("browser", "a red test in the browser report") else None})
+                (at / f"x/TEST-{p}.xml").rename(at / f"app1-final.{p}.xml")
     stages.begin(logs, root, "app1")
     if what == "a clone moved while it ran":
         commit(root / "drishti-tools", "g.txt")
