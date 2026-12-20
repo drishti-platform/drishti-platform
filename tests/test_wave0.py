@@ -2,6 +2,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """drill/wave0.py on small repositories: clones at the cut's commits, a third-party seed, the pinned wheels; every refusal comes before anything is made."""
 import hashlib
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,13 @@ mkdir -p "$m2/com/ash/drishtiplatform/$g/$g-bom/1.3.0"
 
 def git(d, *a):
     return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def stamp(home, commit, **more):
+    """What the framework's build leaves beside the jar."""
+    jar = home / "lib" / wave0.jar_stamp.JAR
+    jar.write_bytes(b"jar")
+    wave0.jar_stamp.stamp_of(jar).write_text(json.dumps({"commit": commit, "clean": True, "sha256": hashlib.sha256(b"jar").hexdigest(), **more}))
 
 
 @pytest.fixture
@@ -60,6 +68,7 @@ def lab(tmp_path, monkeypatch):
         (tmp_path / "seed" / f).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "seed" / f).write_text(f)
     (tmp_path / "shas.txt").write_text("\n".join(lines) + "\n")
+    stamp(src / "drishti", lines[1 + wave0.pf.CHECKOUTS.index("drishti")].split()[3])
     env = {"DRILL_ROOT": str(tmp_path / "drill"), "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "logs"),
            "DRISHTI_PYTHON": "/the/test/python", "PATH": "/usr/bin:/bin"}
     monkeypatch.setattr(wave0.pf, "load_env", lambda release, environ=None: (env, ""))
@@ -138,3 +147,13 @@ def test_the_compile_proof_runs_leg_libs_without_tests_and_the_chain_never_does(
     leg, chain = ((ROOT / "drill" / f).read_text() for f in ("legs/libs.sh", "chain.sh"))
     assert '[ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT="-DskipTests -DskipITs"' in leg and "clean install $NT $X" in leg
     assert "unset DRILL_LIBS_COMPILE" in chain
+
+
+def test_a_jar_of_another_commit_or_of_a_changed_tree_or_without_its_file_stops_wave0(lab, capsys):
+    home = lab / "src" / "drishti"
+    at = wave0.jar_stamp.stamp_of(home / "lib" / wave0.jar_stamp.JAR)
+    good = json.loads(at.read_text())["commit"]
+    for spoil, word in ((lambda: stamp(home, "1" * 40), "was built from 111111111111"), (lambda: stamp(home, good, clean=False), "with changes"), (at.unlink, "does not say")):
+        spoil()
+        assert run(lab, "--dry-run") == 1 and word in capsys.readouterr().err
+    assert not (lab / "drill").exists()

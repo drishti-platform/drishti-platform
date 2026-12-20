@@ -13,7 +13,8 @@
 4. Build    Drishti Tools, then Rachana, from the drill's clones into that repository: offline, no tests (their own gates ran them); every library reads both, and Rachana's
             build makes js/packages/rachana/dist. Logs in DRILL_LOG_DIR/wave0.
 5. Check    drill/preflight.py on the result.
-6. Static   drill/static_gate.py: every generated file current, every static rule green, on these clones, with --jar (default: the server jar the checkout in --from has built).
+6. Static   drill/static_gate.py: every generated file current, every static rule green, on these clones, with --jar (default: the server jar the checkout in --from
+            has built, whose file .build.json beside the jar must name the commit, a clean tree and this jar: wave 0 stops before anything is made when it does not).
             Red here = do not start the drill. Logs in DRILL_STATE/static-gate/logs.
 
 --compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
@@ -27,11 +28,11 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import jar_stamp  # noqa: E402
 import preflight as pf  # noqa: E402
 
 ENGINES, LINK = "drishti-engines", pf.ENGINES_LINK
@@ -172,8 +173,6 @@ def compile_libs(env: dict) -> int:
 
 def static_gate(env: dict, jar: Path) -> int:
     """Stale generated files and the static rules, now and not in the framework leg (drill/static_gate.py)."""
-    when = time.strftime("%F %T", time.localtime(jar.stat().st_mtime)) if jar.is_file() else "missing"
-    print(f"static gate with the server jar {jar} of {when}", flush=True)
     return subprocess.run([sys.executable, str(HERE / "static_gate.py"), "--root", env["DRILL_ROOT"], "--work", str(Path(env["DRILL_STATE"]) / "static-gate"), "--jar", str(jar)], env=env).returncode
 
 
@@ -204,6 +203,11 @@ def main(argv: list[str] | None = None) -> int:
         for name, src, sha, there in clones:
             print(f"{name}: {sha[:12]} {'is there' if there else 'from ' + str(src)}")
         print(f"root {root}\nMaven repository {m2} from {a.m2_seed}, without {OURS}\nwheels {', '.join(w.name for w in wheels)}")
+        jar = a.jar or fw / "lib" / jar_stamp.JAR
+        why = jar_stamp.judge(jar, git(fw, "rev-parse", shas["drishti"] + "^{commit}"))
+        if why:
+            raise Stop(why)
+        print(f"server jar for the static gate: {jar}, built from {shas['drishti'][:12]}")
         if a.dry_run:
             print("dry run: every check passed, nothing made")
             return 0
@@ -224,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         build(env, root, m2)
         print("wave 0 is made. The check of what the legs need:", flush=True)
         rc = pf.main(["--release", a.release])
-        rc = static_gate(env, a.jar or fw / "lib" / "drishti-server-exec.jar") or rc
+        rc = static_gate(env, jar) or rc
         return (compile_libs(env) or rc) if a.compile_libs else rc
     except (Stop, subprocess.CalledProcessError) as e:
         print(f"STOP: {e}", file=sys.stderr)
