@@ -164,7 +164,8 @@ def versioned(repo: str) -> dict[str, str]:
     log = {"CHANGELOG.md": f"# Changes\n\n## {VERSION}\n\nwhat changed\n\n## 9.9.8\n\nold\n"}
     if repo == "drishti":
         return {"CHANGELOG.md": "## 2.9.11.i99\n\nwhat changed\n", ".mvn/maven.config": "-Drevision=2.9.11.i99\n", "tools/docs/product_docs.py": "",
-                "lib/lake-wheel.pin": f"ref=v{VERSION}\nversion={VERSION}\nsha256={hashlib.sha256(WHEEL).hexdigest()}\n"}
+                "lib/lake-wheel.pin": f"ref=v{VERSION}\nversion={VERSION}\nsha256={hashlib.sha256(WHEEL).hexdigest()}\n",
+                "lib/api-wheel.pin": f"ref=v{VERSION}\nversion={VERSION}\nsha256={hashlib.sha256(WHEEL).hexdigest()}\n"}
     if repo == "drishti-elements":
         return {**log, "elements/drishti_train.json": json.dumps({"elements": VERSION})}
     if repo in ("drishti-banking", "drishti-rupaka"):
@@ -213,7 +214,7 @@ def fake(tmp_path):
     shas = tmp_path / "shas.txt"
     shas.write_text("\n".join(lines) + "\n")
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "uv").write_text(f"#!/bin/sh\nmkdir -p \"$5\" && printf %s '{WHEEL.decode()}' > \"$5/drishti_lake-{VERSION}-py3-none-any.whl\"\n")
+    (tmp_path / "bin" / "uv").write_text(f"#!/bin/sh\nmkdir -p \"$5\" && case \"$3\" in */api/python) n=drishti_client;; *) n=drishti_lake;; esac && printf %s '{WHEEL.decode()}' > \"$5/$n-{VERSION}-py3-none-any.whl\"\n")
     (tmp_path / "bin" / "uv").chmod(0o755)
     env = {**os.environ, "SRC_ROOT": str(src), "RELEASE": "i99", "TMPDIR": str(tmp_path), "HOME": str(tmp_path), "DRISHTI_PYTHON": sys.executable, "DRILL_BENCH_ROOT": str(tmp_path / "b"),
            "TAG_DATE": "2030-01-02", "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
@@ -250,6 +251,9 @@ def test_release_is_a_dry_run_by_default_tests_the_index_first_and_changes_nothi
     assert "status: pending" in (src / "drishti-platform" / "platform.yaml").read_text().split("  i99:\n")[1][:60]            # the clone's own row is untouched
     zips = list((tmp_path / "b" / "release-i99-dry" / "bundles").glob("*.zip"))
     assert any("everything-i99" in z.name for z in zips) and len(zips) == 2, zips
+    for z in zips:
+        with zipfile.ZipFile(z) as f:
+            assert {f"drishti/lib/wheels/{n}-{VERSION}-py3-none-any.whl" for n in ("drishti_lake", "drishti_client")} <= set(f.namelist()), z
     plan = re.findall(r"  \. (\S+): (?:push tag|main to)", out)
     assert plan[-1] == "drishti-platform" and plan.index("drishti-api") < plan.index("drishti-rachana") < plan.index("drishti") < plan.index("drishti-banking")
 

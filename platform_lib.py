@@ -165,47 +165,73 @@ def git_show(folder: Path, ref: str, path: str) -> str:
     return r.stdout
 
 
-def lake_pin(cfg: dict, refs: dict, parent: Path) -> dict:
-    """drishti/lib/lake-wheel.pin at the Drishti ref: ref, version, sha256."""
-    text = git_show(parent / cfg["repos"]["drishti"]["repo"], refs["drishti"], "lib/lake-wheel.pin")
-    return dict(l.split("=", 1) for l in text.splitlines() if l and not l.startswith("#") and "=" in l)
+# the Python wheels Drishti pins and needs at its start: product -> (pin file in drishti/lib, the wheel's name)
+PINNED_WHEELS = {"lake": ("lake-wheel.pin", "drishti_lake"), "api": ("api-wheel.pin", "drishti_client")}
 
 
-def build_lake_wheel(cfg: dict, refs: dict, parent: Path, out: Path) -> Path:
-    """Build the pinned Lake wheel from the Lake checkout at the pin's ref (uv build is reproducible), check its SHA-256 against the
+def wheel_pin(cfg: dict, refs: dict, parent: Path, product: str) -> dict | None:
+    """drishti/lib/<product>-wheel.pin at the Drishti ref: ref, version, sha256. None only for the Drishti API's pin in a Drishti from before that pin
+    (it has no tools/sdkwheel.py, which reads it); a Drishti that needs the pin and lacks it is refused."""
+    fw, at, name = parent / cfg["repos"]["drishti"]["repo"], refs["drishti"], "lib/" + PINNED_WHEELS[product][0]
+    if not fw.is_dir():
+        raise PlatformError(f"{fw} not found: run clone_all.py first")
+    if product == "api":
+        r = subprocess.run(["git", "ls-tree", "--name-only", at, "--", name, "tools/sdkwheel.py"], cwd=fw, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise PlatformError(f"{fw.name}: cannot read {at}: {r.stderr.strip()}")
+        if not r.stdout.strip():
+            return None
+    return dict(l.split("=", 1) for l in git_show(fw, at, name).splitlines() if l and not l.startswith("#") and "=" in l)
+
+
+def build_pinned_wheel(cfg: dict, refs: dict, parent: Path, out: Path, product: str) -> Path | None:
+    """Build a pinned wheel from its product's checkout at the pin's ref (uv build is reproducible), check its SHA-256 against the
     pin, and leave it in <out>. One path: the ref is resolved in the checkout; only a tag-form ref (v<digit>...) that does not exist yet,
-    for a develop set (refs["drishti"] == "HEAD"), is built from the checkout's HEAD instead. The sha256 check always decides."""
-    pin = lake_pin(cfg, refs, parent)
+    for a develop set (refs["drishti"] == "HEAD"), is built from the checkout's HEAD instead. The sha256 check always decides.
+    None when this Drishti has no such pin (wheel_pin)."""
+    file, stem = PINNED_WHEELS[product]
+    pin = wheel_pin(cfg, refs, parent, product)
+    if pin is None:
+        return None
     missing = [k for k in ("ref", "version", "sha256") if not pin.get(k)]
     if missing:
-        raise PlatformError(f"lib/lake-wheel.pin lacks {', '.join(missing)}: the Lake wheel is never built unchecked")
-    lake = parent / cfg["repos"]["lake"]["repo"]
+        raise PlatformError(f"lib/{file} lacks {', '.join(missing)}: the {stem} wheel is never built unchecked")
+    clone = parent / cfg["repos"][product]["repo"]
+    if not clone.is_dir():
+        raise PlatformError(f"{clone} not found: the {stem} wheel that lib/{file} pins is built from it (run clone_all.py first)")
     ref, what = pin["ref"], pin["ref"]
-    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=lake, capture_output=True).returncode != 0:
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=clone, capture_output=True).returncode != 0:
         tag_form = bool(re.match(r"^v\d", ref))
         if not (tag_form and refs.get("drishti") == "HEAD"):
-            raise PlatformError(f"{lake.name}: pinned ref '{ref}' does not exist" + ("; a release is built from its tag or not at all" if tag_form else ""))
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=lake, capture_output=True, text=True)
+            raise PlatformError(f"{clone.name}: pinned ref '{ref}' does not exist" + ("; a release is built from its tag or not at all" if tag_form else ""))
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=clone, capture_output=True, text=True)
         if head.returncode != 0:
-            raise PlatformError(f"{lake.name}: no HEAD to build from (tag {ref} not cut yet)")
+            raise PlatformError(f"{clone.name}: no HEAD to build from (tag {ref} not cut yet)")
         ref, what = "HEAD", f"HEAD {head.stdout.strip()[:10]}; tag {pin['ref']} not cut yet"
-        print(f"build_lake_wheel: built from {what}")
+        print(f"build_pinned_wheel: {stem} built from {what}")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "lake"
-        with tarfile.open(fileobj=io.BytesIO(archive(lake, ref))) as tar:
+        src = Path(tmp) / product
+        with tarfile.open(fileobj=io.BytesIO(archive(clone, ref))) as tar:
             tar.extractall(src, filter="data")
         built = Path(tmp) / "wheels"
         r = subprocess.run(["uv", "build", "--wheel", str(src / "python"), "--out-dir", str(built)], capture_output=True, text=True)
         if r.returncode != 0:
-            raise PlatformError(f"the Lake wheel did not build (uv build): {r.stderr.strip()[-400:]}")
-        wheel = built / f"drishti_lake-{pin['version']}-py3-none-any.whl"
+            raise PlatformError(f"the {stem} wheel did not build (uv build): {r.stderr.strip()[-400:]}")
+        wheel = built / f"{stem}-{pin['version']}-py3-none-any.whl"
+        if not wheel.is_file():
+            raise PlatformError(f"{clone.name} at {what} builds {', '.join(sorted(f.name for f in built.glob('*.whl'))) or 'no wheel'}, not the pinned {wheel.name}")
         data = wheel.read_bytes()
     if hashlib.sha256(data).hexdigest() != pin["sha256"]:
-        raise PlatformError(f"the Lake wheel built from {what} is not the one Drishti pins (sha256 {pin['sha256']})")
+        raise PlatformError(f"the {stem} wheel built from {what} is not the one Drishti pins (sha256 {pin['sha256']})")
     target = out / wheel.name
     target.write_bytes(data)
     return target
+
+
+def build_pinned_wheels(cfg: dict, refs: dict, parent: Path, out: Path) -> list[Path]:
+    """Every wheel this Drishti pins, each built and checked (build_pinned_wheel)."""
+    return [w for w in (build_pinned_wheel(cfg, refs, parent, out, p) for p in PINNED_WHEELS) if w]
 
 
 # ---- one place per release: every live repository pinned by a release row (platform.yaml repos: + extras:) ----------------------------
