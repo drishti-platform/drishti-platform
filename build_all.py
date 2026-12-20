@@ -63,7 +63,7 @@ def maven_command(build_dir: Path, goal: str, skip_tests: bool, repo_local: Path
     if os.name == "nt":                     # as the pom's Windows profile: the company proxy's root certificate
         cmd.append("-Djavax.net.ssl.trustStoreType=Windows-ROOT")
     if skip_tests:
-        cmd += ["-DskipTests", "-DskipITs"]   # the second for the engines' integration tests: their plugin does not read the first in every pom
+        cmd += ["-DskipTests", "-DskipITs"]   # the second: the engines' integration tests read only this one
     if repo_local:
         cmd.append(f"-Dmaven.repo.local={repo_local}")
     return cmd + list(extra or [])

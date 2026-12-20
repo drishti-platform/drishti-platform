@@ -94,7 +94,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-tools/java</workingDirectory>
                             <executable>${project.basedir}/drishti-tools/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -104,7 +104,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-rachana/java</workingDirectory>
                             <executable>${project.basedir}/drishti-rachana/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -114,7 +114,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-lake/java</workingDirectory>
                             <executable>${project.basedir}/drishti-lake/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -124,7 +124,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-math/java</workingDirectory>
                             <executable>${project.basedir}/drishti-math/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -134,7 +134,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-api/java</workingDirectory>
                             <executable>${project.basedir}/drishti-api/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -144,7 +144,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-ai/java</workingDirectory>
                             <executable>${project.basedir}/drishti-ai/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -154,7 +154,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti-platform-engines/java</workingDirectory>
                             <executable>${project.basedir}/drishti-platform-engines/java/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                     <execution>
@@ -164,7 +164,7 @@
                         <configuration>
                             <workingDirectory>${project.basedir}/drishti</workingDirectory>
                             <executable>${project.basedir}/drishti/${mvnw}</executable>
-                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} ${goals}</commandlineArgs>
+                            <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                 </executions>
