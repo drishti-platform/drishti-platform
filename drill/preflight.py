@@ -410,6 +410,21 @@ def quiet_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     return [(n, not f, "none" if not f else f"{len(f)}: {'; '.join(f[:8])} ({x})") for n, f, x in zip(names, found, fix)]
 
 
+#: what a server keeps for its next start (engine images, hot files): it carries no name of the build that made it, so one from before the drill can't be told from a good one
+KEPT = (".kept", ".hot")
+
+
+def kept_row(env: dict) -> tuple[str, bool, str]:
+    """No engine image and no hot file in any folder a server of the drill reads, the shared demo lakes included: every one a leg finds later was made by the drill's own jar.
+    Only named, never deleted: the folder may be another run's evidence."""
+    names = ("DRILL_ROOT", "DRILL_STATE", "DRILL_FW_HOME_APP1", "DRILL_FW_HOME_APP2", "DRILL_FW_HOME_PROOF", "DRILL_FW_HOME_RUPAKA", "DRISHTI_LAKE_CACHE", "DRILL_APP1_LAKE_CACHE",
+             "DRISHTI_ENGINE_KEPT_DIR", "DRISHTI_HOT_DIR", "DRISHTI_CACHE_ROOT")
+    folders = sorted({env[n] for n in names if env.get(n) and Path(env[n]).is_dir()})
+    found = sorted({str(Path(at)) for f in folders for at, _, files in os.walk(f) if any(x.endswith(KEPT) for x in files)})
+    return ("engine images and hot files", not found, f"none in {len(folders)} folders" if not found else
+            f"{len(found)} folder(s) hold some of an earlier run: {'; '.join(found[:4])}{' ...' if len(found) > 4 else ''} (the one who made them moves them away; the drill starts without)")
+
+
 def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
     used = listening()
     busy = sorted(used & set(DRILL_PORTS))
@@ -417,6 +432,7 @@ def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
     own = sorted(used & set(OWNER_PORTS))
     if start:
         rows.append(("owner's stack down", not own, "18480, 18791, 18792 and 17480 are closed" if not own else f"listening: {', '.join(map(str, own))}"))
+        rows.append(kept_row(env))
     disk = Path(env.get("DRILL_BENCH_ROOT") or Path.home())
     free = shutil.disk_usage(disk if disk.is_dir() else Path.home()).free / 2**30
     rows.append(("disk", free >= MIN_DISK_GB, f"{free:.0f} GB free, {MIN_DISK_GB} needed"))

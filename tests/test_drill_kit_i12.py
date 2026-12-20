@@ -511,3 +511,18 @@ def test_a_bundle_with_an_environment_in_it_is_not_written(fake):
 def test_the_release_script_has_no_force_and_no_version_in_it():
     text = SCRIPT.read_text(encoding="utf-8")
     assert not re.search(r"push[^\n]*(--force|-f\b|\s\+)|--clobber|release delete|tag -d", text) and not re.search(r"v?2\.9\.11|\bv[0-9]+\.[0-9]+\.[0-9]+", text)
+
+
+def test_an_engine_image_or_a_hot_file_from_before_the_drill_is_refused_before_the_unit_starts(tmp_path):
+    cache, state = tmp_path / "lake-cache", tmp_path / "state"
+    (state / "x" / "data").mkdir(parents=True)
+    at = cache / "ab12" / "data" / "cache" / "engine-images" / "ccr" / "date=2026-11-06"
+    at.mkdir(parents=True)
+    env = {"DRISHTI_LAKE_CACHE": str(cache), "DRILL_STATE": str(state), "DRILL_ROOT": str(tmp_path / "not-there")}
+    assert preflight.kept_row(env)[1:] == (True, "none in 2 folders")
+    (at / "ccr-book_all-00ff.kept").write_text("x")
+    _, ok, why = preflight.kept_row(env)
+    assert not ok and "1 folder(s)" in why and str(at) in why and (at / "ccr-book_all-00ff.kept").exists()      # named, never deleted
+    (at / "ccr-book_all-00ff.kept").rename(state / "x" / "data" / "arrowday1-00ff.hot")
+    assert not preflight.kept_row(env)[1]
+    assert "rows.append(kept_row(env))" in (ROOT / "drill" / "preflight.py").read_text(encoding="utf-8").split("    if start:")[1].split("disk =")[0]
