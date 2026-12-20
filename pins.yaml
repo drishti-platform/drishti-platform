@@ -94,6 +94,14 @@ products:
         kind: json
         file: vendor/VERSIONS.json
         key: rachana.python_package_version
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "RACHANA_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "RACHANA_TAG: v(\\S+)"
   lake:
     platform_key: lake
     sites:
@@ -120,6 +128,14 @@ products:
         kind: regex
         file: python/pyproject.toml
         pattern: "(?m)^version = \"([^\"]+)\""
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "LAKE_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "LAKE_TAG: v(\\S+)"
   tools:
     platform_key: tools
     sites:
@@ -134,6 +150,14 @@ products:
       - repo: drishti-tools
         kind: pom-version
         file: java/pom.xml
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "TOOLS_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "TOOLS_TAG: v(\\S+)"
   math:
     platform_key: math
     sites:
@@ -156,6 +180,14 @@ products:
       - repo: drishti-math
         kind: pom-version
         file: java/pom.xml
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "MATH_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "MATH_TAG: v(\\S+)"
   api:
     platform_key: api
     sites:
@@ -166,6 +198,14 @@ products:
       - repo: drishti-api
         kind: pom-version
         file: java/pom.xml
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "API_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "API_TAG: v(\\S+)"
   ai:
     platform_key: ai
     sites:
@@ -176,6 +216,14 @@ products:
       - repo: drishti-ai
         kind: pom-version
         file: java/pom.xml
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "AI_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "AI_TAG: v(\\S+)"
   engines:
     platform_key: engines
     sites:
@@ -186,6 +234,14 @@ products:
       - repo: drishti-engines
         kind: pom-version
         file: java/pom.xml
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/fast.yml
+        pattern: "ENGINES_TAG: v(\\S+)"
+      - repo: drishti
+        kind: regex
+        file: .github/workflows/windows.yml
+        pattern: "ENGINES_TAG: v(\\S+)"
   risk:
     platform_key: risk
     sites:
