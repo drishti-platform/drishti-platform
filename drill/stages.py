@@ -14,6 +14,8 @@
         reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops.
         The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
         <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
+        app1 may end red and stand all the same (app1_open): every part passed when it last ran (the goldens alone afterwards), but for its integration tests, whose only reds are the two of
+        APP1_TEST with the words APP1_WORDS (the test writes a settings file the server has to refuse), and the corrected class is green on the final commit of Banking.
         A repository may move once between the legs for a correction that was decided to need one leg only: drill/moved-between-legs.tsv (repository, commit before, commit after, the leg that
         runs again, one changed file a line). The other legs stand when they ran on the commit before, the final one is the commit after, and what changed is exactly those files."""
 import json
@@ -22,6 +24,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from run_id import LEGS, commits
@@ -34,6 +37,7 @@ ON_HEADING = "Known red, not green (the lead, 2026-12-20; drill/on_reds.py): a k
 MOVED_HEADING = "Moved between the legs by decision (drill/moved-between-legs.tsv): exactly these files, proven by the leg that ran again"
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
+APP1_HEADING = "app1: red in its own run, settled by name (the lead, 2026-12-20): the goldens passed in a run of their own, the test's own fault passed corrected on the final commit"
 FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
 REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
@@ -175,6 +179,48 @@ def framework_open(base: Path, root: Path, row: dict | None) -> tuple[list[str],
     return [f"{'RED ' if g[0] == 'known red' else ''}{i}: {' | '.join(g)}" for i, g in good.items()], [i for i in left if i not in good]
 
 
+APP1_PARTS = ("preflight", "build", "pack", "install", "start", "goldens", "lake", "console", "browser")
+APP1_TEST, APP1_WORDS = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest", "snapshot.hot: a whole number"
+
+
+def reports(folder: Path) -> dict[str, tuple[str, str]]:
+    """The tests of a folder of JUnit reports: class.method -> (passed, red or skipped; a red one's words)."""
+    out = {}
+    for f in sorted(folder.glob("TEST-*.xml")):
+        for t in ET.parse(f).getroot().iter("testcase"):
+            bad = next((x for x in (t.find("failure"), t.find("error")) if x is not None), None)
+            out[f"{t.get('classname')}.{t.get('name')}"] = ("red", f"{bad.get('message') or ''} {bad.text or ''}") if bad is not None else ("skipped" if t.find("skipped") is not None else "passed", "")
+    return out
+
+
+def app1_open(base: Path, row: dict, banking: str) -> tuple[list[str], list[str]]:
+    """What a red app1 has open: (the reds settled by name, the items nobody settled). Its evidence is in <base>/apps/proof-legs: app1-parts.jsonl (the journal of its parts), app1-it (the
+    reports of the integration tests and their log), app1-classes (the reports of the corrected class, and `commit`: the commit of Banking it ran on)."""
+    at = base / "apps/proof-legs"
+    if row["bad"] or not (at / "app1-parts.jsonl").is_file() or not (at / "app1-it/it.log").is_file():
+        return [], ["its parts' journal or its integration tests' reports are not there"]
+    lines = [json.loads(x) for x in (at / "app1-parts.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    key = [x for x in lines if x["part"] == "build"][-1]["key"] if any(x["part"] == "build" for x in lines) else ""
+    part = {x["part"]: x["outcome"] for x in lines if x["key"] == key}
+    open_ = [f"part {p}: {part.get(p, 'not run')}" for p in APP1_PARTS if part.get(p) != "passed"]
+    ran, again = reports(at / "app1-it"), reports(at / "app1-classes")
+    reds = {t: words for t, (o, words) in ran.items() if o == "red"}
+    total = re.findall(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)$", (at / "app1-it/it.log").read_text(encoding="utf-8"), re.M)
+    if not total or int(total[-1][0]) != len(ran) or int(total[-1][1]) + int(total[-1][2]) != len(reds):
+        open_.append(f"the integration tests' reports ({len(ran)} tests, {len(reds)} red) are not what their log counts ({total[-1] if total else 'nothing'})")
+    if part.get("it") != "passed" and not reds:
+        open_.append("the integration tests are red without a red test")
+    open_ += [f"skipped: {t}" for t, (o, _) in ran.items() if o == "skipped"]
+    sha = (at / "app1-classes/commit").read_text(encoding="utf-8").strip() if (at / "app1-classes/commit").is_file() else ""
+    good = []
+    for t, words in reds.items():
+        if t.rpartition(".")[0] == APP1_TEST and APP1_WORDS in words and sha == banking and again.get(t, ("",))[0] == "passed" and all(o == "passed" for o, _ in again.values()):
+            good.append(f"{t}: {APP1_WORDS}; green corrected on drishti-banking {sha[:10]}")
+        else:
+            open_.append(f"red: {t}")
+    return good, open_
+
+
 def counted_rc(counted: Path | None, part: str, sha: str) -> str:
     """The last line of the counted parts' file for a part on this commit: its rc, or ''."""
     rows = [x.split("\t") for x in counted.read_text(encoding="utf-8").splitlines()] if counted and counted.is_file() else []
@@ -193,9 +239,11 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             red = 1
     stores = by_store(base, rows)
     known, refused = [], ""
+    app1, app1_left = app1_open(base, last["app1"], final.get("drishti-banking", "")) if last.get("app1", {}).get("rc") else ([], [])
     for name, leg, row in [(x, x, last.get(x)) for x in LEGS if x != "stores"] + [(f"stores/{x}", "stores", stores.get(x)) for x in (*BLOCKING, *KNOWN)]:
-        code, docs = moved(root, row, leg, final) if row and row["rc"] == 0 else ([], [])
-        bad = not row or row["rc"] != 0 or bool(code) or (bool(docs) and not docs_ok)
+        by_name = name == "app1" and row and row["rc"] != 0 and not app1_left
+        code, docs = moved(root, row, leg, final) if row and (row["rc"] == 0 or by_name) else ([], [])
+        bad = not row or (row["rc"] != 0 and not by_name) or bool(code) or (bool(docs) and not docs_ok)
         said = ("not run" if not row else f"rc {row['rc']} {row['end']}") + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else "")
         if bad and name.removeprefix("stores/") in KNOWN:
             known.append(f"     {name}: {said}")
@@ -204,7 +252,12 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             refused = f"     {name}: RED {said}; every one of {n} tables refused with: {REFUSED}"
             continue
         red |= bad
+        if by_name and not bad:
+            app1.insert(0, said)
+            continue
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
+    for x in app1_left:
+        print(f"RED  app1: {x}")
     settled, open_ = framework_open(base, root, last.get("framework"))
     for x in open_:
         print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
@@ -220,6 +273,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
     if settled:
         print("\n".join([FW_HEADING, *(f"     {x}" for x in settled)]))
+    if app1 and not app1_left:
+        print("\n".join([APP1_HEADING, *(f"     app1: {x}" for x in app1)]))
     if moves:
         print("\n".join([MOVED_HEADING, *(f"     {m[0]} {m[1][:10]}..{m[2][:10]}: {m[4]} (leg {m[3]})" for m in moves)]))
     if on:

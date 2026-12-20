@@ -192,6 +192,42 @@ def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):
     assert "a.BTest.c" not in green and "app1: RED a.BTest.c | expected: 1" in red
 
 
+def junit(folder, cls, tests):
+    """One JUnit report: test -> None (passed), "skipped" or the words of its failure."""
+    folder.mkdir(parents=True, exist_ok=True)
+    body = "".join(f'<testcase classname="{cls}" name="{n}">' + ("" if w is None else "<skipped/>" if w == "skipped" else f'<failure message="{w}"/>') + "</testcase>" for n, w in tests.items())
+    (folder / f"TEST-{cls}.xml").write_text(f"<testsuite>{body}</testsuite>")
+
+
+@pytest.mark.parametrize("what, rc", [
+    ("settled", 0), ("another class red", 1), ("other words", 1), ("the goldens red", 1), ("the goldens passed for another build", 1), ("no browser part", 1), ("the corrected class still red", 1), ("skipped when corrected", 1),
+    ("corrected on another commit", 1), ("no corrected run", 1), ("a report missing", 1), ("a skipped integration test", 1), ("no evidence", 1), ("a clone moved while it ran", 1)])
+def test_a_red_app1_stands_only_with_the_two_named_reds_and_their_green_repeat(lab, capsys, what, rc):
+    root, logs = lab
+    at, hot = logs.parent / "apps/proof-legs", f"{stages.APP1_WORDS} (but was: x)"
+    reds = {"one": hot if what != "other words" else "expected: 1", "two": hot, "three": None}
+    junit(at / "app1-it", stages.APP1_TEST, reds)
+    junit(at / "app1-it", "a.OtherTest", {"o": {"another class red": hot, "a skipped integration test": "skipped"}.get(what)})
+    n, skips = 2 + (what == "another class red"), int(what == "a skipped integration test")
+    (at / "app1-it/it.log").write_text(f"[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1 s\n[ERROR] Tests run: {4 + (what == 'a report missing')}, Failures: {n}, Errors: 0, Skipped: {skips}\n")
+    if what != "no corrected run":
+        junit(at / "app1-classes", stages.APP1_TEST, {"one": None, "two": {"the corrected class still red": hot, "skipped when corrected": "skipped"}.get(what), "three": None})
+        (at / "app1-classes/commit").write_text("f" * 40 if what == "corrected on another commit" else stages.commits(root)["drishti-banking"])
+    parts = [{"part": p, "outcome": "failed" if p == "goldens" else "passed", "key": "k"} for p in stages.APP1_PARTS if (p, what) != ("browser", "no browser part")] + [{"part": "it", "outcome": "failed", "key": "k"}]
+    if what != "the goldens red":
+        parts.append({"part": "goldens", "outcome": "passed", "key": "other" if what == "the goldens passed for another build" else "k"})
+    if what != "no evidence":
+        (at / "app1-parts.jsonl").write_text("".join(json.dumps(p) + "\n" for p in parts))
+    stages.begin(logs, root, "app1")
+    if what == "a clone moved while it ran":
+        commit(root / "drishti-tools", "g.txt")
+    stages.end(logs, root, "app1", 1)
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
+    out = capsys.readouterr().out
+    assert (stages.APP1_HEADING in out) == (rc == 0) and "OK   app1" not in out and (rc == 0 or "RED  app1" in out)
+
+
 @pytest.mark.parametrize("rows, rc", [("N-tools\tgreen again\tr.log\tby its own command\nt::b\tknown red\tr.log\tthe path guard\n", 0), ("N-tools\tgreen again\tr.log\tx\n", 1),
                                       ("N-tools\tgreen again\tr.log\tx\nt::b\tknown red\tgone.log\tx\n", 1), ("N-tools\tfine\tr.log\tx\nt::b\tknown red\tr.log\tx\n", 1), (None, 1)])
 def test_what_the_frameworks_own_drill_left_red_needs_a_repeat_or_a_name(lab, capsys, rows, rc):
