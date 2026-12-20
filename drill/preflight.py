@@ -31,7 +31,7 @@ CHECKOUTS = ("drishti", "drishti-tools", "drishti-math", "drishti-api", "drishti
              "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample")
 IMAGES = ("postgres:17-alpine", "postgres:18-alpine", "aerospike/aerospike-server:8.1.2.5")      # the database stores of leg stores, the Lake's container tests and the framework's
 ENGINES_LINK = "drishti-platform-engines"      # the name the framework's tools look for beside their checkout
-MIN_DISK_GB, MIN_MEM_GB, START_MEM_GB = 100, 20, 40
+MIN_DISK_GB, START_DISK_GB, MIN_MEM_GB, START_MEM_GB = 100, 130, 20, 40      # START_DISK_GB: the drill uses about 50 GB until its stores leg, which needs 75
 
 
 def load_env(release: str, environ: dict | None = None) -> tuple[dict, str]:
@@ -435,7 +435,8 @@ def machine_rows(env: dict, start: bool) -> list[tuple[str, bool, str]]:
         rows.append(kept_row(env))
     disk = Path(env.get("DRILL_BENCH_ROOT") or Path.home())
     free = shutil.disk_usage(disk if disk.is_dir() else Path.home()).free / 2**30
-    rows.append(("disk", free >= MIN_DISK_GB, f"{free:.0f} GB free, {MIN_DISK_GB} needed"))
+    room = START_DISK_GB if start else MIN_DISK_GB
+    rows.append(("disk", free >= room, f"{free:.0f} GB free, {room} needed"))
     need, have = START_MEM_GB if start else MIN_MEM_GB, mem_gb()
     rows.append(("memory", have >= need, f"{have:.0f} GB available, {need} needed"))
     r = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=60) if shutil.which("docker") else None

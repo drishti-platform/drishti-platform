@@ -12,8 +12,11 @@ export DRISHTI_APP_HOME=$DRILL_APP1_STATE/app DRISHTI_ENVS=$DRILL_APP1_STATE/env
 [ -d "$DRILL_APP1_M2/com" ] || cp -a "$DRILL_FW_M2/." "$DRILL_APP1_M2/"
 SM=""; smoke && SM=1
 D1="tools/drill.py --framework $DRILL_FW_HOME_APP1 --maven-repo $DRILL_APP1_M2 --tail $DRILL_RUPAKA_M2 --out $DRILL_APP1_STATE/out ${DRILL_APP1_ARGS:-}"
-# the one shared lake of the console and browser tests, built (or found) before them: a build takes minutes, and a test's set-up may take five
-lake() { echo "== app1-lake start $(date '+%F %T')"; "$DRISHTI_PYTHON" tools/itlake.py --framework "$DRILL_FW_HOME_APP1" --shared || { echo "== app1-lake FAILED"; RED=1; }; }
+# the one shared lake of the console and browser tests, built (or found) before them: a build takes minutes, and a test's set-up may take five.
+# Their own conftest names it (the application's business date and test data), so it is the lake they ask for
+lake() { echo "== app1-lake start $(date '+%F %T')"; ( cd tests/console && "$DRISHTI_PYTHON" -c 'import conftest, var_stack; print(var_stack.shared_cache_folder())' ) || { echo "== app1-lake FAILED"; RED=1; }; }
+# drill.py refuses to start above the core count, and the load average still holds the legs that just ended: wait for it (at most 10 minutes; then drill.py judges)
+for _ in $(seq "${DRILL_APP1_LOAD_WAITS:-60}"); do [ "$(cut -d. -f1 "${DRILL_LOADAVG:-/proc/loadavg}")" -ge "$(nproc)" ] || break; sleep 10; done
 if [ -n "$SM" ]; then
   echo "== app1-smoke start $(date '+%F %T')"; python3 $D1 --resume --parts preflight,build,pack,install || RED=1
   export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME

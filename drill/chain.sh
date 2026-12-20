@@ -26,7 +26,7 @@
 # --resume       a leg whose last journal line has rc 0 on the SAME sha set is skipped, unless a leg before it ran again in this run
 # --from/--to/--only   run a range of legs;  --dry   check the environment, the leg files and the order, run nothing
 # Disk guard (owner 2026-12-15, the last drill consumed the whole disk): the chain refuses to START under DRILL_START_MIN_FREE_GB (default 100) and stops a leg (TERM to its own
-# process tree, by PID; rc 28) when free space falls under DRILL_STOP_FREE_GB (default 40); `df` is logged per leg in <DRILL_LOG_DIR>/disk.log; after a leg's rc is recorded,
+# process tree, by PID; rc 28) when free space falls under DRILL_STOP_FREE_GB (default 40); `df` is logged per leg in <DRILL_LOG_DIR>/disk.log; each leg starts only with the room it needs (need_gb; DRILL_LEG_FREE_GB_<leg> overrides), else rc 28; after a leg's rc is recorded,
 # drill/clean.py deletes what a GREEN leg made and no later leg reads (home copies, state, Maven copies, SDK copies; text logs stay; a red leg keeps its state while the disk has room); the chain's Maven
 # repository goes when the run reaches the last enabled leg and every enabled leg is green on the journal (also when the legs ran in separate invocations, --only; a leg checks only ITS home copy);
 # the framework leg (not a resume) starts from a repository without the framework group of an earlier build (clean.py fw-installs); at the start the home copies and repositories of OTHER releases go (keep the latest only). DRILL_CLEAN=0 deletes nothing (diagnosis), DRILL_DISK_PATH names the disk.
@@ -111,6 +111,10 @@ kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c";
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
   case "$1" in libs) echo 50;; extras) echo 60;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 100;; stores) echo 180;; *) echo 0;; esac; }
+# free GB a leg must find at its start: DRILL_STOP_FREE_GB plus what it takes while it runs (i11 and the i12 smoke: framework 15, homes 15, app1 20, stores five lakes one after the other, the rest under 10)
+need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
+  [ -z "${!v:-}" ] || { echo "${!v}"; return; }
+  case "$1" in framework|homes) echo $((floor + 20));; app1) echo $((floor + 25));; stores) echo $((floor + 35));; *) echo $((floor + 12));; esac; }
 # the home copies are made by leg homes and deleted after the legs that use them: a later leg needs them (--from homes, or the whole chain)
 # a leg needs ITS home only: legs run in separate invocations (--only), and an earlier leg's clean-up has deleted the homes of the legs behind it, not this leg's
 homes_of() { case "$1" in p1b|ai|cluster) echo "${DRILL_FW_HOME_PROOF:-}";; rupaka|on) echo "${DRILL_FW_HOME_RUPAKA:-}";; app1) echo "${DRILL_FW_HOME_APP1:-}";; app2) echo "${DRILL_FW_HOME_APP2:-}";; esac; }
@@ -132,6 +136,13 @@ for i in "${!LEGS[@]}"; do
   if [ "$RESUME" = 1 ] && [ "$RERAN" = 0 ] && [ "$(last_rc "$leg" "$SHAS")" = 0 ] && { [ "$leg" != homes ] || homes_present; }; then echo "== leg $leg skipped (rc 0 on sha set $SHAS in the journal)"; continue; fi
   if needs_homes "$leg" && ! homes_present "$leg" && [ "$(rank homes)" -lt "$LO" ]; then
     echo "== leg $leg NOT run: the home copies are gone (deleted after their legs): run from leg homes (--from homes)" >&2; exit 3
+  fi
+  # the room this leg needs before it starts: what it uses (measured) above the floor that would stop it half way
+  f=$(free_gb); n=$(need_gb "$leg")
+  if [ "$SMOKE" = 0 ] && [ "$f" -lt "$n" ]; then
+    echo "== leg $leg NOT run: ${f} GB free, it needs $n GB (make room, then --only $leg)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"
+    echo "$(date '+%F %T') leg $leg refused free=${f}GB needs=${n}GB" >> "$DRILL_LOG_DIR/disk.log"; printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$leg" "$SHAS" 28 0 >> "$JOURNAL"; FAIL=1
+    { [ "$KEEP" = 1 ] && [[ "$HARD_STOP" != *" $leg "* ]]; } || { echo "== leg $leg: the chain stops"; exit 1; }; continue
   fi
   RERAN=1; mask_idx
   # the framework leg starts from a Maven repository without the framework group of an earlier build (a stale same-version jar would mask the checkout's); a resume keeps it

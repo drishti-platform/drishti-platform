@@ -29,6 +29,8 @@ OWNER="$HOME/IdeaProjects/drishti-platform"
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
 # what every leg needs, one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
+# the start's free space was judged by the preflight; what the drill itself uses must not refuse its own later legs: from here each leg is judged by its need (chain.sh need_gb)
+export DRILL_START_MIN_FREE_GB=${DRILL_LATER_MIN_FREE_GB:-50}
 : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
 ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!

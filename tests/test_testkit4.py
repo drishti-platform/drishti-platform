@@ -187,11 +187,20 @@ def test_the_chain_refuses_to_start_under_the_free_space_floor_and_logs_df_per_l
     assert "leg libs start free=" in log and "leg libs end rc=0 free=" in log and "chain end free=" in log
 
 
+def test_a_leg_without_the_room_it_needs_is_not_started_is_red_on_the_journal_and_the_next_leg_is_judged_by_its_own_need(tmp_path):
+    d, env = chain_setup(tmp_path)
+    r = run_chain(d, {**env, "DRILL_LEG_FREE_GB_rupaka": "100000000"}, "--keep-going", "--to", "on")
+    rows = {l.split("\t")[1]: l.split("\t")[3] for l in (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text().splitlines()}
+    assert r.returncode == 1 and rows["rupaka"] == "28" and rows["on"] == "0", r.stdout + r.stderr
+    log = tmp_path / "b" / "logs" / "t1" / "drill"
+    assert "leg rupaka refused free=" in (log / "disk.log").read_text() and "it needs 100000000 GB" in (log / "leg-rupaka.log").read_text()
+
+
 def test_the_chain_stops_a_leg_under_the_stop_floor_by_pid_and_records_rc_28(tmp_path):
     d, env = chain_setup(tmp_path)
     (d / "drill" / "legs" / "framework.sh").write_text("#!/usr/bin/env bash\nsleep 40 &\nwait\n", encoding="utf-8")
     t0 = time.time()
-    r = run_chain(d, {**env, "DRILL_STOP_FREE_GB": "100000000", "DRILL_DISK_POLL": "1"}, "--keep-going", "--only", "framework")
+    r = run_chain(d, {**env, "DRILL_STOP_FREE_GB": "100000000", "DRILL_LEG_FREE_GB_framework": "0", "DRILL_DISK_POLL": "1"}, "--keep-going", "--only", "framework")
     assert "DISK GUARD" in r.stdout and time.time() - t0 < 30, r.stdout + r.stderr
     rows = [l.split("\t") for l in (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text().splitlines()]
     assert rows[-1][1] == "framework" and rows[-1][3] == "28"                    # the rc is in the journal
