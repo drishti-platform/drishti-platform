@@ -40,7 +40,7 @@ are the framework. Everything specific to a field (its data shapes, measures, sc
 application** is a framework plus the modules of one field. Banking risk is the first application, never the definition of the
 platform; Genomics runs on the same framework with no finance at all.
 
-- **Data and storage.** One lake API over five stores that behave the same (Delta, Iceberg, plain files, PostgreSQL, Aerospike), a
+- **Data and storage.** One lake API over four stores that behave the same (Delta, Iceberg, PostgreSQL, Aerospike), a
   loader (JSON Lines and Parquet) with an inbox, retention and undo, and an in-memory lake. A hot memory keeps the newest dates of a
   table as one mapped file each, under every store, and a reader never says which tier answered.
 - **Compute on the server.** Every figure is computed in Java on the server. Packs declare Python functions that people, engines and
@@ -89,7 +89,7 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti](https://github.com/drishti-platform/drishti) | the framework: the domain-free server and console, the stock modules, the guides |
 | [drishti-rachana](https://github.com/drishti-platform/drishti-rachana) | the Sutra language, its compiler (Java, JavaScript, Python), fragment libraries, Data Protocol, Studio |
 | [drishti-elements](https://github.com/drishti-platform/drishti-elements) | the JavaScript libraries (grid and pivot, charts, maps, inputs, live tables) and the painter |
-| [drishti-lake](https://github.com/drishti-platform/drishti-lake) | one storage API over Delta, Iceberg, plain files, PostgreSQL, Aerospike and memory, with the loader and a parity kit |
+| [drishti-lake](https://github.com/drishti-platform/drishti-lake) | one storage API over Delta, Iceberg, PostgreSQL, Aerospike and memory, with the loader and a parity kit |
 | [drishti-tools](https://github.com/drishti-platform/drishti-tools) | shared, domain-free Java utilities |
 | [drishti-math](https://github.com/drishti-platform/drishti-math) | maths, statistics, optimisation, simulation and frames for large data, on views over memory the host owns (Java, Arrow, optional native BLAS). Finance formulas are not here: they are Drishti Quant's, in drishti-risk |
 | [drishti-api](https://github.com/drishti-platform/drishti-api) | how to extend Drishti, as one API 1.0 promise: the module API, plug-in SPI, analytics API, Module SDK, engine API with its kit, the Python SDK and the published HTTP surface |
