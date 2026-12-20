@@ -233,6 +233,17 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     assert sorted(x[1] for x in rows) == sorted(legs) and {x[3] for x in rows} == {"0"}
     assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "on", "proof", "app2", "extras"))
     shutil.rmtree(tmp_path / "b")
+    # p1b, ai and cluster share one kill time: each gets its own limit, never more than what is left; with none left the rest is not run
+    for leg in ("p1b", "ai", "cluster"):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f"#!/usr/bin/env bash\necho limit $DRILL_KILL_MIN_{leg}\n", encoding="utf-8")
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
+    got = [int((base / "proof" / f"leg-{leg}.log").read_text().split()[1]) for leg in ("p1b", "ai", "cluster")]
+    assert r.returncode == 0 and got[:2] == [10, 10] and 25 <= got[2] <= 30, got
+    shutil.rmtree(tmp_path / "b")
+    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path), "DRILL_KILL_MIN_proof": "0"})
+    assert r.returncode == 1 and all(f"RED or not run: {leg}" in r.stdout for leg in ("p1b", "ai", "cluster"))
+    assert (base / "proof.out").read_text().count("is not run") == 3
+    shutil.rmtree(tmp_path / "b")
     stubs("app1")
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
     assert r.returncode == 1 and "RED or not run: app1" in r.stdout and "failed=1" in r.stdout, r.stdout + r.stderr

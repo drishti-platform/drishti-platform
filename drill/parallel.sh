@@ -31,7 +31,13 @@ grp spine "" --from framework --to homes >> "$BASE/spine.out" 2>&1
 ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!
 grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 ( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!
-( grp proof 1 --only p1b; grp proof 1 --only ai; grp proof 1 --only cluster ) > "$BASE/proof.out" 2>&1 & ppr=$!
+# p1b, ai and cluster have ONE kill time together, the drill plan's 30 minutes; inside it p1b and ai keep their own 10, so a hang in one leaves time for the next
+proof_legs() { local all=${DRILL_KILL_MIN_proof:-30} l left own v end; end=$(( $(date +%s) + all * 60 ))
+  for l in p1b ai cluster; do left=$(( (end - $(date +%s)) / 60 )); case "$l" in cluster) own=$all;; *) own=10;; esac; v="DRILL_KILL_MIN_$l"; own=${!v:-$own}
+    [ "$left" -ge 1 ] || { echo "== KILL TIME: p1b, ai and cluster used their $all min: $l is not run"; continue; }
+    [ "$own" != 0 ] && [ "$own" -lt "$left" ] || own=$left
+    export "DRILL_KILL_MIN_$l=$own"; grp proof 1 --only "$l"; done; }
+( proof_legs ) > "$BASE/proof.out" 2>&1 & ppr=$!
 wait "$pon" "$ppr" "$pa2"   # app1 runs alone: Banking's leg must not start under another heavy leg
 grp apps "" --only app1 >> "$BASE/apps.out" 2>&1
 grp apps "" --only stores >> "$BASE/apps.out" 2>&1   # the whole stack on every store: after Banking, alone (it starts a server and containers)

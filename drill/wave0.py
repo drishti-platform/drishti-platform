@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Ashutosh Sinha. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+"""Wave 0 of the drill: everything the legs start from, made from the cut's commits. Run before drill/parallel.sh.
+
+    DRILL_SITE_ENV=FILE python3 drill/wave0.py --release i12 --shas FILE --from DIR --m2-seed DIR [--wheels DIR] [--dry-run]
+
+1. Clones   DRILL_ROOT/<folder>, one per line of --shas (folder repository branch commit [version], the file release-i12.sh reads), detached at the commit,
+            made from the checkouts in --from (no network); origin is the checkout's own remote. The platform engines go to drishti-engines,
+            with the link drishti-platform-engines beside it.
+2. Seed     the drill's empty Maven repository gets --m2-seed without com/ash/drishtiplatform: third-party files only, so every jar of ours is built by the drill.
+3. Wheels   both pinned wheels go to drishti/lib/wheels from --wheels (default: lib/wheels of --from's drishti); a wheel that is not the pinned file stops it.
+4. Check    drill/preflight.py on the result.
+
+A clone that is there at its commit and clean is kept, so the same command goes on after a stop. Anything else in the way stops it: nothing is deleted here."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import preflight as pf  # noqa: E402
+
+ENGINES, LINK = "drishti-engines", pf.ENGINES_LINK
+OURS = Path("com/ash/drishtiplatform")
+WHEELS = (("api-wheel.pin", "drishti_client"), ("lake-wheel.pin", "drishti_lake"))
+
+
+class Stop(Exception):
+    pass
+
+
+def git(repo: Path, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if r.returncode:
+        raise Stop(f"{repo}: git {args[0]}: {r.stderr.strip()[-300:]}")
+    return r.stdout.strip()
+
+
+def read_shas(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        w = line.split()
+        if not w or w[0].startswith("#"):
+            continue
+        if len(w) < 4 or len(w[3]) != 40 or set(w[3]) - set("0123456789abcdef"):
+            raise Stop(f"{path}:{n}: expected: folder repository branch commit(40) [version]")
+        name = ENGINES if w[0] == LINK else w[0]
+        if name in out:
+            raise Stop(f"{path}:{n}: {name} is there twice")
+        out[name] = w[3]
+    missing = [r for r in pf.CHECKOUTS if r not in out]
+    if missing:
+        raise Stop(f"{path} has no line for {', '.join(missing)}")
+    return out
+
+
+def source_of(parent: Path, name: str) -> Path:
+    for d in (name, LINK) if name == ENGINES else (name,):
+        if (parent / d / ".git").exists():
+            return parent / d
+    raise Stop(f"{name}: no checkout in {parent}")
+
+
+def plan_clones(shas: dict[str, str], parent: Path, root: Path) -> list[tuple[str, Path, str, bool]]:
+    """(name, source, commit, is there already); every problem is found before the first clone is made."""
+    out = []
+    for name, sha in shas.items():
+        src, dst = source_of(parent, name), root / name
+        if subprocess.run(["git", "-C", str(src), "cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode:
+            raise Stop(f"{name}: {src} does not hold the commit {sha[:12]}: fetch it there")
+        if git(src, "rev-parse", "--is-shallow-repository") == "true" or subprocess.run(["git", "-C", str(src), "config", "--get-regexp", r"remote\..*\.promisor"], capture_output=True).returncode == 0:
+            raise Stop(f"{name}: {src} is a shallow or partial clone: name a folder with full clones in --from")
+        there = dst.exists()
+        if there:
+            if not (dst / ".git").exists() or git(dst, "rev-parse", "HEAD") != sha or git(dst, "status", "--porcelain"):
+                raise Stop(f"{dst} is in the way: not a clean checkout of {sha[:12]} (look at it, then remove it)")
+        out.append((name, src, sha, there))
+    return out
+
+
+def clone(name: str, src: Path, sha: str, dst: Path) -> None:
+    remote = git(src, "remote", "get-url", "origin")
+    subprocess.run(["git", "clone", "-q", "--no-checkout", str(src), str(dst)], check=True)
+    git(dst, "checkout", "-q", "--detach", sha)
+    git(dst, "remote", "set-url", "origin", remote)
+    if git(dst, "rev-parse", "HEAD") != sha or git(dst, "status", "--porcelain"):
+        raise Stop(f"{dst}: not a clean checkout of {sha[:12]} after the clone")
+
+
+def check_seed(seed: Path, m2: Path) -> None:
+    if not seed.is_dir() or not any(seed.iterdir()):
+        raise Stop(f"--m2-seed {seed}: no Maven repository")
+    if seed.resolve() == m2.resolve():
+        raise Stop("--m2-seed is the drill's own repository")
+    if (m2 / OURS).exists():
+        raise Stop(f"{m2 / OURS} is there: an artefact of an earlier build would hide the drill's own (remove the folder {m2} first)")
+
+
+def copy_seed(seed: Path, m2: Path) -> int:
+    """Third-party files only. Files that are there already stay (the same command after a stop)."""
+    ours, n = (seed / OURS).resolve(), 0
+    for d, dirs, files in os.walk(seed):
+        dirs[:] = [x for x in dirs if (Path(d) / x).resolve() != ours]
+        to = m2 / Path(d).relative_to(seed)
+        to.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            if not (to / f).exists():
+                part = to / (f + ".wave0-part")
+                shutil.copy2(Path(d) / f, part)
+                part.chmod(part.stat().st_mode | 0o200)
+                part.replace(to / f)
+                n += 1
+    return n
+
+
+def wheel_files(fw_src: Path, sha: str, wheels: Path) -> list[Path]:
+    """The two wheels the pins of the cut's commit name, checked against their sha256 before anything is made."""
+    out = []
+    for pinfile, stem in WHEELS:
+        pin = dict(x.split("=", 1) for x in git(fw_src, "show", f"{sha}:lib/{pinfile}").splitlines() if "=" in x and not x.startswith("#"))
+        w = wheels / f"{stem}-{pin.get('version')}-py3-none-any.whl"
+        if not w.is_file():
+            raise Stop(f"{w} is missing (drill/cut.py wheels builds it)")
+        if pf.hashlib.sha256(w.read_bytes()).hexdigest() != pin.get("sha256", "").strip():
+            raise Stop(f"{w} is not the file that lib/{pinfile} of the cut names")
+        out.append(w)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--release", required=True)
+    ap.add_argument("--shas", required=True, type=Path)
+    ap.add_argument("--from", dest="source", required=True, type=Path, help="the folder with a full checkout per repository")
+    ap.add_argument("--m2-seed", required=True, type=Path, help="a Maven repository, read only")
+    ap.add_argument("--wheels", type=Path)
+    ap.add_argument("--dry-run", action="store_true", help="every check, nothing made")
+    a = ap.parse_args(argv)
+    try:
+        env, why = pf.load_env(a.release)
+        if not env:
+            raise Stop(why)
+        root, m2 = Path(env["DRILL_ROOT"]), Path(env["DRISHTI_LOCAL_MAVEN_REPO"])
+        shas = read_shas(a.shas)
+        clones = plan_clones(shas, a.source.resolve(), root)
+        check_seed(a.m2_seed, m2)
+        fw = source_of(a.source.resolve(), "drishti")
+        wheels = wheel_files(fw, shas["drishti"], a.wheels or fw / "lib" / "wheels")
+        link = root / LINK
+        if (link.exists() or link.is_symlink()) and link.resolve() != (root / ENGINES).resolve():
+            raise Stop(f"{link} is in the way: it must be a link to {ENGINES}")
+        for name, src, sha, there in clones:
+            print(f"{name}: {sha[:12]} {'is there' if there else 'from ' + str(src)}")
+        print(f"root {root}\nMaven repository {m2} from {a.m2_seed}, without {OURS}\nwheels {', '.join(w.name for w in wheels)}")
+        if a.dry_run:
+            print("dry run: every check passed, nothing made")
+            return 0
+        root.mkdir(parents=True, exist_ok=True)
+        for name, src, sha, there in clones:
+            if not there:
+                clone(name, src, sha, root / name)
+        if not link.is_symlink():
+            link.symlink_to(ENGINES)
+        print(f"seed: {copy_seed(a.m2_seed, m2)} file(s) copied")
+        to = root / "drishti" / "lib" / "wheels"
+        to.mkdir(parents=True, exist_ok=True)
+        for w in wheels:
+            shutil.copy2(w, to / w.name)
+        print("wave 0 is made. The check of what the legs need:")
+        return pf.main(["--release", a.release])
+    except (Stop, subprocess.CalledProcessError) as e:
+        print(f"STOP: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
