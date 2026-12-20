@@ -159,7 +159,7 @@ def test_everything_zip_has_the_whole_index_once_and_its_top_files_from_the_same
     with zipfile.ZipFile(bundle_everything.build(cfg, "r2", parent, tmp_path / "out", index=index)) as z:
         names = z.namelist()
         tracked = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref], cwd=index, capture_output=True, text=True).stdout.splitlines()
-        assert {n for n in names if n.startswith("idx/")} == {"idx/" + n for n in tracked if not n.startswith(".git")} and "idx/clone_all.py" in names
+        assert {n for n in names if n.startswith("idx/")} == {"idx/" + n for n in tracked} and "idx/clone_all.py" in names
         assert len(names) == len(set(names))
         for top, inner in (("README.md",) * 2, ("build_all.py",) * 2, ("pom.xml",) * 2, ("run-configs/a.run.xml", "parent-run-configs/a.run.xml")):
             assert z.read(top) == z.read("idx/" + inner) == b"committed " + inner.encode()             # one version: the pinned commit's, never the working tree's
