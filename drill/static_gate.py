@@ -7,17 +7,18 @@
 
     files    every repository with a tools/gates.yaml: quick.py commit on its clone (each generator's --check, the commit checks, the guards; for the framework
              drishti.py docs generate --check is one of them); what a clone cannot run is counted
-             and named in the log (an application's generators need an installed framework: its own leg runs them)
-    static   the framework: drishti.py gate static (headers, contracts, every pack generator, every test marked static, the docs and help tests)
+             and named in the log ; an application's checks that need a framework get the copy below
+    static   every other repository whose gates.yaml has a commit entry static-tests: that entry; and the framework: drishti.py gate static (headers, contracts, every pack generator, every test marked static, the docs and help tests)
 
 static and the framework's files ask the server jar where everything is, and the drill's clones have none before the framework leg builds it. They run in a copy of the framework's clone under
---work (the other clones linked beside it) with --jar, the server jar built from the same commit (the cut's own build): the drill's clones stay untouched. One line per part; the log of
-each under --work/logs; a red prints its last lines and the run goes on, so one run names everything that is stale. rc 0 only when every part ran and is green: no jar is a red, not a skip."""
+--work (the other clones linked beside it) with --jar, the server jar built from the same commit: the file that the build writes beside it must say so: the drill's clones stay untouched. One line per part; the log of
+each under --work/logs; a red prints its last lines and the run goes on, so one run names everything that is stale. rc 0 only when every part ran and is green: no jar, or one that is not proved to be this commit's, is a red and not a skip."""
 from __future__ import annotations
 
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 INDEX = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(INDEX / "drill"), str(INDEX)]
+import jar_stamp  # noqa: E402
+import quick  # noqa: E402
 
 
 def world(root: Path, work: Path, jar: Path) -> Path:
@@ -55,6 +59,12 @@ def parts(root: Path, home: Path | None, py: str, only: str | None, workers: int
         for p in sorted(root.glob("*/tools/gates.yaml")):
             at, jar = (home, ["--jar"]) if home is not None and p.parent.parent.name == "drishti" else (p.parent.parent, [])
             out.append((f"files {at.name}", [py, str(INDEX / "quick.py"), "commit", "--repo", str(at), "--parent", str(at.parent if jar else root), *jar], at))
+    if only in (None, "static"):                                    # quick.py commit runs this entry only for changed paths, and a clone has none
+        for p in sorted(root.glob("*/tools/gates.yaml")):
+            at = p.parent.parent
+            for e in quick.load_gates(at).get("commit") or []:
+                if e["name"] == "static-tests" and at.name != "drishti" and not (home is None and "framework" in str(e.get("needs"))):
+                    out.append((f"static {at.name}", ["bash", "-c", re.sub(r"\bpython3\b", shlex.quote(py), e["run"])], at))
     if home is not None and only in (None, "static"):
         out.append(("static drishti", [py, "tools/drishti.py", "gate", "static", "--workers", str(workers), "--logs", str(home.parent.parent / "logs" / "gate-static")], home))
     return out
@@ -72,13 +82,17 @@ def main(argv: list[str] | None = None) -> int:
     logs = a.work.resolve() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     red, home = 0, None
-    if a.jar and a.jar.is_file():
+    sha = subprocess.run(["git", "-C", str(a.root / "drishti"), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    why = jar_stamp.judge(a.jar, sha) if a.jar else "no server jar: give --jar"
+    if not why:
         home = world(a.root.resolve(), a.work.resolve(), a.jar.resolve())
     else:
         red = 1
-        print(f"static gate: FAILED: no server jar ({a.jar or 'give --jar'}): the framework's checks need the one built from this commit")
+        print(f"static gate: FAILED: {why}; the framework's checks need the jar of this commit")
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "DRISHTI_PYTHON": py, "DRISHTI_ENVS": str(a.work.resolve() / "envs")}      # no settings file of this machine
     env.pop("DRISHTI_HOME", None)                                   # the copy is the home its tools find from their own place
+    if home is not None:                                            # an application's checks that need a framework: the same copy, its tools on the path
+        env |= {"DRISHTI_FRAMEWORK": str(home), "PYTHONPATH": os.pathsep.join([str(home / "tools"), str(home / "tools" / "docs")])}
 
     def run(part):
         label, cmd, cwd = part
