@@ -21,6 +21,7 @@ finish() { wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
 # what every leg needs, one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
+: > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
 ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!
 grp spine "" --only libs > "$BASE/spine.out" 2>&1

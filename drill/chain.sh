@@ -6,7 +6,7 @@
 #   drill/chain.sh --release i11 [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]
 #
 # Run it as ONE systemd unit (heavy.sh holds lane jobs back while a unit named drishti-drill or drishti-rehearsal runs):
-#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=6h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
+#   systemd-run --user --unit=drishti-drill --collect -p RuntimeMaxSec=10h bash -lc "DRILL_SITE_ENV=<site.env> <index>/drill/chain.sh --release i11 --keep-going > <log> 2>&1"
 #
 # Legs, in order (each is drill/legs/<leg>.sh; its output goes to <DRILL_LOG_DIR>/leg-<leg>.log):
 #   libs       the libraries, clean install with tests                                 a red stops the chain (everything downstream builds on it)
@@ -17,6 +17,7 @@
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
 # Every leg runs on the one JDK 25 of drill.env (DRILL_JAVA_HOME).
+# RuntimeMaxSec stands above the sum of the kill times on the longest path (9 h): the unit must never end a leg that its own limit still allows.
 # A leg that runs longer than its kill time (minutes, table kill_min; DRILL_KILL_MIN_<leg> overrides, 0 = none) is stopped like one under the disk floor (TERM to its own tree): rc 124.
 #
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
@@ -54,7 +55,7 @@ rank() { local i; for i in "${!LEGS[@]}"; do [ "${LEGS[$i]}" = "$1" ] && { echo 
 for n in "$FROM" "$TO" "$ONLY"; do [ -z "$n" ] || [ "$(rank "$n")" -ge 0 ] || { echo "chain: no leg $n (legs: ${LEGS[*]})" >&2; exit 3; }; done
 [ -n "$ONLY" ] && { FROM=$ONLY; TO=$ONLY; }
 LO=$([ -n "$FROM" ] && rank "$FROM" || echo 0); HI=$([ -n "$TO" ] && rank "$TO" || echo $((${#LEGS[@]} - 1)))
-export DRILL_RELEASE=$REL
+export DRILL_RELEASE=$REL; unset DRILL_LIBS_COMPILE    # a leg of the chain always runs its tests
 set -a
 [ -z "${DRILL_SITE_ENV:-}" ] || . "$DRILL_SITE_ENV" || exit 3
 . "${DRILL_ENV_FILE:-$HERE/drill.env}" || exit 3
@@ -109,7 +110,7 @@ f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in libs) echo 25;; extras) echo 60;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 100;; stores) echo 180;; *) echo 0;; esac; }
+  case "$1" in libs) echo 50;; extras) echo 60;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 100;; stores) echo 180;; *) echo 0;; esac; }
 # the home copies are made by leg homes and deleted after the legs that use them: a later leg needs them (--from homes, or the whole chain)
 # a leg needs ITS home only: legs run in separate invocations (--only), and an earlier leg's clean-up has deleted the homes of the legs behind it, not this leg's
 homes_of() { case "$1" in p1b|ai|cluster) echo "${DRILL_FW_HOME_PROOF:-}";; rupaka|on) echo "${DRILL_FW_HOME_RUPAKA:-}";; app1) echo "${DRILL_FW_HOME_APP1:-}";; app2) echo "${DRILL_FW_HOME_APP2:-}";; esac; }

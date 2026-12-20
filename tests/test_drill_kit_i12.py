@@ -111,6 +111,130 @@ def test_preflight_names_each_missing_thing_in_its_own_line(tmp_path):
     assert {n for n, ok, _ in preflight.built_rows(env, root) if not ok} == {"Risk engine JARs", "platform engine JARs", "Genomics engine build"}
 
 
+NS = 'xmlns="http://maven.apache.org/POM/4.0.0"'
+OURS = "com.ash.drishtiplatform"
+
+
+def pom(f: Path, group: str, name: str, version: str, more: str = "") -> None:
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(f"<project {NS}><groupId>{OURS}.{group}</groupId><artifactId>{name}</artifactId><version>{version}</version>{more}</project>")
+
+
+def test_preflight_names_an_older_version_of_ours_in_a_pom_and_a_parent_nobody_makes(tmp_path):
+    m2 = tmp_path / "m2"
+    pom(tmp_path / "drishti-tools/java/pom.xml", "tools", "tools-bom", "1.3.0")
+    pom(tmp_path / "drishti-rachana/java/pom.xml", "rachana", "rachana-parent", "1.10.0", "<modules><module>rachana-api</module></modules>")
+    pom(tmp_path / "drishti-rachana/java/rachana-api/pom.xml", "rachana", "rachana-api", "1.10.0")
+    dep = "<properties><r.version>{}</r.version></properties><dependencies><dependency><groupId>" + OURS + ".rachana</groupId><artifactId>rachana-api</artifactId><version>${{r.version}}</version></dependency></dependencies>"
+    pom(tmp_path / "drishti-lake/java/pom.xml", "lake", "lake-parent", "0.11.0", dep.format("1.10.0"))
+    pom(tmp_path / "drishti-lake/java/not-built/pom.xml", "lake", "x", "0.11.0", dep.format("1.0.0"))               # no build reaches it: not judged
+
+    def rows():
+        return {n: (ok, d) for n, ok, d in preflight.m2_rows({"DRISHTI_LOCAL_MAVEN_REPO": str(m2)}, tmp_path)}
+    got = rows()
+    assert got["our versions in the poms"][0] and got["parent poms from outside their checkout"][0]
+    assert not got["tools-bom 1.3.0 in the drill m2"][0] and not got["rachana-api 1.10.0 in the drill m2"][0] and not got["Rachana's JavaScript (dist)"][0]
+    for f in ("tools/tools-bom/1.3.0/tools-bom-1.3.0.pom", "rachana/rachana-api/1.10.0/rachana-api-1.10.0.jar", "rachana/rachana-parent/1.10.0/rachana-parent-1.10.0.pom"):
+        (m2 / "com/ash/drishtiplatform" / f).parent.mkdir(parents=True)
+        (m2 / "com/ash/drishtiplatform" / f).write_text("x")
+    (tmp_path / "drishti-rachana/js/packages/rachana/dist").mkdir(parents=True)
+    (tmp_path / "drishti-rachana/js/packages/rachana/dist/rachana.js").write_text("x")
+    assert all(ok for ok, _ in rows().values()), rows()
+    pom(tmp_path / "drishti-lake/java/pom.xml", "lake", "lake-parent", "0.11.0", dep.format("1.8.0"))
+    (tmp_path / "drishti-rupaka").mkdir()
+    (tmp_path / "drishti-rupaka/pom.xml").write_text(f"<project {NS}><parent><groupId>{OURS}.framework</groupId><artifactId>drishti-parent</artifactId><version>2.9.11.i12</version><relativePath/></parent><artifactId>r</artifactId></project>")
+    got = rows()
+    assert not got["our versions in the poms"][0] and "rachana-api 1.8.0 (the checkout makes 1.10.0)" in got["our versions in the poms"][1]
+    assert not got["parent poms from outside their checkout"][0] and "drishti-parent 2.9.11.i12 for drishti-rupaka/pom.xml" in got["parent poms from outside their checkout"][1]
+
+
+def test_preflight_asserts_that_our_packages_come_from_the_pinned_wheels_and_bare_python3_is_the_test_interpreter(tmp_path):
+    wheels = tmp_path / "drishti/lib/wheels"
+    wheels.mkdir(parents=True)
+    for p, stem, module in (("lake-wheel.pin", "drishti_lake", "drishti_lake"), ("api-wheel.pin", "drishti_client", "drishti_sdk")):
+        (tmp_path / "drishti/lib" / p).write_text("version=2.0.0\n")
+        with zipfile.ZipFile(wheels / f"{stem}-2.0.0-py3-none-any.whl", "w") as z:
+            z.writestr(f"{module}/__init__.py", "")
+            z.writestr(f"{stem}-2.0.0.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {stem}\nVersion: 2.0.0\n")
+    old = tmp_path / "old" / "drishti_lake"                                                  # a copy that stands before the wheel, as an installed one could
+    old.mkdir(parents=True)
+    (old / "__init__.py").write_text("")
+    shim = tmp_path / "bin" / "python3"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n')
+    shim.chmod(0o755)
+    path = [str(wheels / f"{s}-2.0.0-py3-none-any.whl") for s in ("drishti_lake", "drishti_client")]
+
+    def rows(pythonpath, path_var):
+        env = {"DRISHTI_PYTHON": sys.executable, "PYTHONPATH": os.pathsep.join(pythonpath), "PATH": path_var, "HOME": str(tmp_path)}
+        return {n: (ok, d) for n, ok, d in preflight.python_rows(env, tmp_path)}
+    good = rows(path, f"{shim.parent}:/usr/bin:/bin")
+    assert all(ok for ok, _ in good.values()), good
+    assert good["import drishti_lake"][1].startswith(f"2.0.0 from {path[0]}")
+    bad = rows([str(old.parent), path[0]], str(tmp_path / "empty"))
+    assert not bad["import drishti_sdk"][0]
+    assert not bad["import drishti_lake"][0] and "not from the pinned wheel" in bad["import drishti_lake"][1] and not bad["python3 on the legs' PATH imports pytest and pyarrow"][0]
+
+
+def test_preflight_judges_the_installed_copies_by_version_and_by_every_file(tmp_path):
+    site_packages, wheels = tmp_path / "sp", tmp_path / "drishti/lib/wheels"
+    wheels.mkdir(parents=True)
+    for p, stem in (("lake-wheel.pin", "drishti_lake"), ("api-wheel.pin", "drishti_client")):
+        w = wheels / f"{stem}-2.0.0-py3-none-any.whl"
+        with zipfile.ZipFile(w, "w") as z:
+            z.writestr(f"{stem}/__init__.py", "X = 1\n")
+            z.writestr(f"{stem}-2.0.0.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {stem}\nVersion: 2.0.0\n")
+            z.writestr(f"{stem}-2.0.0.dist-info/RECORD", f"{stem}/__init__.py,,\n{stem}-2.0.0.dist-info/METADATA,,\n")
+        (tmp_path / "drishti/lib" / p).write_text(f"version=2.0.0\nsha256={hashlib.sha256(w.read_bytes()).hexdigest()}\n")
+        with zipfile.ZipFile(w) as z:
+            z.extractall(site_packages)
+    py = tmp_path / "python"                                                                 # an interpreter that has the copies installed: they stand first in its own path
+    py.write_text(f"#!/bin/sh\nPYTHONPATH={site_packages} exec {sys.executable} \"$@\"\n")
+    py.chmod(0o755)
+    env = {"DRISHTI_PYTHON": str(py), "PATH": os.environ["PATH"]}
+
+    def rows():
+        return {n: (ok, d) for n, ok, d in preflight.installed_rows(env, tmp_path)}
+    assert all(ok for ok, _ in rows().values()), rows()
+    (site_packages / "drishti_lake/__init__.py").write_text("X = 2\n")
+    assert not rows()["installed drishti_lake"][0] and "drishti_lake/__init__.py" in rows()["installed drishti_lake"][1] and rows()["installed drishti_client"][0]
+    meta = site_packages / "drishti_client-2.0.0.dist-info/METADATA"
+    meta.write_text(meta.read_text().replace("2.0.0", "1.9.0"))
+    assert not rows()["installed drishti_client"][0] and "1.9.0" in rows()["installed drishti_client"][1]
+
+
+def test_preflight_judges_the_console_process_by_the_wheel_or_by_equal_files(tmp_path):
+    fw, api = tmp_path / "drishti", tmp_path / "drishti-api"
+    for d in (fw / "tools", fw / "lib/wheels", fw / "drishti-console/core", api / "python/drishti_sdk"):
+        d.mkdir(parents=True)
+    for f in ("lake-wheel.pin", "api-wheel.pin"):
+        (fw / "lib" / f).write_text("version=2.0.0\n")
+    with zipfile.ZipFile(fw / "lib/wheels/drishti_client-2.0.0-py3-none-any.whl", "w") as z:
+        z.writestr("drishti_sdk/__init__.py", "X = 1\n")
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 1\n")
+    (fw / "tools/sdkwheel.py").write_text("import os, sys\nh = os.environ.get('DRISHTI_API_HOME')\nsys.path.insert(0, h + '/python' if h else os.path.abspath('lib/wheels/drishti_client-2.0.0-py3-none-any.whl'))\n")
+    env = {"DRISHTI_PYTHON": sys.executable, "PATH": os.environ["PATH"], "PYTHONPATH": "/the/wheels"}
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert ok and "(the pinned wheel)" in why, why
+    env["DRISHTI_API_HOME"] = str(api)
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert ok and "byte for byte" in why and "no console file imports it" in why, why
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 2\n")
+    assert not preflight.console_row(env, tmp_path)[1]
+    (api / "python/drishti_sdk/__init__.py").write_text("X = 1\n")
+    (fw / "drishti-console/core/x.py").write_text("from drishti_lake import read\n")
+    ok, why = preflight.console_row(env, tmp_path)[1:]
+    assert not ok and "core/x.py imports drishti_lake" in why
+
+
+def test_the_legs_get_both_pinned_wheels_first_on_the_path(tmp_path):
+    root = tree(tmp_path / "lanes" / "drill-t1")
+    env, why = preflight.load_env("t1", site(tmp_path, PYTHONPATH="/callers/own"))
+    assert env, why
+    got = env["PYTHONPATH"].split(":")
+    assert got[:2] == [str(root / "drishti/lib/wheels/drishti_lake-1.0.0-py3-none-any.whl"), str(root / "drishti/lib/wheels/drishti_client-1.0.0-py3-none-any.whl")] and got[-1] == "/callers/own"
+
+
 def test_preflight_stops_on_a_busy_port_and_the_owners_stack_only_at_the_start(tmp_path, monkeypatch):
     monkeypatch.setattr(preflight, "listening", lambda: {18900, 18480})
     monkeypatch.setattr(preflight, "mem_gb", lambda: 30.0)
@@ -135,7 +259,70 @@ def test_maven_is_offline_in_the_gate_and_in_every_leg_unless_the_caller_says_ot
     assert "args=-o" in r.stdout, r.stdout + r.stderr
 
 
+def drillkit(root: Path, busy=(), jvms=()) -> None:
+    """A stand-in for the framework's pre-flight with the functions preflight.py calls."""
+    k = root / "drishti/tools/drillkit"
+    k.mkdir(parents=True)
+    (k / "drill_monitor.py").write_text(f"def processes_full(): return {{{os.getpid()}: (1, 'mvn lane job')}}\ndef owner_stack(ports): return [], 0.0\n")
+    (k / "drill_preflight.py").write_text(f"import os, re\nIGNORED_JVMS = re.compile('idea', re.I)\nHEAVY_LOCKS = '~/.cache/drishti-lanes/locks'\nOWNER_PORTS = ()\ndef own_tree(p, i): return {{i}}\ndef unit_pids(i): return {{i}}\n"
+                                          f"def heavy_busy(own=None): return {list(busy)!r}\ndef foreign_jvms(p, o, m):\n    a = os.environ.get('DRILL_ALLOW_JVM_RE')\n"
+                                          f"    return [x for x in {list(jvms)!r} if not (a and re.search(a, x[1])) and not IGNORED_JVMS.search(x[1])]\n")
+
+
+def test_preflight_at_the_start_names_a_held_slot_a_ticket_and_a_foreign_jvm_and_passes_without_them(tmp_path):
+    root, env = tmp_path / "r", {"HOME": str(tmp_path), "PATH": os.environ["PATH"]}
+    (tmp_path / "quiet").mkdir()
+    drillkit(root, ["heavy-2"], [(77, "java -jar /home/x/IdeaProjects/suci-app.jar"), (78, "/opt/idea-IU-263/jbr/bin/java -Xmx4g"), (79, "/x/JetBrains/Toolbox/java")])
+    q = tmp_path / ".cache/drishti-lanes/queue"
+    q.mkdir(parents=True)
+    (q / f"5-1-{os.getpid()}").write_text("x")                                               # this process is in the stand-in's process list and is not the child's own
+    got = {n: (ok, d) for n, ok, d in preflight.quiet_rows(env, root)}
+    assert list(got) == ["no heavy slot held", "no ticket queued", "no foreign JVM"]
+    assert not got["no heavy slot held"][0] and "heavy-2" in got["no heavy slot held"][1] and not got["no foreign JVM"][0] and "pid 77" in got["no foreign JVM"][1]
+    assert "pid 78" not in got["no foreign JVM"][1] and "pid 79" not in got["no foreign JVM"][1]                  # an IDE is none; a path under IdeaProjects is
+    assert {n: ok for n, ok, _ in preflight.quiet_rows({**env, "DRILL_ALLOW_JVM_RE": r"/IdeaProjects/suci-app\.jar$"}, root)}["no foreign JVM"]
+    drillkit(tmp_path / "quiet")
+    (q / f"5-1-{os.getpid()}").rename(q / "5-1-999999999")                                   # a ticket of a dead process is none
+    assert all(ok for _, ok, _ in preflight.quiet_rows(env, tmp_path / "quiet"))
+    assert [ok for _, ok, _ in preflight.quiet_rows(env, tmp_path / "nothing")] == [False]
+
+
 # -------------------------------------------------------------------------------------------------------------- side parts
+def test_a_side_part_beside_a_drill_waits_for_app1s_console_part_and_a_low_load(tmp_path):
+    """The waiting loop of side.sh alone, with a stand-in for systemctl and a load file."""
+    s = (ROOT / "drill" / "side.sh").read_text()
+    fns = s[s.index("UNITS="):s.index('[ "$PLAN" = 1 ] || mkdir')]
+    bin_, logs, load = tmp_path / "bin", tmp_path / "logs", tmp_path / "load"
+    (logs / "apps").mkdir(parents=True)
+    bin_.mkdir()
+    (bin_ / "systemctl").write_text(f"#!/bin/sh\n[ ! -e {tmp_path}/on ] || echo drishti-drill.service\n")
+    (bin_ / "systemctl").chmod(0o755)
+    load.write_text("20.0 1 1 1/1 1\n")
+    env = {"PATH": f"{bin_}:{os.environ['PATH']}", "DRILL_LOG_DIR": str(logs), "DRILL_LOADAVG": str(load), "DRILL_SIDE_POLL": "0.1"}
+
+    def waits(seconds=1.0):
+        try:
+            r = subprocess.run(["bash", "-uc", fns + "\nwait_turn elements"], env=env, capture_output=True, text=True, timeout=seconds)
+            assert r.returncode == 0, r.stderr
+            return None
+        except subprocess.TimeoutExpired as e:
+            return (e.stdout or b"").decode()
+    assert waits(10) is None                                                                 # no drill: at once, whatever the load
+    (tmp_path / "on").write_text("")
+    old = logs / "apps" / "leg-app1.log"
+    old.write_text("== app1-console start 2026-12-18\n")                                    # an earlier run's log
+    os.utime(old, (1, 1))
+    (logs / "parallel-start.mark").write_text("")
+    assert "has not started its console part" in waits()
+    os.utime(old)
+    assert "the load is not under 12" in waits()
+    load.write_text("11.9 1 1 1/1 1\n")
+    assert waits(10) is None
+    load.write_text("20.0 1 1 1/1 1\n")
+    (tmp_path / "on").unlink()                                                               # the drill is over
+    assert waits(10) is None
+
+
 def test_a_side_part_counts_only_on_the_same_commit_with_rc_0_and_its_log(tmp_path):
     heads = {}
     for r in ("drishti-elements", "drishti-engines", "drishti-lake", "drishti-api"):

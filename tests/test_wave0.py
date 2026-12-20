@@ -14,6 +14,15 @@ import wave0  # noqa: E402
 
 WHEELS = {"api": b"client", "lake": b"lake"}
 
+# a stand-in for Maven: notes its arguments and installs one artefact of the checkout's group; red when the folder says so
+MVNW = """#!/bin/sh
+for a in "$@"; do case "$a" in -Dmaven.repo.local=*) m2=${a#*=};; esac; done
+g=$(basename "$(dirname "$PWD")"); g=${g#drishti-}
+echo "$g $*" >> "$m2/calls.txt"
+[ ! -e "$m2/red" ] || { echo "[ERROR] no artifact com.example:x"; exit 1; }
+mkdir -p "$m2/com/ash/drishtiplatform/$g/$g-bom/1.3.0"
+"""
+
 
 def git(d, *a):
     return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
@@ -28,6 +37,11 @@ def lab(tmp_path, monkeypatch):
         (d / "lib").mkdir(parents=True)
         (d / "f.txt").write_text(r)
         (d / ".gitignore").write_text("lib/wheels/\n")
+        if r in ("drishti-tools", "drishti-rachana"):
+            (d / "java").mkdir()
+            (d / "java" / "pom.xml").write_text('<project xmlns="http://maven.apache.org/POM/4.0.0"><version>1.3.0</version></project>')
+            (d / "java" / "mvnw").write_text(MVNW)
+            (d / "java" / "mvnw").chmod(0o755)
         if r == "drishti":
             for k, data in WHEELS.items():
                 (d / "lib" / f"{k}-wheel.pin").write_text(f"# pin\nversion=1.0.0\nsha256={hashlib.sha256(data).hexdigest()}\n")
@@ -46,7 +60,8 @@ def lab(tmp_path, monkeypatch):
         (tmp_path / "seed" / f).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "seed" / f).write_text(f)
     (tmp_path / "shas.txt").write_text("\n".join(lines) + "\n")
-    env = {"DRILL_ROOT": str(tmp_path / "drill"), "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / "m2")}
+    env = {"DRILL_ROOT": str(tmp_path / "drill"), "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "logs"),
+           "DRISHTI_PYTHON": "/the/test/python", "PATH": "/usr/bin:/bin"}
     monkeypatch.setattr(wave0.pf, "load_env", lambda release, environ=None: (env, ""))
     monkeypatch.setattr(wave0.pf, "main", lambda argv=None: 0)
     return tmp_path
@@ -64,7 +79,10 @@ def test_wave0_makes_the_clones_the_link_the_seed_and_the_wheels_and_goes_on_aft
         assert (root / r / "f.txt").read_text() == r and not git(root / r, "branch", "--show-current"), r
         assert git(root / r, "remote", "get-url", "origin").startswith("https://example.invalid/")
     assert (root / wave0.LINK).resolve() == root / wave0.ENGINES
-    assert (lab / "m2/org/x/1/x-1.jar").is_file() and (lab / "m2/com/ash/other/1/o.jar").is_file() and not (lab / "m2/com/ash/drishtiplatform").exists()
+    assert (lab / "m2/org/x/1/x-1.jar").is_file() and (lab / "m2/com/ash/other/1/o.jar").is_file()
+    assert sorted(d.name for d in (lab / "m2/com/ash/drishtiplatform").iterdir()) == ["rachana", "tools"]          # both built here, nothing of ours from the seed
+    calls = (lab / "m2/calls.txt").read_text().splitlines()
+    assert [c.split()[0] for c in calls] == ["tools", "rachana"] and all(" -o " in c and "-DskipTests" in c for c in calls) and "-Dpython3=/the/test/python" in calls[1]
     assert (root / "drishti/lib/wheels/drishti_lake-1.0.0-py3-none-any.whl").read_bytes() == b"lake"
     capsys.readouterr()
     assert run(lab) == 0 and capsys.readouterr().out.count("is there") == len(wave0.pf.CHECKOUTS)
@@ -75,7 +93,7 @@ def spoil_clone(lab):
 
 
 def spoil_m2(lab):
-    (lab / "m2/com/ash/drishtiplatform").mkdir(parents=True)
+    (lab / "m2/com/ash/drishtiplatform/lake").mkdir(parents=True)
 
 
 def spoil_wheel(lab):
@@ -98,3 +116,24 @@ def test_what_is_wrong_stops_wave0_before_anything_is_made(lab, capsys, spoil, w
     spoil(lab)
     assert run(lab) == 1 and word in capsys.readouterr().err
     assert not (lab / "drill" / "drishti-tools").exists() and not (lab / "m2" / "org").exists()
+
+
+def test_a_library_that_does_not_build_stops_wave0_with_mavens_own_line(lab, capsys):
+    (lab / "m2").mkdir()
+    (lab / "m2/red").write_text("")
+    assert run(lab) == 1
+    err = capsys.readouterr().err
+    assert "drishti-tools does not build" in err and "no artifact com.example:x" in err
+    (lab / "m2/red").unlink()
+    assert run(lab) == 0                                                                     # the same command goes on
+
+
+def test_another_version_of_tools_in_the_drills_repository_stops_wave0(lab, capsys):
+    (lab / "m2/com/ash/drishtiplatform/tools/tools-bom/1.2.0").mkdir(parents=True)
+    assert run(lab) == 1 and "1.2.0 beside 1.3.0" in capsys.readouterr().err
+
+
+def test_the_compile_proof_runs_leg_libs_without_tests_and_the_chain_never_does():
+    leg, chain = ((ROOT / "drill" / f).read_text() for f in ("legs/libs.sh", "chain.sh"))
+    assert '[ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT=-DskipTests' in leg and "clean install $NT $X" in leg
+    assert "unset DRILL_LIBS_COMPILE" in chain

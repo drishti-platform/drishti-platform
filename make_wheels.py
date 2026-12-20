@@ -62,7 +62,14 @@ def pip_command() -> list[str]:
 
 
 def pip_download(requirements: list[str], dest: Path, target: str, python: str) -> None:
-    """pip download of binary wheels only, for the target's platform tags; refuses in words when a requirement has none."""
+    """pip download of binary wheels only, for the target's platform tags; refuses in words when a requirement has none. Drishti's own packages are given as wheel FILES: pip then
+    asks the index for no name of ours (a name asked for there is published, and could be registered by anyone). One that is named with no file beside it is refused."""
+    given = {re.split(r"-\d", Path(r).name)[0].replace("_", "-").lower() for r in requirements if r.endswith(".whl")}
+    for i, r in enumerate(requirements):
+        for line in Path(requirements[i + 1]).read_text(encoding="utf-8").splitlines() if r == "-r" else [] if r.endswith((".whl", ".txt")) else [r]:
+            name = re.match(r"\s*(drishti[A-Za-z0-9._-]*)", line)
+            if name and re.sub(r"[._]", "-", name.group(1)).lower() not in given:
+                raise pl.PlatformError(f"{name.group(1)} is required and its wheel is not given as a file: pip would ask the package index for it")
     abi = "cp" + python.replace(".", "")
     cmd = [*pip_command(), "download", "--only-binary=:all:", "--python-version", python, "--implementation", "cp",
            "--abi", abi, "-d", str(dest), "--disable-pip-version-check", "--no-input"]

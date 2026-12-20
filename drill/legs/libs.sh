@@ -3,7 +3,10 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these). Then (i12 B5) the Lake containers part and the parity kit on PostgreSQL and Aerospike in Docker: Docker unusable = this leg RED.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=libs; RED=0
+# Tools and Rachana, which every library reads, are in the drill's Maven repository already: drill/wave0.py builds them from the drill's clones (preflight.py checks it).
 LIBS="drishti-lake drishti-api drishti-engines drishti-risk drishti-ai"; [ -d "$DRILL_ROOT/drishti-math/java" ] && LIBS="drishti-math $LIBS"   # the framework's compute module builds against the math jars
+# DRILL_LIBS_COMPILE=1 (wave0.py --compile-libs, never chain.sh): every library compiled with its tests and installed, no test run, no container: a proof of the set-up, not a leg result
+NT=""; [ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT=-DskipTests
 if smoke; then
   for r in $LIBS; do
     X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set}"
@@ -20,9 +23,10 @@ for r in $LIBS; do
   X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set (the API artefact version the AI library builds against)}"
   [ "$r" = drishti-risk ] && X="-Drisk.reference.dir=$REF"
   echo "== lib $r $(date '+%F %T') commit $(git -C "$DRILL_ROOT/$r" rev-parse --short HEAD)"
-  ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o clean install $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
+  ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o clean install $NT $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
 done
 [ "$RED" = 0 ] || exit $RED
+[ -z "$NT" ] || { echo "== libs compiled, no test run: $LIBS"; exit 0; }
 # the containers legs (i12 B5): PostgreSQL and Aerospike run the Lake's own containers part and the parity kit on their pinned images. Docker unusable = RED, never a skip
 # (tools/ci/check.py --containers and tools/tck/tck.py --containers both fail in words when the daemon is not usable). The Lake is built above (--skip-build).
 # A green run of this part on the SAME Lake commit is not run again (counted.tsv, drill/side.sh): the line names the log that is the record.
