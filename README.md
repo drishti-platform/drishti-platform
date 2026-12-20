@@ -174,7 +174,7 @@ Every release and every patch has ONE page, `Drishti Platform <release>` on this
 `drishti-everything-<release>-source.zip` holding every live repository at the row's pins. The page is generated, never typed.
 
 1. The row in `platform.yaml` (`status: pending`) names a ref for every live repository (the `repos:` and `extras:` keys); `python make_compatibility.py` (one table: frameworks, applications, catalogue, publication; `--profile <.github checkout>/profile/README.md` writes the organisation profile block); `pytest tests` green.
-2. The owner's OK and the Fable release gate, then the product tags.
+2. The owner's OK and the Fable release gate, then the product tags. What is built for the release is built in this order: the server jar, the SDK (`build sdk --framework`), Rūpaka, Banking, Genomics, the other modules, then the zips. A package that uses the kernel's internals (Rūpaka, Banking) loads only on the one jar it was packed against, also when a later jar comes from the same commit: a new jar means every package again. `python check_packages.py --jar <home>/lib/drishti-server-exec.jar <folders with .dmod>` must print OK.
 3. `python make_bundle.py --release <r> --everything --parent <folder of clones> --out <assets>`, `python make_bundle.py --release <r>` (framework zip), `python make_wheels.py --target all`. The everything zip fails when a live repository is missing from the row or the zip.
 4. `python make_release_page.py --release <r> --parent <folder> --sizes <assets>`: read the page once (its documents are one table row per document). The dry run of step 5 also lists the one generated first line "Superseded by <r>" that the previous release page gets (body only).
 5. `python publish_release.py --release <r> --assets <assets>` is a DRY RUN: read the command list; `--execute --work <folder>` changes GitHub (tags of modules and publication, product titles and footers, the index release last with `--latest`).
@@ -326,6 +326,7 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template |
 | `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
 | `make_release_page.py`, `publish_release.py`, `check_release.py` | the release page generated from `platform.yaml`; the publisher (dry run unless `--execute`); the GET-only checker of a published release (see Releasing) |
+| `check_packages.py --jar <exec jar> <folders>` | refuses a module package that was packed against another server jar (see Releasing) |
 | `quick.py`, `drill/`, `guards/` | the test kit above |
 
 ## Links

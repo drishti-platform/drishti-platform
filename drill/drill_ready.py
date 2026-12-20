@@ -501,6 +501,12 @@ def dmods(c: Ctx) -> tuple[str, str]:
             bad.append(f"{p.relative_to(c.src)}: no lib/rachana-brief-*.jar")
         elif brief and pinned and pinned not in brief[0]:
             bad.append(f"{p.relative_to(c.src)}: {brief[0]} but Rachana is {pinned}")
+    jar = c.src / "drishti" / "lib" / "drishti-server-exec.jar"
+    if jar.is_file():
+        if str(c.index) not in sys.path:
+            sys.path.insert(0, str(c.index))
+        import check_packages                          # a package of another jar (also of the same commit) is refused by the server
+        bad += check_packages.foreign(jar, found)
     return ("FAIL", "; ".join(bad[:3])) if bad else ("PASS", f"{len(found)} .dmod checked")
 
 
