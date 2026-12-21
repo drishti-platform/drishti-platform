@@ -38,9 +38,14 @@ Theme: every issue found in i12 closed, large VaR books fast, live pages and dat
 4. **Live pages:** one live connection per person instead of one per chart.
 5. **Dates built in advance:** a daily background job builds the configured rolling dates (for example the latest 15 or 90);
    a page asking for a date being built says so.
+6. **Modules written entirely in Python (this sprint):** a module's engines are declared in its `module.yaml` and run from Python, with
+   no Java build and no jar; the same install, switch-on and access rules as every other module.
 
 ## Later sprints (outline)
 
+- **Drishti Events (design in the next sprint, s14):** a standalone events server for the applications built on Elements; the design
+  comes first, the build is planned after it.
+- **Rust modules (later):** the same module contract for engines written in Rust, loaded as native libraries.
 - **s14 (11–22 January 2027):** trust: a quality engine that warns or holds a date, one issue lifecycle, quality badges on
   screen; actions per measure on the VaR and ES cards.
 - **s15 (25 January – 5 February 2027):** compare: reconcile with tolerances and explain the difference; safe writes to S3.
