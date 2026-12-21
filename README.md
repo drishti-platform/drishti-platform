@@ -33,6 +33,8 @@ fetch, build and bundle them. No product code lives here.
 [Current release](#current-release) · [Releasing](#releasing-one-place-per-tagged-release) · [Get the code](#get-the-code) · [Build](#build) · [Run it](#run-it) ·
 [Folder layout](#folder-layout) · [IDE launchers](#ide-launchers) · [Test kit](#test-kit) · [Scripts](#the-scripts-in-this-repository)
 
+What comes next, sprint by sprint: [ROADMAP.md](ROADMAP.md) (two-week sprints from s13).
+
 ## What the platform is
 
 **The framework is the mothership; a field is a module on it.** The server, the console, the lake layer and the screen language
