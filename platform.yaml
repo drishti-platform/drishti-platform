@@ -166,7 +166,7 @@ archived:
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 releases:
   i12.1:
-    status: pending
+    status: released
     date: 2026-12-20
     note: "Drishti i12.1: the i12 release with Banking 1.5.1 (the VaR and ES cards keep only their own Explain; What if, Playground, Scenario matrix and Download XLSX move once into the toolbar beside Backtest and MR cube; console only, no server change and no figure changes). Every other repository is unchanged at its i12 tag. Drishti i12: see the i12 row"
     tools: v1.3.0
@@ -518,7 +518,7 @@ applications:
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
     releases:
       1.5.1:
-        status: pending
+        status: released
         note: "patch on framework i12: the VaR and ES cards keep only their own Explain; What if, Playground, Scenario matrix and Download XLSX move once into the toolbar row beside Backtest and MR cube (same requests, same order); console only, no figure changes; requires Drishti Risk 0.5.0"
         framework: i12
         module: v1.5.1
