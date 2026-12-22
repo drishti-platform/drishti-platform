@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """The fresh start: proves that a release's everything zip, unpacked on a machine that has nothing else of Drishti, builds, starts and stops by the documented commands.
 
-    python3 drill/fresh_start.py --zip drishti-everything-<release>-source.zip --work DIR --m2-seed DIR --python PY --java-home JDK [--only-framework | --patch-banking] [--prepare-only]
+    python3 drill/fresh_start.py --zip drishti-everything-<release>-source.zip --work DIR --m2-seed DIR --python PY --java-home JDK [--only-framework | --patch-banking | --batch-scope] [--prepare-only]
 
 --work is an empty folder; everything the run writes stays in it. It runs in a sandbox (util-linux: unshare, mount, setpriv) that stands for a new machine:
   home     the user's home folder is <work>/home: no checkout, settings folder, Maven repository or cache of this machine is there. Inside it the zip is unpacked in
@@ -31,6 +31,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -443,6 +444,83 @@ class Run:
         for verb in ("check", "build", "pack"):
             self.step(f"rupaka-{verb}-for-banking", [self.py, "tools/app.py", verb], here, env)
 
+    def python_module(self) -> None:
+        """The Python module sa_cva_py from its .dmod as PYTHON_MODULE_DEVELOPER_GUIDE.md section 13 says, on a machine with a Java runtime only: no javac, no mvn on
+        PATH, JAVA_HOME not set. Pack, kit, verify, then module run on a free port: both engines running and the playground's demo total the golden."""
+        mods, jar = self.top / "drishti-modules", sorted((self.fw / "lib").glob("drishti-server-*-exec.jar"))[-1]
+        bin_ = self.home / "jre-only-bin"
+        bin_.mkdir(exist_ok=True)
+        jdk_tools = {"javac", "jar", "jarsigner", "javadoc", "javap", "jdeps", "jlink", "jmod", "jpackage", "jshell", "jdb", "jcmd", "jconsole", "jdeprscan", "jhsdb",
+                     "jimage", "jinfo", "jmap", "jps", "jrunscript", "jstack", "jstat", "jstatd", "jwebserver", "serialver", "mvn", "mvnw", "mvnDebug", "gradle", "rmiregistry", "keytool"}
+        for d in ("/usr/bin", "/bin"):
+            for f in Path(d).iterdir():
+                if f.name not in jdk_tools and not (bin_ / f.name).exists() and os.access(f, os.X_OK):
+                    (bin_ / f.name).symlink_to(f)
+        java = bin_ / "java"
+        if java.is_symlink():
+            java.unlink()
+        java.symlink_to(Path(os.environ["JAVA_HOME"]) / "bin" / "java")
+        env = {"PATH": f"{Path(sys.executable).parent}:{bin_}", "DRISHTI_HOME": str(self.fw)}
+        env["DRISHTI_PYTHON"] = shutil.which("python3", path=env["PATH"]) or ""         # the guide's step 3: export DRISHTI_PYTHON="$(command -v python3)"
+        no_jdk = {k: v for k, v in {**os.environ, **env}.items() if k != "JAVA_HOME"}
+        def run(name, cmd, cwd, want=""):
+            t0, log = time.time(), self.logs / f"{name}.log"
+            with log.open("w", encoding="utf-8") as f:
+                f.write("+ " + " ".join(map(str, cmd)) + f"   (in {cwd}; no JAVA_HOME, PATH {no_jdk['PATH']})\n")
+                f.flush()
+                rc = subprocess.run([str(c) for c in cmd], cwd=cwd, env=no_jdk, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
+            text = log.read_text(encoding="utf-8", errors="replace")
+            if rc == 0 and want and want not in text:
+                rc = 99
+            self.note(name, rc, time.time() - t0, f"the log does not say: {want}" if rc == 99 else "")
+            if rc:
+                raise Stop(f"{name} failed (rc {rc}), the end of {log.name}:\n" + "\n".join(text.splitlines()[-25:]))
+        run("pymod-no-jdk-tools", ["bash", "-c", "for t in javac mvn jar; do command -v $t && exit 1; done; [ -z \"$JAVA_HOME\" ] && java -version"], self.home)
+        run("pymod-refresh-check", [self.py, "modules/sa_cva_py/tools/refresh_engines.py", "--check"], mods)
+        run("pymod-pack", ["java", "-jar", jar, "module", "pack", "modules/sa_cva_py", "--out", "dist"], mods)
+        dmod = mods / "dist" / "sa_cva_py-0.2.0.dmod"
+        run("pymod-kit", ["java", "-jar", jar, "module", "kit", dmod, "--cases", "modules/sa_cva_py/tests/kit"], mods)
+        run("pymod-verify", ["java", "-jar", jar, "module", "verify", dmod, "--conformance", "--project", "modules/sa_cva_py"], mods)
+        port = self.server + 7
+        folder = self.home / "sa-cva-run"
+        log = (self.logs / "pymod-run.log").open("w", encoding="utf-8")
+        t0 = time.time()
+        proc = subprocess.Popen([self.py, str(self.fw / "tools" / "drishti.py"), "module", "run", str(dmod), "--port", str(port), "--dir", str(folder)], cwd=mods, env=no_jdk,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            base, ready = f"http://127.0.0.1:{port}", False
+            for _ in range(150):
+                if proc.poll() is not None:
+                    break
+                try:
+                    with urllib.request.urlopen(base + "/actuator/health/readiness", timeout=3):
+                        ready = True
+                        break
+                except OSError:
+                    time.sleep(2)
+            self.note("pymod-run-start", 0 if ready else 1, time.time() - t0)
+            if not ready:
+                raise Stop("pymod-run-start: the kernel with sa_cva_py did not become ready (logs/pymod-run.log)")
+            def get(path):
+                with urllib.request.urlopen(base + path, timeout=300) as r:
+                    return json.loads(r.read())
+            t0 = time.time()
+            states = {e: get(f"/api/v1/engines/{e}").get("state") for e in ("sa-cva-sacva", "sa-cva-bacva")}
+            t = get("/api/v1/engines/sa-cva-sacva/outputs/sacva-playground?book-from=demo")["tables"][0]
+            cols = [c if isinstance(c, str) else c["name"] for c in t["columns"]]
+            total = next(r for r in (dict(zip(cols, row)) for row in t["rows"]) if r["LEVEL"] == "TOTAL")["CAPITAL"]
+            good = all(v == "running" for v in states.values()) and abs(total - 59698.15) <= 0.01
+            self.note("pymod-engines-and-playground", 0 if good else 1, time.time() - t0, f"{states} playground total {total}")
+            if not good:
+                raise Stop(f"pymod: engines {states}, playground total {total} (want 59698.15)")
+        finally:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(60)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+            log.close()
+
     def banking(self, cluster: bool = True) -> None:
         top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")
         here, risk, m2 = top / "drishti-banking", top / "drishti-risk", self.home / ".m2/repository"                       # the user's own Maven repository: Risk (its README line), Rupaka and Banking share it, as Banking's guide says
@@ -461,27 +539,30 @@ class Run:
 
 
     # ---- the production profile
-    def engine_pins(self, site: Path, folders: list[Path], certificates: list[Path]) -> tuple[list[str], list[str], set[str]]:
-        """Rule P7, trust pinned: each engine JAR with its kit certificate beside it, its version and SHA-384 in the site's engine file. (engines pinned, JARs the build made no
-        certificate for, the licence products)."""
-        pinned, without, products = [], [], set()
-        found = {c.name: c for top in certificates for c in top.rglob("*.jar.certificate.json")}
+    def engine_pins(self, site: Path, folders: list[Path], kits: list[Path]) -> tuple[list[str], list[str], set[str]]:
+        """Rule P7, trust pinned, by the one command OPERATIONS_GUIDE.md step 4 names: `production profile` writes each installed engine's version and SHA-384 to
+        <site>/engines/<id>.yaml, copies the kit certificate beside each JAR from the engine builds, then checks the pins as the server does. An engine whose build
+        made no certificate stays blocked (exit 1, named). (engines pinned and certified, engines blocked, the licence products of the certified JARs)."""
+        cmd = self.drishti("production", "profile", "--site", site, *(x for d in folders for x in ("--engines", d)), *(x for k in kits for x in ("--kit", k)), "--json")
+        t0, log = time.time(), self.logs / "production-profile.log"
+        r = subprocess.run([str(c) for c in cmd], cwd=self.fw, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        log.write_text("+ " + " ".join(map(str, cmd)) + f"   (in {self.fw})\n" + r.stdout + r.stderr, encoding="utf-8")
+        try:
+            rep = json.loads(r.stdout)
+        except ValueError:
+            self.note("production-profile", r.returncode or 1, time.time() - t0, "no JSON verdict")
+            raise Stop(f"production-profile: rc {r.returncode}, no verdict (logs/production-profile.log)")
+        pinned = [e["id"] for e in rep["engines"] if e["state"] == "ok"]
+        blocked = [f"{e['id']} ({(e.get('reason') or '').split('(')[-1].rstrip(')')})" for e in rep["engines"] if e["state"] != "ok"]
+        self.note("production-profile", 0, time.time() - t0, f"rc {r.returncode}; {rep['blocked']} blocked; {len(rep['written'])} files written")
+        products = set()
         for jar in sorted(j for d in folders for j in d.glob("*.jar")):
-            cert = found.get(f"{jar.name}.certificate.json")
-            if not cert:
-                without.append(jar.name)
-                continue
-            with zipfile.ZipFile(jar) as z:
-                said = [z.read(n).decode() for n in z.namelist() if n.startswith("META-INF/drishti-engine/") and n.endswith(".engine.yaml")]
-            shutil.copy(cert, jar.parent)
-            digest = hashlib.sha384(jar.read_bytes()).hexdigest()
-            for text in said:
-                eid, version, product = (re.search(rf"(?m)^{k}:\s*\"?([\w.-]+)", text)[1] for k in ("id", "version", "product"))
-                (site / "engines").mkdir(exist_ok=True)
-                (site / "engines" / f"{eid}.yaml").write_text(f'drishti:\n  engines:\n    {eid}:\n      engine: {{ version: "{version}", sha384: "{digest}" }}\n', encoding="utf-8")
-                pinned.append(eid)
-                products.add(product)
-        return pinned, without, products
+            if jar.with_name(jar.name + ".certificate.json").is_file():
+                with zipfile.ZipFile(jar) as z:
+                    for n in z.namelist():
+                        if n.startswith("META-INF/drishti-engine/") and n.endswith(".engine.yaml"):
+                            products.add(re.search(r'(?m)^product:\s*"?([\w.-]+)', z.read(n).decode())[1])
+        return pinned, blocked, products
 
     def production_site(self, app_home: Path, app_ini: Path) -> tuple[Path, Path]:
         """The site folder and the data folder of a production server, as the guides describe them: (site, secrets file). Nothing of the demo profile is in them."""
@@ -509,7 +590,7 @@ class Run:
             "DRISHTI_SEED_ADMIN": "true", "DRISHTI_SEED_USERNAME": "first-administrator", "DRISHTI_SEED_PASSWORD": f"a1-{secrets.token_hex(12)}",
             "DRISHTI_SECURITY_ENABLED": "true", "DRISHTI_DEMO_ENABLED": "false", "SERVER_ADDRESS": "127.0.0.1", "DRISHTI_AUTH_ENABLED": "true", "DRISHTI_CONSOLE_HOST": "127.0.0.1",
         }.items()), encoding="utf-8")
-        self.note("production-site", int(not pinned), 0, f"engines pinned: {', '.join(pinned) or 'none'}; no kit certificate, so off: {', '.join(without) or 'none'}")
+        self.note("production-site", int(not pinned), 0, f"engines pinned: {', '.join(pinned) or 'none'}; blocked (no kit certificate from their build): {', '.join(without) or 'none'}")
         if not pinned:
             raise Stop("production-site: the build left no engine certificate, so no engine runs under trust pinned")
         return site, env
@@ -556,6 +637,10 @@ class Run:
         cookie = h.get("set-cookie", "")
         self.right("production-sign-in", code == 303 and "/login" not in h.get("location", "") and "secure" in cookie.lower(), t0,
                    f"HTTP {code} to {h.get('location', '-')}, cookie {'Secure' if 'secure' in cookie.lower() else 'not Secure or none'}")
+        t0, warned = time.time(), []                                                        # Banking: a role that opens VaR with no drishti.var.access entry is named once at start
+        for f in [*(self.home / "production").rglob("*.log"), *(self.fw / "logs").glob("*.log")]:
+            warned += [l[l.index("VaR shows no node"):][:240] for l in f.read_text(encoding="utf-8", errors="replace").splitlines() if "VaR shows no node to the role" in l]
+        self.note("production-var-access-warning", 0, time.time() - t0, warned[0] if warned else "none logged: every role that opens VaR has an entry")
         self.production_var(acceptance, {"Cookie": cookie.split(";", 1)[0]})
         self.stop("production-stop")
 
@@ -587,12 +672,18 @@ def inside(a) -> int:
     r = Run(a.server_port, a.console_port)
     try:
         r.framework()
-        if a.patch_banking:                      # PATCH SCOPE (i12.1): Banking on one node + production acceptance; Genomics, Rupaka's own app, clusters and the module quickstart are unchanged since i12
+        if a.batch_scope:                        # a sprint batch: the framework, the Python module from its .dmod (no JDK tools), Rupaka packed, Banking on one node + production
+            print("BATCH SCOPE: framework, sa_cva_py from its .dmod without JDK tools, Rupaka packed for Banking, Banking on one node, production", flush=True)
+            r.python_module()
+            r.rupaka_pack()
+            r.banking(cluster=False)
+        elif a.patch_banking:                      # PATCH SCOPE (i12.1): Banking on one node + production acceptance; Genomics, Rupaka's own app, clusters and the module quickstart are unchanged since i12
             print("PATCH SCOPE: framework, Rupaka packed for Banking, Banking check/build/pack/install, one node, production acceptance", flush=True)
             r.rupaka_pack()
             r.banking(cluster=False)
         elif not a.only_framework:
             r.module()
+            r.python_module()
             r.genomics()
             r.rupaka()
             r.banking()
@@ -621,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--console-port", type=int, default=27480)
     ap.add_argument("--only-framework", action="store_true", help="without the applications")
     ap.add_argument("--patch-banking", action="store_true", help="patch scope: the framework, then Banking on one node and its production acceptance")
+    ap.add_argument("--batch-scope", action="store_true", help="a sprint batch: the framework, the Python module from its .dmod, Banking on one node and its production acceptance")
     ap.add_argument("--prepare-only", action="store_true", help="unpack, seed and print the sandbox's command; run nothing")
     ap.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
@@ -632,7 +724,7 @@ def main(argv: list[str] | None = None) -> int:
     a.zip, a.wheels, a.work, a.m2_seed, a.java_home, a.python = a.zip.resolve(), a.wheels.resolve(), a.work.resolve(), a.m2_seed.resolve(), Path(a.java_home), a.python.absolute()
     try:
         home = prepare(a)
-        cmd = sandbox(a, home, ["--server-port", str(a.server_port), "--console-port", str(a.console_port), *(["--only-framework"] if a.only_framework else []), *(["--patch-banking"] if a.patch_banking else [])])
+        cmd = sandbox(a, home, ["--server-port", str(a.server_port), "--console-port", str(a.console_port), *(["--only-framework"] if a.only_framework else []), *(["--patch-banking"] if a.patch_banking else []), *(["--batch-scope"] if a.batch_scope else [])])
     except (Stop, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as e:
         print(f"FAIL: {e}")
         return 1
