@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
 """The fresh start (drill/fresh_start.py): what it unpacks and copies, what its sandbox shows, and that a failed step stops what was started."""
 import hashlib
+import json
 import shutil
 import subprocess
 import sys
@@ -159,6 +160,28 @@ def production_home(tmp_path, monkeypatch):
     (schema / "schema-sqlite.sql").write_text("CREATE TABLE IF NOT EXISTS drishti_user (name TEXT);")
     engine_jar(r.fw / "lib/engines/engine-plain-1.jar", "plain", "0.5.0", "drishti-platform")
     jar = engine_jar(tmp_path / "app/engines/risk-1.jar", "market-risk", "0.2.9", "drishti-risk-market")
+    r.profile_calls = []
+    real_run = F.subprocess.run
+
+    def profile(cmd, **kw):
+        """`drishti.py production profile` as the framework's tool answers (its own tests in the drishti repository): a JAR with a certificate in a kit
+        folder gets it copied beside it and is pinned; one without stays blocked."""
+        cmd = [str(c) for c in cmd]
+        if "production" not in cmd or "profile" not in cmd:
+            return real_run(cmd, **kw)
+        r.profile_calls.append(cmd)
+        folders = [Path(cmd[i + 1]) for i, c in enumerate(cmd) if c == "--engines"]
+        kits = [Path(cmd[i + 1]) for i, c in enumerate(cmd) if c == "--kit"]
+        engines, written = [], []
+        for j in sorted(x for d in folders for x in d.glob("*.jar")):
+            cert = next((c for k in kits for c in k.rglob(j.name + ".certificate.json")), None)
+            if cert:
+                F.shutil.copy(cert, j.with_name(cert.name))
+                written.append(str(j.with_name(cert.name)))
+            engines.append({"id": j.stem, "state": "ok" if cert else "blocked", "reason": None if cert else f"no certificate ({j.name})"})
+        out = json.dumps({"engines": engines, "blocked": sum(e["state"] != "ok" for e in engines), "written": written})
+        return F.subprocess.CompletedProcess(cmd, 0 if all(e["state"] == "ok" for e in engines) else 1, out, "")
+    monkeypatch.setattr(F.subprocess, "run", profile)
     return r, jar
 
 
@@ -173,9 +196,10 @@ def test_the_production_site_holds_what_the_standard_asks_and_nothing_of_the_dem
         assert line in base.splitlines()
     assert not any(str(x).startswith(str(r.fw)) for x in (site, tmp_path / "production/data"))
     assert "request-seconds" not in base and "answers" not in base                                  # the limits stay as shipped
-    pin = (site / "engines/market-risk.yaml").read_text()
-    assert hashlib.sha384(jar.read_bytes()).hexdigest() in pin and 'version: "0.2.9"' in pin
-    assert (jar.parent / "risk-1.jar.certificate.json").is_file() and not (site / "engines/plain.yaml").exists()
+    call = r.profile_calls[0]                                                                       # the one command of the operations guide, step 4
+    assert call[call.index("--site") + 1] == str(site) and str(jar.parent) in call and str(r.top / "drishti-risk/java") in call and "--json" in call
+    assert (jar.parent / "risk-1.jar.certificate.json").is_file()
+    assert "drishti.var.access.admin[MGMT~BANK]=positions" in (site / "banking.ini").read_text()          # VaR is closed by default: the site gives its administrators the bank
     assert "drishti-risk-market" in (site / "licence.yaml").read_text() and "engine-plain-1.jar" in r.tsv.read_text()
     given = dict(x.split("=", 1) for x in env.read_text().splitlines())
     assert env.stat().st_mode & 0o777 == 0o600 and len(given["DRISHTI_TOKEN_SECRET"]) == 64 and given["DRISHTI_SEED_USERNAME"] != "drishti-dev-admin"
