@@ -467,7 +467,7 @@ def cmd_wheels(cut: Cut) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "later"])
-    ap.add_argument("--table", default=str(HERE / "cut-i12.toml"))
+    ap.add_argument("--table", default=str(HERE / "cut-s13.toml"))
     ap.add_argument("--parent", help="the folder that holds the repositories")
     ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
     ap.add_argument("--only", default="")

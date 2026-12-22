@@ -64,7 +64,8 @@ What you can run on it:
 - **Banking risk (the first application).** Trades and positions arrive from the trading systems a bank already runs (Endur,
   Calypso, Murex and others, each through its own source module) into one lake. Drishti computes VaR and expected shortfall by
   historical simulation for any scope, plus exposure and a pre-deal check of a trade against its limits. Every figure opens to its
-  contributors, its scenarios and how it was calculated.
+  contributors, its scenarios and how it was calculated. VaR is closed by default: a role sees the nodes a site gives it, and
+  the Banking guide says how to give them. The dates of the VaR window are built before people ask, each once, also on a cluster.
 - **Genomics.** An application built with the Module SDK alone, which shows the platform carries no domain of its own: variants,
   samples, genes and cohorts, with a GWAS Manhattan plot, gene lollipops and an oncoprint. Its data is synthetic.
 - **Drishti GenUI.** A standalone FastAPI application: you type a question, an agent assembles a Sutra from governed data with MCP
@@ -72,7 +73,11 @@ What you can run on it:
   server. It runs with a mock agent that needs no model or network.
 - **Modules.** The framework ships four stock modules (reference data, market data, external data, news and events). More come from
   the [module catalogue](https://github.com/drishti-platform/drishti-modules). A module is added to and removed from a running
-  server with one command or one click, and a role is granted or denied it in one place.
+  server with one command or one click, and a role is granted or denied it in one place. A module can be written entirely in
+  Python, with its engines named in `module.yaml` and no Java, no Maven step and no JAR; it is packed as a `.dmod` and installed
+  like any other. The SA-CVA capital module ships that way.
+- **One live stream.** Every followed visual of every page a person has open rides one stream from the server, so a page of forty
+  live visuals needs one connection, and a slow browser is sent the newest answer, never a backlog.
 
 Four rules hold for every repository:
 
@@ -297,7 +302,7 @@ and runs the tier-0 checks:
 |---|---|
 | `python3 quick.py commit` | before every commit, under 60 s, no JVM and no server: the generators' `--check` lines, the guards below, the licence header, a parse of changed Python, `pytest --collect-only` of changed tests, `node --check` of changed JavaScript, then the `commit` entries whose paths changed |
 | `python3 quick.py merge` | the repository's `merge` entries (tier 1), in a heavy slot where they ask for one |
-| `python3 quick.py doctor` | refuses, with the reason, a lane that would write the owner's settings folder or `~/.m2`, uses `/tmp` for work, or holds a jar that is not the batch's |
+| `python3 quick.py doctor` | refuses, with the reason, a run that would write the owner's settings folder or `~/.m2`, uses `/tmp` for work, or holds a jar that is not the batch's |
 | `python3 quick.py list TIER` | prints the entries of `generators`, `commit`, `merge` or `batch` |
 | `python3 quick.py batch --build` / `--run` | `--build` makes the read-only batch set (`i11-batch/B<nn>`); `--run` starts, detached, every repository's `batch` entries on that set (one log per entry and `summary.tsv`; an entry whose needs are unmet is a failure) |
 | `python3 quick.py skips LOG...` | compares the skips of a `pytest -rs` log or JUnit file with the repository's `tools/skips-known.txt`; an unknown skip, or a skip for a missing file, pack or checkout, exits 1 |
@@ -306,7 +311,7 @@ and runs the tier-0 checks:
 | `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--with-extras] [--dry]` | the release chain: the legs in `drill/legs/`, the environment in `drill/drill.env` (one JDK for every leg: JDK 25, or the one `DRILL_JAVA_HOME` names), one journal line per leg |
 | `python3 drill/preflight.py --release <name> [--root DIR] [--start] [--built]` | what the legs need, one line each, and exit 1 when one is missing: the JDK, every checkout and its variable, the pinned wheels and that Python imports our packages from them, bare `python3`, Tools and Rachana in the drill's Maven repository, the versions of our products in every pom, the MinIO binary, the ports, disk, memory and Docker. `drill_ready.py` and `drill/parallel.sh` run it first |
 | `python3 drill/wave0.py --release <name> --shas FILE --from DIR --m2-seed DIR [--jar FILE] [--dry-run] [--compile-libs]` | what the drill starts from: a clone per repository at the cut's commit, the engines' link, the Maven repository with third-party files only, both pinned wheels, Tools and Rachana built from their clones, then the preflight and the static gate (`drill/static_gate.py`: every generated file current, every static rule green, with the server jar of the cut, which must be proved to come from the same commit by the `.build.json` that the build writes beside it). `--compile-libs` also compiles every library, with no test run |
-| `python3 drill/cut.py trees\|flip\|check\|wheels\|redate\|later --parent DIR` | the version flip of a release from one table (`drill/cut-i12.toml`): worktrees on the cut's branch, every version, pin and manifest, the generators that need no JVM, separate commits for the versions, the generated documents and the landing lines; it stops before it writes when a file holds a version that the table doesn't know; `later` names the steps that need a build. It never pushes or tags |
+| `python3 drill/cut.py trees\|flip\|check\|wheels\|redate\|later --parent DIR` | the version flip of a release from one table (`drill/cut-s13.toml`): worktrees on the cut's branch, every version, pin and manifest, the generators that need no JVM, separate commits for the versions, the generated documents and the landing lines; it stops before it writes when a file holds a version that the table doesn't know; `later` names the steps that need a build. It never pushes or tags |
 | `drill/side.sh --release <name> [--plan] [--only PART]` | the parts that belong to one repository and to no leg; beside a running drill each waits for the console part of leg app1 and a low load (Elements' tests and census, the engines' Python tests, the Lake containers, the API on the shipped versions): a part with a green run on the same commit is counted, otherwise it runs |
 | `python3 evidence_check.py PATH...` | refuses a folder or zip that holds a process environment or a secret (names the file, never the value); the two bundle scripts call it on every file they write |
 | `drill/release-i12.sh --shas FILE [--cut FILE] [--execute]` | the release steps, a dry run unless `--execute` is given with every approval: the index tests on the released index first, then every version, tag and branch, the bundles and their checksums |

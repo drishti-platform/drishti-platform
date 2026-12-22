@@ -1,0 +1,660 @@
+# Copyright (c) 2026 Ashutosh Sinha. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# The s13 cut as data: drill/cut.py reads it (its docstring says how). @name@ stands for a product's version: the old one in `find`, the new one in
+# `put`; `text` is both at once. `count` is the exact number of places in the repository ("some": one or more). `group = "landing"` is
+# committed apart from the versions. What needs a build is in [[later]], never here.
+release = "s13"
+branch = "s13/cut"
+early = []     # one tag pass in the order of the plan: nothing is released before the others
+
+# [old, new]; the order of the tables is the build order
+[versions]
+tools = ["1.3.0", "1.3.0"]
+math = ["0.3.0", "0.3.0"]
+rachana = ["1.10.0", "1.10.1"]
+lake = ["0.11.0", "0.11.1"]
+api = ["1.0.0", "1.1.0"]
+ai = ["0.10.0", "0.10.1"]
+engines = ["0.5.0", "0.6.0"]
+risk = ["0.5.0", "0.6.0"]
+elements = ["4.2.0", "4.2.1"]
+framework = ["2.9.11.i12", "2.9.11.i13"]
+rupaka = ["0.12.0", "0.13.0"]
+banking = ["1.5.1", "1.6.0"]
+genomics = ["0.2.0", "0.2.1"]
+genui = ["1.5.0", "1.5.1"]
+
+# the repositories in flip order: the folder names tried, in order, and the product whose number is the repository's own
+[repos]
+drishti-tools = { dirs = ["drishti-tools"], own = "tools" }
+drishti-math = { dirs = ["drishti-math"], own = "math" }
+drishti-rachana = { dirs = ["drishti-rachana"], own = "rachana" }
+drishti-lake = { dirs = ["drishti-lake"], own = "lake" }
+drishti-api = { dirs = ["drishti-api"], own = "api" }
+drishti-ai = { dirs = ["drishti-ai"], own = "ai" }
+drishti-platform-engines = { dirs = ["drishti-platform-engines", "drishti-engines"], own = "engines" }
+drishti-risk = { dirs = ["drishti-risk"], own = "risk" }
+drishti = { dirs = ["drishti"], own = "framework" }
+drishti-rupaka = { dirs = ["drishti-rupaka"], own = "rupaka" }
+drishti-banking = { dirs = ["drishti-banking"], own = "banking" }
+drishti-genomics = { dirs = ["drishti-genomics"], own = "genomics" }
+drishti-modules = { dirs = ["drishti-modules"], own = "" }
+drishti-genui-sample = { dirs = ["drishti-genui-sample"], own = "genui" }
+drishti-platform = { dirs = ["drishti-platform"], own = "" }
+
+# what a pom may call a product: a family version under any other name, or with any other value, stops the flip
+[pom-properties]
+"drishti.tools.version" = "tools"
+"drishti.math.version" = "math"
+"drishti.rachana.version" = "rachana"
+"rachana.version" = "rachana"
+"rachana.api.version" = "rachana"
+"drishti.lake.version" = "lake"
+"lake.version" = "lake"
+"drishti.api.version" = "api"
+"drishti.engine.version" = "api"
+"drishti.engine.api.version" = "api"
+"engine.api.version" = "api"
+"engine.kit.version" = "api"
+"engine.version" = "api"
+"drishti.ai.version" = "ai"
+"drishti.engines.version" = "engines"
+"drishti.engine-analytics.version" = "engines"
+"engines.version" = "engines"
+"drishti.risk.version" = "risk"
+"drishti.elements.version" = "elements"
+
+[pom-groups]
+"com.ash.drishtiplatform.tools" = "tools"
+"com.ash.drishtiplatform.math" = "math"
+"com.ash.drishtiplatform.rachana" = "rachana"
+"com.ash.drishtiplatform.lake" = "lake"
+"com.ash.drishtiplatform.api" = "api"
+"com.ash.drishtiplatform.api.engine" = "api"
+"com.ash.drishtiplatform.ai" = "ai"
+"com.ash.drishtiplatform.engines" = "engines"
+"com.ash.drishtiplatform.risk" = "risk"
+
+# how a line names a product: an old number is "left" on a line that names its product, or in the product's own repository
+[names]
+tools = "(?i)drishti[-_. ]tools|TOOLS_TAG"
+math = "(?i)drishti[-_. ]math|math-(core|bom|parent|arrow|native)"
+rachana = "(?i)rachana"
+elements = "(?i)elements"
+lake = "(?i)drishti[-_. ]lake|LAKE_TAG|lake\\.version|lake-(api|bom|io)"
+api = "(?i)drishti[-_. ]api|drishti[-_. ]client|drishti-module-parent|engine[-. ]api|engine\\.version|kernel-api"
+ai = "(?i)drishti[-_. ]ai\\b"
+engines = "(?i)platform[- ]engines|engines\\.version|drishti[-_. ]engines"
+risk = "(?i)drishti[-_. ]risk|\\bRisk [0-9]"
+framework = "."
+rupaka = "(?i)r[uū]paka"
+banking = "(?i)drishti[-_. ]banking|\\bBanking [0-9]"
+genomics = "(?i)genomics"
+genui = "(?i)genui"
+
+# a version in a pom that is nobody's release number
+[pom-stays]
+"drishti.kernel-api.version" = "the design example of a module: the lowest kernel API it compiles against"
+"engine.api.contract.version" = "the engine contract's own number: it moves with the contract, not with the release"
+
+# vendored copies of Elements: every file that the tag holds must be the tag's, byte for byte; a built file must be the one in `reference`
+[vendored]
+product = "elements"
+repo = "drishti-elements"
+tag = "dfdb877e"      # the commit v4.2.1 will be tagged on (the tag does not exist before the release)
+reference = "drishti"
+[vendored.places]
+drishti = "vendor/drishti-elements"
+drishti-rachana = "js/vendor/drishti-elements"
+drishti-rupaka = "standalone/vendor/drishti-elements"
+drishti-genui-sample = "vendor/drishti-elements"
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["java/*pom.xml"]
+text = "<version>@rachana@</version>"
+count = 14
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["java/pom.xml"]
+text = "<drishti.tools.version>@tools@</drishti.tools.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["js/packages/*/package.json"]
+text = "\"version\": \"@rachana@\""
+count = 4
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["python/pyproject.toml"]
+text = "\nversion = \"@rachana@\""
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["python/uv.lock"]
+text = "name = \"drishti-rachana\"\nversion = \"@rachana@\""
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["python/src/drishti_rachana/__init__.py"]
+text = "__version__ = \"@rachana@\""
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["README.md"]
+text = "\nversion: @rachana@\n"
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["README.md"]
+regex = '(?m)^\| 1\.9\.0 \| 1\.8 \| 1\.8 \| 4\.[0-9.]+ \|\n'
+sub = "| 1.9.0 | 1.8 | 1.8 | 4.1.0 |\n| @rachana@ | 1.8 | 1.8 | @elements@ |\n"
+count = 1
+
+[[edit]]
+repo = "drishti-rachana"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @rachana@ (@DATE@): language level 1.8\n"
+count = 1
+
+[[edit]]
+repo = "drishti-lake"
+files = ["java/*pom.xml"]
+text = "<version>@lake@</version>"
+count = 17
+
+[[edit]]
+repo = "drishti-lake"
+files = ["java/lake-bom/pom.xml"]
+text = "<drishti.tools.version>@tools@</drishti.tools.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-lake"
+files = ["python/pyproject.toml"]
+text = "\nversion = \"@lake@\""
+count = 1
+
+[[edit]]
+repo = "drishti-lake"
+files = ["python/drishti_lake/__init__.py"]
+text = "__version__ = \"@lake@\""
+count = 1
+
+[[edit]]
+repo = "drishti-lake"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @lake@ (@DATE@)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-ai"
+files = ["java/*pom.xml"]
+text = "<version>@ai@</version>"
+count = 3
+
+[[edit]]
+repo = "drishti-ai"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @ai@ (@DATE@)\n"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = [".mvn/maven.config"]
+text = "-Drevision=@framework@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["pom.xml"]
+text = "<drishti.rachana.version>@rachana@</drishti.rachana.version>"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["testing/drishti-testroots/pom.xml"]
+text = "<drishti.lake.version>@lake@</drishti.lake.version>"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["tools/domain_boundary.py"]
+text = "verbatim copy of the Rachana v@rachana@ tag"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["drishti-console/tests/test_help_products.py"]
+text = "\"products\" / \"rachana\" / \"v@rachana@\""
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["pom.xml"]
+text = "<drishti.lake.version>@lake@</drishti.lake.version>"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["pom.xml"]
+text = "<drishti.ai.version>@ai@</drishti.ai.version>"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["drishti-console/requirements.txt"]
+text = "drishti-lake==@lake@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = [".github/workflows/fast.yml", ".github/workflows/windows.yml"]
+text = "RACHANA_TAG: v@rachana@"
+count = 2
+
+[[edit]]
+repo = "drishti"
+files = [".github/workflows/fast.yml", ".github/workflows/windows.yml"]
+text = "LAKE_TAG: v@lake@"
+count = 2
+
+[[edit]]
+repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-rachana\n    tag: v@rachana@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/rachana/v@rachana@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "drishti-rachana/blob/v@rachana@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @framework@ (@DATE@; tag `v2.9.11.i_13`)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = [".mvn/maven.config"]
+text = "-Drevision=@framework@"
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["pom.xml"]
+text = "<version>@framework@</version>"
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["distribution/drishti.rupaka.yaml", "modules/rupaka/module.yaml"]
+text = "\nversion: @rupaka@\n"
+count = 2
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["modules/rupaka/module.yaml"]
+text = "rachana-brief-@rachana@.jar"
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["standalone/rupaka_host/__init__.py"]
+text = "VERSION = \"@rupaka@\""
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["tools/board_check.py"]
+text = "rupaka-@rupaka@.dmod"
+count = 1
+
+[[edit]]
+repo = "drishti-rupaka"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @rupaka@ (@DATE@; for Drishti framework i13, `v2.9.11.i_13`)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-banking"
+files = [".mvn/maven.config"]
+text = "-Drevision=@framework@"
+count = 1
+
+[[edit]]
+repo = "drishti-banking"
+files = ["pom.xml"]
+text = "<version>@framework@</version>"
+count = 1
+
+[[edit]]
+repo = "drishti-banking"
+files = ["distribution/*.yaml", "modules/*/module.yaml"]
+text = "\nversion: @banking@\n"
+count = 4
+
+[[edit]]
+repo = "drishti-banking"
+files = ["tests/console/answers/bootstrap-*.json"]
+text = "\"version\": \"@banking@\""
+count = 6
+
+[[edit]]
+repo = "drishti-banking"
+files = ["tests/console/answers/bootstrap-*.json"]
+text = "\"version\": \"@rupaka@\""
+count = 3
+
+[[edit]]
+repo = "drishti-banking"
+files = ["CHANGELOG.md"]
+find = "## Unreleased (needs Drishti Risk 0.6.0, market-risk 0.3.0)\n"
+put = "## @banking@ (@DATE@; for Drishti framework i13, `v2.9.11.i_13`; Drishti Risk @risk@, Rūpaka @rupaka@)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-banking"
+files = ["CHANGELOG.md"]
+text = "`/api/v1/risk/risk-factors` (i12, Risk @risk@)"
+count = 1
+
+[[edit]]
+repo = "drishti-genomics"
+files = [".mvn/maven.config"]
+text = "-Drevision=@framework@"
+count = 1
+
+[[edit]]
+repo = "drishti-genomics"
+files = ["tests/it/pom.xml"]
+text = "<version>@framework@</version>"
+count = 1
+
+[[edit]]
+repo = "drishti-genomics"
+files = ["pom.xml"]
+text = "<drishti.engines.version>@engines@</drishti.engines.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-genomics"
+files = ["pom.xml", "java/*", "module.yaml", "elements/*", "*.code-workspace", "run-configs/*", "tests/*", "tools/*"]
+text = "@genomics@"
+count = "some"
+
+[[edit]]
+repo = "drishti-genomics"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @genomics@ (@DATE@; for Drishti framework i13, `v2.9.11.i_13`)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-genui-sample"
+files = ["app/__init__.py"]
+text = "__version__ = \"@genui@\""
+count = 1
+
+[[edit]]
+repo = "drishti-genui-sample"
+files = ["vendor/VERSIONS.json"]
+text = "\"sample\": \"@genui@\""
+count = 1
+
+[[edit]]
+repo = "drishti-genui-sample"
+files = ["CHANGELOG.md"]
+find = "## Unreleased\n"
+put = "## @genui@ (@DATE@)\n"
+count = 1
+
+# ---- wheel pins (`cut.py wheels` writes the sha256; until then no wheel fits)
+[[edit]]
+repo = "drishti"
+files = ["lib/api-wheel.pin"]
+text = "(tag v@api@; until it exists"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["lib/api-wheel.pin"]
+regex = '\nref=v1\.0\.0\nversion=1\.0\.0\nsha256=[0-9a-f]{64}'
+sub = '\nref=v@api@\nversion=@api@\nsha256=pending'
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["lib/lake-wheel.pin"]
+text = "(tag v@lake@; until it exists"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["lib/lake-wheel.pin"]
+text = "git -C drishti-lake checkout v@lake@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["lib/lake-wheel.pin"]
+regex = '\nref=v0\.11\.0\nversion=0\.11\.0\nsha256=[0-9a-f]{64}'
+sub = '\nref=v@lake@\nversion=@lake@\nsha256=pending'
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["drishti-console/requirements.txt"]
+text = "drishti-client==@api@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["tools/test_own_wheels.py"]
+text = "drishti-lake==@lake@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["docs/architecture/MICROKERNEL.md"]
+find = "its artefacts are 1.0.0)"
+put = "its artefacts are @api@)"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = [".github/workflows/fast.yml", ".github/workflows/windows.yml"]
+text = "AI_TAG: v@ai@"
+count = 2
+
+# ---- the pom properties of other products' repositories that name Rachana or Lake
+[[edit]]
+repo = "drishti-api"
+files = ["java/pom.xml"]
+text = "<rachana.api.version>@rachana@</rachana.api.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-api"
+files = ["java/pom.xml"]
+text = "<rachana.version>@rachana@</rachana.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-api"
+files = ["java/pom.xml"]
+text = "<lake.version>@lake@</lake.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-platform-engines"
+files = ["java/pom.xml"]
+text = "<drishti.rachana.version>@rachana@</drishti.rachana.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-risk"
+files = ["java/pom.xml"]
+text = "<drishti.lake.version>@lake@</drishti.lake.version>"
+count = 1
+
+[[edit]]
+repo = "drishti-api"
+files = ["drishti-api.code-workspace", "run-configs/*.run.xml"]
+find = "engine-sample-1.0.0.jar"
+put = "engine-sample-1.1.0.jar"
+count = 4
+
+# ---- the changelogs that already say "(unreleased)" (Elements stays as tagged: it is frozen at its commit)
+[[edit]]
+repo = "drishti-api"
+files = ["CHANGELOG.md"]
+find = "## 1.1.0 (unreleased)\n"
+put = "## 1.1.0 (@DATE@)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-platform-engines"
+files = ["CHANGELOG.md"]
+find = "## 0.6.0 (unreleased)\n"
+put = "## 0.6.0 (@DATE@)\n"
+count = 1
+
+[[edit]]
+repo = "drishti-risk"
+files = ["CHANGELOG.md"]
+find = "## 0.6.0 (unreleased)\n"
+put = "## 0.6.0 (@DATE@)\n"
+count = 1
+
+# ---- the index: the s13 row and the application entries are written already (platform.yaml, status pending); the cut only regenerates COMPATIBILITY.md and README.md from it
+# ---- files a repository's own generator writes; no JVM. {py}: the Python that runs cut.py
+[[run]]
+repo = "drishti-api"
+builtin = "kernel-surface"          # kernel-api-surface-1.0.txt = the live surface without the preview lines (ApiSurfaceTest states the rule)
+[[run]]
+repo = "drishti"
+cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD"
+writes = ["docs/products/*"]
+[[run]]
+repo = "drishti-modules"
+cmd = "{py} tools/example_listing.py"
+writes = ["docs/EXAMPLE_BOOK_LIBRARY_FILES.md"]
+[[run]]
+repo = "drishti-platform"
+cmd = "{py} make_compatibility.py"
+writes = ["COMPATIBILITY.md", "README.md"]
+
+# ---- a version that stays, with its reason (files, pattern of the line)
+[[stays]]
+repo = "drishti-platform"
+files = ["drill/cut-*.toml"]
+line = "."
+why = "the table of the cut itself: it names the old versions and the new ones"
+[[stays]]
+repo = "drishti"
+files = ["tools/test_docs_consolidation.py"]
+line = "assert len\\(rows\\) =="
+why = "the comment tells how the count grew"
+[[stays]]
+repo = "drishti-rachana"
+files = ["README.md"]
+line = '^\| 1\.[0-9.x]+ \|'
+why = "the table of past releases"
+[[stays]]
+repo = "drishti-rachana"
+files = ["spec/1/LEVEL-1.8.md"]
+line = 'It ships in Rachana 1\.9\.0'
+why = "the release that brought level 1.8"
+[[stays]]
+repo = "drishti-lake"
+files = ["tck/capabilities-released.txt"]
+line = "LAST RELEASE TAG"
+why = "written by the release step, from the tag"
+[[stays]]
+repo = "drishti-tools"
+files = ["README.md"]
+line = "`tools-net`"
+why = "says since when"
+[[stays]]
+repo = "drishti"
+files = ["engines/changes/pom.xml"]
+line = "api\\.engine 0\\.1\\.0"
+why = "an engine of release i9a, built by nothing since"
+[[stays]]
+repo = "drishti-platform"
+files = ["README.md"]
+line = '^\| \[drishti-'
+why = "the current release: make_compatibility.py writes it when the row is released"
+[[stays]]
+repo = "drishti-platform"
+files = ["tests/*"]
+line = "."
+why = "fixtures of the kit's own tests"
+
+[[stays]]
+repo = "drishti-platform"
+files = ["tools/jira/*"]
+line = "."
+why = "the workbook's data: the ids of released items and their releases are permanent"
+[[stays]]
+repo = "drishti-rachana"
+files = ["java/rachana-core/src/main/java/com/ash/drishtiplatform/rachana/lib/Versions.java"]
+line = "1\\.10\\.0"
+why = "an example of the sortable key in a comment"
+[[stays]]
+repo = "drishti-genomics"
+files = ["docs-design/kernel-and-modules/examples/genomics/pom.xml"]
+line = "kernel-api"
+why = "the design example: the lowest kernel API it compiles against"
+
+# ---- what needs a build or a server: merger B, in this order, after the flip is committed
+[[later]]
+name = "compile-chain"
+do = "tools, Rachana, Lake, Math, API, AI, engines, Risk, the framework, then the apps: clean install through heavy.sh (API: ApiSurfaceTest in four modules)"
+[[later]]
+name = "wheels"
+do = "python3 drill/cut.py wheels --parent <folder>: builds both wheels twice from the committed checkouts, writes sha256 into drishti's lib/lake-wheel.pin and lib/api-wheel.pin, places them in lib/wheels; commit. Again after any later change in drishti-lake/python or drishti-api/python"
+[[later]]
+name = "genui-rachana"
+do = "drishti-genui-sample: python3 vendor/refresh.py --rachana <folder>/drishti-rachana from the committed flip, then vendor/VENDOR.md, the commit in tests/test_anatomy.py and the CHANGELOG line that says Rachana stays at 1.9.0; its suite. Until then guards/pins.py names this repository"
+[[later]]
+name = "test-python"
+do = "the test interpreter takes both new wheels (pip install --no-index --no-deps --force-reinstall, the lead's step)"
+[[later]]
+name = "framework-generators"
+do = "drishti, with the new server jar: python3 tools/drishti.py docs generate; tools/docs/code_volume.py; then every generator of tools/gates.yaml with --check"
+[[later]]
+name = "conformance"
+do = "build modules (C1-C18) for drishti's four modules, the catalogue, Rupaka, Banking and Genomics: C17 is compulsory now"
+[[later]]
+name = "landing-walk"
+do = "page walk, signed in as someone who has only that module: external_data /world-economy, market_data /market_data, news_and_events /news-and-markets, rupaka /catalogue, banking /var (each below /m/<module>), genomics /home/genomicist, reference_data /view/counterparty (the counterparty list), trading_systems /view/trade (the trade list, or its search form); each must show a page, not 'There is no page'"
+[[later]]
+name = "pack-hash"
+do = "index, once, after the flip and after every re-vendor is merged: python3 guards/pack_sha.py --parent <folder> --print; copy each tree_sha256 into its site under packs: in pins.yaml (drishti, drishti-rachana, drishti-rupaka, drishti-genui-sample). Then pack_sha.py, pins.py --release i12 and vendor_refs.py, each with --parent <folder>, end with ok. A finding of pack_sha.py other than 'is not the recorded' means that a copy really differs: never record over it, tell the lead"
+[[later]]
+name = "pdf"
+do = "START_HERE and every guide whose Markdown changed: tools/docs/md_to_pdf.py"
