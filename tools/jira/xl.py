@@ -6,8 +6,15 @@ from keys import carry
 from xml.sax.saxutils import escape
 m=json.load(open('model.json')); I=m['issues'];CM=m['commits'];ED=m['ED'];ek=m['ek']
 ID0=len(I)
+PEND_DATE=next((k['date'] for k in I if k['rel']=='2.9.11.i13'),'')
 I.append(dict(id=f'DRI-{ID0+1:05d}',type='Story',sum='VaR page: one set of actions in the toolbar; the cards carry only their own Explain',desc='What if, Playground, Scenario matrix and XLSX sit once in the toolbar beside Backtest and MR cube. The VaR and ES cards keep Explain VaR and Explain ES.',epic='VAR',parent=ek['VAR'],status='Done',rel='1.5.1',date='2026-12-20',tag='v1.5.1',repo='drishti-banking',src='drishti-banking/CHANGELOG.md, release 1.5.1',commit='ca2a598b81',areas='console-plugin/banking',tests='test_var_explorer_browser.py, test_var_layout_keeps_everything.py, test_smat.py',conf='High',theme=ED['VAR'][0],target='',nc=1))
 m['relinfo'].append(['drishti-banking','1.5.1','1.5.1','2026-12-20','v1.5.1','ca2a598b81'])
+# index-repository work of s13 has no changelog: its stories are written here, once, with the release they ship in
+for _n,(_s,_d,_a) in enumerate((('Nightly release rehearsal with a clean-room install','Every night: the release dry run, the after-publish check on the local zip and a fresh start with an empty Maven folder (release/nightly, python -m release rehearse).','release'),
+        ('Patch lane for small changes','A patch release tests by risk, publishes and installs only the changed product (python -m release publish, after-publish --patch-banking).','release'),
+        ('One command set for the whole release: lists, plan, dry-run, publish, after-publish, rehearse','The commit lists, the versions-and-tags table, the throwaway dry run and the checks of the published assets are one standard-library Python command set.','release'),
+        ('Jira traceability workbook carries the s13 release','Stories, bugs and tasks of the s13 changelogs are in the workbook under the pending release row of platform.yaml.','docs')),2):
+    I.append(dict(id=f'DRI-{ID0+_n:05d}',type='Story',sum=_s,desc=_d,epic='REL-E',parent=ek['REL-E'],status='Done',rel='s13',date=PEND_DATE,tag='s13',repo='drishti-platform',src='drishti-platform/release/README.md',commit='',areas='release',tests='tests/test_release_tools.py',conf='High',theme=ED['REL-E'][0],target='',nc=0))
 fix=lambda t:scrub_words(t).replace('::',':') if '::' in t[:90] or scrub_words(t)!=t else t
 for k in I: k['sum']=fix(k['sum']);k['desc']=scrub_words(k['desc'])
 for c in CM: c['sub']=scrub_words(c['sub'])
@@ -43,6 +50,9 @@ for c in m['order']: reg['epics'].setdefault(c,f"EPIC-{len(reg['epics'])+1:03d}"
 nx=max([int(v[4:]) for v in reg['items'].values()] or [0])
 for k in I:
     b='|'.join(['plan' if k['status']=='To Do' else 'done',k['repo'],k['rel'],k['type'],k['sum']]); occ[b]+=1; b+=f'|{occ[b]}'
+    if b not in reg['items'] and k['status']!='To Do':          # a section that said "Unreleased" and now carries its release: the item keeps its id
+        a_=b.replace('|'+k['rel']+'|','|Unreleased|',1)
+        if a_ in reg['items']: reg['items'][b]=reg['items'].pop(a_)
     if b not in reg['items']: nx+=1; reg['items'][b]=f'DRI-{nx:05d}'
     new[k['id']]=reg['items'][b]
 for k in I: k['parent']=new.get(k['parent']) or ek[k['epic']]; k['id']=new[k['id']]
@@ -73,7 +83,7 @@ RL=[['Repository','Release','Release date','Git tag','Tag commit','Items']]; q=l
 for i,(rp,h,n,d,t,s) in enumerate(sorted(m['relinfo'],key=lambda r:(r[0],r[3]),reverse=False),2): RL.append([rp,n,d,t,s,rc[rp,n]])
 COM=[['Commit','Date','Repository','Commit message','First release tag','Epic ID','Epic','Linked item','How it was linked','Code areas','Files','Test files']]+[[c['sha'][:10],c['date'],c['repo'],scrub_words(c['sub'])[:300],c['rel'],ek[c['epic']],ED[c['epic']][1],c['item'],c['how'],c['areas'],c['nf'],len(c['tests'])] for c in sorted(CM,key=lambda c:c['date'],reverse=True)]
 cnt=lambda s,c,v,n:F(f"COUNTIF('{s}'!{c}2:{c}{n},\"{v}\")",sum(1 for r in {'Jira items':J}[s][1:] if r[2 if c=='C' else 7]==v))
-R=[['Drishti: Jira traceability workbook'],['Built 21 December 2026 from the released repositories (platform release i12.1) and the forward plan.'],[''],
+R=[['Drishti: Jira traceability workbook'],['Built 21 December 2026 from the repositories at the pending s13 row of platform.yaml (changelog sections not yet released are listed under the versions of that row) and the forward plan.'],[''],
 ['Contents','Rows','What it holds'],
 ['Epics',F(f"COUNTA(Epics!A2:A{len(epr)})",len(epr)-1),'Capability areas, grouped by theme, with counts'],
 ['Jira items',F(f"COUNTA('Jira items'!A2:A{len(J)})",len(J)-1),'Every epic with its stories, bugs, tasks and sub-tasks beneath it: released work and planned work'],

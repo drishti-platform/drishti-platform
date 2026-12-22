@@ -16,6 +16,8 @@ for x in it:
     for s in x['subs']: s['title']=scrub(s['title']);s['body']=scrub(s['body'])
     x['id']=len(out)+1; x['guess'],x['score']=classify(x['repo'],x['title'],x['body'],x['h3']); out.append(x)
 d['items']=out; json.dump(d,open('items.json','w'))
+import os
+os.makedirs('cls',exist_ok=True)          # the helper files for a reader who classifies by hand
 n=6; per=-(-len(out)//n)
 for i in range(n):
     with open(f'cls/in{i+1}.txt','w') as f:

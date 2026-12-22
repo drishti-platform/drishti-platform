@@ -13,8 +13,25 @@ def short(t,n=200):
     t=clean(t).strip(' .:;'); return t if len(t)<=n else t[:n-3].rsplit(' ',1)[0]+'...'
 # --- releases
 relinfo={}
+# a changelog section that says "Unreleased" or "(unreleased)" belongs to the pending row of platform.yaml: its tag and version for that repository
+def pending():
+    y=open(f'{R}/drishti-platform/platform.yaml',encoding='utf-8').read(); m=re.search(r'^releases:\n(.*?)(?=^\S)',y,re.M|re.S) or re.search(r'^releases:\n(.*)',y,re.M|re.S)
+    row=re.search(r'^  ([\w.]+):\n    status: pending\n    date: (\S+)\n(.*?)(?=^  \S|\Z)',m.group(1),re.M|re.S)
+    if not row: return {}
+    keys={'tools':'drishti-tools','math':'drishti-math','rachana':'drishti-rachana','lake':'drishti-lake','elements':'drishti-elements','api':'drishti-api','ai':'drishti-ai',
+          'engines':'drishti-platform-engines','risk':'drishti-risk','drishti':'drishti','genui':'drishti-genui-sample','banking':'drishti-banking','genomics':'drishti-genomics','rupaka':'drishti-rupaka'}
+    out={}
+    for k,v in re.findall(r'^    (\w+): (v\S+)$',row.group(3),re.M):
+        if k in keys: out[keys[k]]=(v[1:].replace('.i_','.i'),row.group(2),v)
+    return out
+PENDING=pending()
+TOP={}
+for _r,_h,_n in D['rel']:
+    TOP.setdefault(_r,_h)           # only the first section of a changelog is the pending one; older "Unreleased" headings are history
 def rel_of(repo,h2):
     if (repo,h2) in relinfo: return relinfo[repo,h2]
+    if re.match(r'(?i)unreleased|.*\(unreleased\)',h2) and repo in PENDING and h2==TOP.get(repo):
+        n,d,tg=PENDING[repo]; relinfo[repo,h2]=(n,d,tg,''); return relinfo[repo,h2]
     tg={t['tag']:t for t in D['tags'][repo]}
     m=re.search(r'`(v[^`]+)`',h2) if repo=='drishti' else None
     v=re.match(r'v?([0-9][\w.]*)',h2); cand=[]
