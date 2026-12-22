@@ -564,14 +564,19 @@ def build(c: Ctx) -> bool:
             c.add("B", "Maven seed holds no stale same-version jar", "FAIL" if stale else "PASS", 0, f"{len(stale)} stale, e.g. {stale[0]}" if stale else "")
         except Exception as e:
             c.add("B", "Maven seed stale check", "FAIL", 0, str(e)[:200])
-    if a.build_apps and s == "PASS":
-        for n, cwd, line in app_steps(c):
-            t2 = time.time()
-            rc2, tt = c.sh("build-app-" + n, line, cwd, 1800, env={**c.env, "DRISHTI_RUPAKA_HOME": str(c.src / "drishti-rupaka")}, heavy=True)
-            c.add("B", f"build {n}", "PASS" if rc2 == 0 else "FAIL", time.time() - t2, "" if rc2 == 0 else tail(tt, 3))
-        if a.drill_release:
-            preflight_rows(c, built=True)
     return s == "PASS"
+
+
+def build_apps(c: Ctx) -> None:
+    """--build-apps: the SDK and the applications, packed AFTER every Maven run of the framework (a run with -am that reaches the server module
+    writes the jar in drishti/lib again, and a .dmod must carry the stamp of the jar that stays)."""
+    for n, cwd, line in app_steps(c):
+        t2 = time.time()
+        rc2, tt = c.sh("build-app-" + n, line, cwd, 1800, env={**c.env, "DRISHTI_RUPAKA_HOME": str(c.src / "drishti-rupaka")}, heavy=True)
+        c.add("B", f"build {n}", "PASS" if rc2 == 0 else "FAIL", time.time() - t2, "" if rc2 == 0 else tail(tt, 3))
+    c.check("2", "test_docs_rot (banking)", docs_rot, c, "drishti-banking", "tests/console/test_docs_rot.py")
+    if c.a.drill_release:
+        preflight_rows(c, built=True)
 
 
 # ------------------------------------------------------------------------------------------------------------------------ main
@@ -641,8 +646,9 @@ def main() -> int:
               ex.submit(c.check, "5", "Elements vendor tree + label in 4 consumers", elements_trees, c),
               ex.submit(c.check, "5", "GenUI sample lockstep tests", genui_lockstep, c),
               ex.submit(c.check, "1", "PDFs current (md_to_pdf --check)", pdfs, c),
-              ex.submit(c.check, "2", "test_docs_rot (framework)", docs_rot, c, "drishti", "drishti-console/tests/test_docs_rot.py"),
-              ex.submit(c.check, "2", "test_docs_rot (banking)", docs_rot, c, "drishti-banking", "tests/console/test_docs_rot.py")]
+              ex.submit(c.check, "2", "test_docs_rot (framework)", docs_rot, c, "drishti", "drishti-console/tests/test_docs_rot.py")]
+        if not a.build_apps:             # with --build-apps it runs once the Banking package is made (build_apps)
+            fs.append(ex.submit(c.check, "2", "test_docs_rot (banking)", docs_rot, c, "drishti-banking", "tests/console/test_docs_rot.py"))
         for f in fs:
             f.result()
 
@@ -672,6 +678,8 @@ def main() -> int:
                 f.result()
         if not a.no_maven:
             mvn_tests(c, "6", "framework modules-it", fw, MODULES_IT_TESTS)
+        if a.build_apps and not a.skip_build:
+            build_apps(c)
     c.check("7", ".dmod carries lib/rachana-brief (if built)", dmods, c)
     if not a.build_apps:             # --build-apps leaves the framework's sdk/ in place on purpose (the next steps of the batch build against it)
         c.check("7", "no generated sdk/ in a worktree", sdk_absent, c)
