@@ -395,6 +395,8 @@ class Run:
         Banking ships its cluster file; the others run on the framework's, as the framework's guide says."""
         shutil.copytree(folder, envs / "stack")
         run, stack = {"DRISHTI_ENVS": str(envs), "DRISHTI_CONSOLE__PLUGINS__DIRS": str(app_home / "console-plugins")}, envs / "stack" / file
+        if name == "banking":
+            run["DRISHTI_VAR_UNLISTED_ROLES"] = "all"                                 # the demo opens VaR to unlisted roles (Banking's guide, section 6)
         layered, before = [self.py, "tools/drishti.py", "--settings", f"{envs}/base.ini,{envs}/{name}.ini"], (self.server, self.console)
         self.server, self.console, self.more = 18480, 17480, [18791, 18792]
         self.up = ([*layered, "stop", "cluster", "--cluster", stack], run)
@@ -532,7 +534,7 @@ class Run:
         self.step("banking-install", [*tool, "--app-home", app_home, "--envs", envs, "install"], here, env)
         self.step("banking-demo-lake", [self.py, "tools/app.py", "--framework", self.fw, "--app-home", app_home, "--envs", envs, "demo-lake"], here, env)
         self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
-                 secret=True, want="VaR 99%")                                                                                    # Banking's own check, not the kernel's alone
+                 secret=True, want="VaR 99%", more={"DRISHTI_VAR_UNLISTED_ROLES": "all"})       # Banking's own check; the demo opens VaR to unlisted roles (its guide, section 6)
         if cluster:
             self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
         self.production("banking", app_home, envs, here / "modules" / "banking" / "tests" / "banking.acceptance.yaml")
@@ -577,6 +579,9 @@ class Run:
             "[lake.demo]", f"root={self.fw}/data/delta/demo",
             "[console.backend]", f"url=http://127.0.0.1:{self.server}", ""]), encoding="utf-8")
         shutil.copy(app_ini, site / app_ini.name)
+        if app_ini.name == "banking.ini":                                                   # VaR is closed by default: the site gives its administrators the bank, as Banking's guide says
+            with (site / app_ini.name).open("a", encoding="utf-8") as f:
+                f.write("\ndrishti.var.access.admin[MGMT~BANK]=positions\n")
         pinned, without, products = self.engine_pins(site, [self.fw / "lib" / "engines", app_home / "engines"], [self.top / "drishti-risk" / "java", self.top / "drishti-platform-engines"])
         (site / "licence.yaml").write_text(f"licence:\n  customer: Fresh start\n  products: [ {', '.join(sorted(products))} ]\n", encoding="utf-8")
         (site / "access" / "licence.yaml").write_text('licence:\n  customer: Fresh start\n  modules: [ "*" ]\n', encoding="utf-8")
