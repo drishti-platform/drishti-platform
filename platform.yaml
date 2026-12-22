@@ -168,7 +168,7 @@ archived:
 releases:
   s13:
     status: pending
-    date: 2026-12-21
+    date: 2026-12-22
     note: "Drishti s13: modules written in Python alone and installed as .dmod; one live stream for every followed visual of a person; VaR dates built ahead and each date built once by one member of a cluster; the first VaR question of a large date answered sooner; VaR closed by default in Banking 1.6.0 (set the access default or give each role its nodes); Drishti API 1.1, Risk 0.6.0, Rūpaka 0.13.0, Banking 1.6.0"
     tools: v1.3.0
     rachana: v1.10.1
