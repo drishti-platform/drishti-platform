@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# systemd USER unit: one release rehearsal (plan, dry run, check of the local zips, clean room). NOT installed by anything; see release/README.md.
+# Edit the two folders marked EDIT, then copy this file and the .timer beside it to ~/.config/systemd/user/.
+[Unit]
+Description=Drishti release rehearsal (dry run, local zip check, clean room)
+
+[Service]
+Type=oneshot
+# EDIT: the index repository checkout
+WorkingDirectory=%h/drishti-platform
+# EDIT: the settings file (copy of release/release.example.ini) and the list of commits the rehearsal reads
+ExecStart=/usr/bin/python3 -m release rehearse --release ${REHEARSAL_RELEASE} --settings %h/.config/drishti-release/release.ini --shas %h/.config/drishti-release/shas.txt --cut %h/.config/drishti-release/cut.txt
+EnvironmentFile=%h/.config/drishti-release/rehearsal.env
+Nice=10
+TimeoutStartSec=3h
+# the result is ONE line per run in the journal file named by the settings ("journal"): date | rehearse | release | rc | list | summary

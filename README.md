@@ -329,6 +329,8 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template |
 | `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
 | `make_release_page.py`, `publish_release.py`, `check_release.py` | the release page generated from `platform.yaml`; the publisher (dry run unless `--execute`); the GET-only checker of a published release (see Releasing) |
+| `python -m release <command>` (folder `release/`) | the release command set: `lists`, `plan`, `dry-run`, `publish`, `after-publish`, `rehearse`; see [release/README.md](release/README.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) |
+| `tools/jira/` | rebuilds the Jira traceability workbook ([tools/jira/README.md](tools/jira/README.md)) |
 | `check_packages.py --jar <exec jar> <folders>` | refuses a module package that was packed against another server jar (see Releasing) |
 | `quick.py`, `drill/`, `guards/` | the test kit above |
 

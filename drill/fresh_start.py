@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """The fresh start: proves that a release's everything zip, unpacked on a machine that has nothing else of Drishti, builds, starts and stops by the documented commands.
 
-    python3 drill/fresh_start.py --zip drishti-everything-<release>-source.zip --work DIR --m2-seed DIR --python PY --java-home JDK [--only-framework] [--prepare-only]
+    python3 drill/fresh_start.py --zip drishti-everything-<release>-source.zip --work DIR --m2-seed DIR --python PY --java-home JDK [--only-framework | --patch-banking] [--prepare-only]
 
 --work is an empty folder; everything the run writes stays in it. It runs in a sandbox (util-linux: unshare, mount, setpriv) that stands for a new machine:
   home     the user's home folder is <work>/home: no checkout, settings folder, Maven repository or cache of this machine is there. Inside it the zip is unpacked in
@@ -435,7 +435,15 @@ class Run:
                  more={"DRISHTI_COMPUTE_ENABLED": "true"})                                       # a Python table's sample run: the Rupaka module serves it, with compute on (NOTEBOOK_AND_PYTHON.md)
         self.cluster("rupaka", app_home, envs, self.fw / "deploy" / "stack", "stack.yaml")
 
-    def banking(self) -> None:
+    def rupaka_pack(self) -> None:
+        """PATCH SCOPE (i12.1): only what Banking's install needs from Rupaka: the SDK and the packed rupaka module (no Rupaka install, app or cluster)."""
+        here = self.top / "drishti-rupaka"
+        env = {"DRISHTI_FRAMEWORK": str(self.fw), "DRISHTI_LOCAL_MAVEN_REPO": str(self.home / ".m2/repository"), **self.closed_site(".m2/repository")}
+        self.step("sdk", self.drishti("build", "sdk", "--framework"), self.fw)
+        for verb in ("check", "build", "pack"):
+            self.step(f"rupaka-{verb}-for-banking", [self.py, "tools/app.py", verb], here, env)
+
+    def banking(self, cluster: bool = True) -> None:
         top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")
         here, risk, m2 = top / "drishti-banking", top / "drishti-risk", self.home / ".m2/repository"                       # the user's own Maven repository: Risk (its README line), Rupaka and Banking share it, as Banking's guide says
         env = {"DRISHTI_RUPAKA_HOME": str(top / "drishti-rupaka"), **self.closed_site(".m2/repository")}
@@ -447,7 +455,8 @@ class Run:
         self.step("banking-demo-lake", [self.py, "tools/app.py", "--framework", self.fw, "--app-home", app_home, "--envs", envs, "demo-lake"], here, env)
         self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
                  secret=True, want="VaR 99%")                                                                                    # Banking's own check, not the kernel's alone
-        self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
+        if cluster:
+            self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
         self.production("banking", app_home, envs, here / "modules" / "banking" / "tests" / "banking.acceptance.yaml")
 
 
@@ -578,7 +587,11 @@ def inside(a) -> int:
     r = Run(a.server_port, a.console_port)
     try:
         r.framework()
-        if not a.only_framework:
+        if a.patch_banking:                      # PATCH SCOPE (i12.1): Banking on one node + production acceptance; Genomics, Rupaka's own app, clusters and the module quickstart are unchanged since i12
+            print("PATCH SCOPE: framework, Rupaka packed for Banking, Banking check/build/pack/install, one node, production acceptance", flush=True)
+            r.rupaka_pack()
+            r.banking(cluster=False)
+        elif not a.only_framework:
             r.module()
             r.genomics()
             r.rupaka()
@@ -607,6 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--server-port", type=int, default=28480)
     ap.add_argument("--console-port", type=int, default=27480)
     ap.add_argument("--only-framework", action="store_true", help="without the applications")
+    ap.add_argument("--patch-banking", action="store_true", help="patch scope: the framework, then Banking on one node and its production acceptance")
     ap.add_argument("--prepare-only", action="store_true", help="unpack, seed and print the sandbox's command; run nothing")
     ap.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
@@ -618,7 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     a.zip, a.wheels, a.work, a.m2_seed, a.java_home, a.python = a.zip.resolve(), a.wheels.resolve(), a.work.resolve(), a.m2_seed.resolve(), Path(a.java_home), a.python.absolute()
     try:
         home = prepare(a)
-        cmd = sandbox(a, home, ["--server-port", str(a.server_port), "--console-port", str(a.console_port), *(["--only-framework"] if a.only_framework else [])])
+        cmd = sandbox(a, home, ["--server-port", str(a.server_port), "--console-port", str(a.console_port), *(["--only-framework"] if a.only_framework else []), *(["--patch-banking"] if a.patch_banking else [])])
     except (Stop, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as e:
         print(f"FAIL: {e}")
         return 1
