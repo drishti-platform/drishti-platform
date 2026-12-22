@@ -269,12 +269,12 @@ packs:
         commit_pattern: "Drishti Elements\\*\\*.*?commit ([0-9a-f]{7,40})"
       - repo: drishti-rachana
         root: js/vendor/drishti-elements/*
-        tree_sha256: "ca198ebf7437d13c10b3313004a248e30faf64cfcde42fa814d368e782fd213c"
+        tree_sha256: "44ea8aa137763ba4ddb8b37c259948da552253abb191b214a5e6551c596528d0"
       - repo: drishti-rupaka
         root: standalone/vendor/drishti-elements/*
         tree_sha256: "c68412e655d1e8d5a459908c279f2245395884ff76867151c46e11af2cd0c594"
       - repo: drishti-genui-sample
         root: vendor/drishti-elements/*
-        tree_sha256: "ba5b38ed25d6688edad3cb03415a7188ce7c11d2efa4c5081676615fac9263b4"
+        tree_sha256: "c68412e655d1e8d5a459908c279f2245395884ff76867151c46e11af2cd0c594"
         commit_file: vendor/VERSIONS.json
         commit_pattern: "\"elements\": \\{[^}]*\"commit\": \"([0-9a-f]{7,40})\""
