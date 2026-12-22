@@ -550,6 +550,11 @@ def test_an_engine_image_or_a_hot_file_from_before_the_drill_is_refused_before_t
     assert not ok and "1 folder(s)" in why and str(at) in why and (at / "ccr-book_all-00ff.kept").exists()      # named, never deleted
     (at / "ccr-book_all-00ff.kept").rename(state / "x" / "data" / "arrowday1-00ff.hot")
     assert not preflight.kept_row(env)[1]
+    (state / "x" / "data" / "arrowday1-00ff.hot").unlink()
+    for fixture in ("src/test/resources/intraday", "target/test-classes/intraday"):      # a test's committed fixture and its build copy: no server kept them
+        (state / "risk" / "java" / fixture).mkdir(parents=True)
+        (state / "risk" / "java" / fixture / "book-0.2.8.kept").write_text("x")
+    assert preflight.kept_row(env)[1:] == (True, "none in 2 folders")
     assert "rows.append(kept_row(env, run))" in (ROOT / "drill" / "preflight.py").read_text(encoding="utf-8").split("    if start:")[1].split("disk =")[0]
 
 
