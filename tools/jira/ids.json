@@ -5079,7 +5079,11 @@
 "done|drishti-platform|s13|Story|Nightly release rehearsal with a clean-room install|1": "DRI-05077",
 "done|drishti-platform|s13|Story|Patch lane for small changes|1": "DRI-05078",
 "done|drishti-platform|s13|Story|One command set for the whole release: lists, plan, dry-run, publish, after-publish, rehearse|1": "DRI-05079",
-"done|drishti-platform|s13|Story|Jira traceability workbook carries the s13 release|1": "DRI-05080"
+"done|drishti-platform|s13|Story|Jira traceability workbook carries the s13 release|1": "DRI-05080",
+"done|drishti-modules|s13|Task|SA-CVA module 0.2.0 and the Python module developer guide|1": "DRI-05081",
+"done|drishti-modules|s13|Bug|Fixed: the generated \"is loaded\" acceptance check asks the module's console page|1": "DRI-05082",
+"done|drishti-modules|s13|Bug|Fixed: the module quickstart names the Drishti folder once|1": "DRI-05083",
+"done|drishti|s13|Task|Report browser tests wait for the chart to stop changing instead of pausing|1": "DRI-05084"
 },
 "epics": {
 "CORE": "EPIC-001",
@@ -5213,6 +5217,6 @@
 "TO-LIB": "EPIC-129",
 "GS-APP": "EPIC-130"
 },
-"built": "f2bfb256b1570ad6019a3ead2b9a5d6be00816ad8b34d50875ac7d5e802607ce",
+"built": "e6724d20ed081db269c92064acfbd40cdf2e37f48521222601208919ddb8e966",
 "keys": {}
 }

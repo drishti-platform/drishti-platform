@@ -1,16 +1,12 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 # epic|type|summary|detail|target
-A='''REL-E|Task|Release SA-CVA module 0.1.1 and the three module developer guides|Python, Java and Rust guides; verify their commands|S14
-MSDK|Bug|Generated "is loaded" acceptance check fails for catalogue modules|The generator writes a check that asks a route that does not exist|S14
-LAKE|Story|A whole lake on plain files|format: files is refused today|S14
+A='''LAKE|Story|A whole lake on plain files|format: files is refused today|S14
 AUD|Bug|Audit events recorded while the server stops can be missing|Stop order of the scheduler, connectors and audit store|S14
 AP-EXT|Task|Reference comments for 16 public API members|Hand-over and hot-memory types|S14
-DEPLOY|Bug|Module quickstart needs the Drishti folder set twice|The module build passes DRISHTI_HOME itself|S14
 MSDK|Story|The SDK carries Drishti Risk|Banking builds without a separate Risk install|S14
 ENT|Story|Access rules for market risk evaluated in one place|One rule set for every risk engine|S14
 OPS|Bug|A lake whose format differs from its tables answers empty|Health, doctor and start-up should say it loudly|S14
-QA|Task|Steady browser tests|Proper waits instead of timing|S14
 OPS|Story|Data quality checks that warn or hold a load|Quality engine; a bad load never reaches the figures|S14
 ALERT|Story|One lifecycle for every data issue|Open, owned, resolved; chips on the affected figures|S14
 AI|Story|Verified questions|Trusted answers for Ask|S14

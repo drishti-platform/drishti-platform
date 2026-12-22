@@ -15,6 +15,13 @@ for _n,(_s,_d,_a) in enumerate((('Nightly release rehearsal with a clean-room in
         ('One command set for the whole release: lists, plan, dry-run, publish, after-publish, rehearse','The commit lists, the versions-and-tags table, the throwaway dry run and the checks of the published assets are one standard-library Python command set.','release'),
         ('Jira traceability workbook carries the s13 release','Stories, bugs and tasks of the s13 changelogs are in the workbook under the pending release row of platform.yaml.','docs')),2):
     I.append(dict(id=f'DRI-{ID0+_n:05d}',type='Story',sum=_s,desc=_d,epic='REL-E',parent=ek['REL-E'],status='Done',rel='s13',date=PEND_DATE,tag='s13',repo='drishti-platform',src='drishti-platform/release/README.md',commit='',areas='release',tests='tests/test_release_tools.py',conf='High',theme=ED['REL-E'][0],target='',nc=0))
+# s13 work that was planned and delivered without a changelog line: (repo, epic, type, summary, detail, commit)
+for _n,(_r,_e,_ty,_s,_d,_c) in enumerate((
+    ('drishti-modules','REL-E','Task','SA-CVA module 0.2.0 and the Python module developer guide','sa_cva_py 0.2.0 and energy_analytics_py 0.2.0 run from Python engines named in module.yaml; the guide carries the kit and server steps.','247ad6c'),
+    ('drishti-modules','MSDK','Bug','Fixed: the generated "is loaded" acceptance check asks the module\'s console page','The check asks the console page of the module\'s commands, a route that exists for catalogue modules.','942b208'),
+    ('drishti-modules','DEPLOY','Bug','Fixed: the module quickstart names the Drishti folder once','The Python module guide says the server\'s commands need DRISHTI_HOME and the conformance step is given its framework folder.','8706a83'),
+    ('drishti','QA','Task','Report browser tests wait for the chart to stop changing instead of pausing','Size, place, data and axes are waited for; every chart read waits the same way.','008a59caa4')),1000):
+    I.append(dict(id=f'DRI-{ID0+_n:05d}',type=_ty,sum=_s,desc=_d,epic=_e,parent=ek[_e],status='Done',rel='s13',date=PEND_DATE,tag='s13',repo=_r,src=_r+'/git log',commit=_c,areas='',tests='',conf='High',theme=ED[_e][0],target='',nc=0))
 fix=lambda t:scrub_words(t).replace('::',':') if '::' in t[:90] or scrub_words(t)!=t else t
 for k in I: k['sum']=fix(k['sum']);k['desc']=scrub_words(k['desc'])
 for c in CM: c['sub']=scrub_words(c['sub'])
