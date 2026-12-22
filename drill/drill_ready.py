@@ -75,7 +75,7 @@ class Ctx:
             e[k] = str(self.src / r)
         jdk = e.get("DRILL_JAVA_HOME") or "/usr/lib/jvm/java-25-openjdk-amd64"      # the drill's one JDK, the default of drill.env
         e["JAVA_HOME"] = e["DRISHTI_JAVA_HOME"] = e["DRILL_JAVA_HOME"] = jdk
-        e.setdefault("MAVEN_ARGS", "-o")      # no public repository (as heavy.sh and drill.env)
+        e.setdefault("MAVEN_ARGS", "-o -Daether.offline.protocols=file")      # no public repository (as drill.env); the SDK's repository is a folder, which a bare -o refuses
         e["PATH"] = os.path.join(jdk, "bin") + os.pathsep + e.get("PATH", "")
         e["MAVEN_OPTS"] = f"-Dmaven.repo.local={self.m2}"
         e["DRISHTI_LOCAL_MAVEN_REPO"] = str(self.m2)
