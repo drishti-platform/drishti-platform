@@ -17,6 +17,7 @@ import pack_sha  # noqa: E402
 import pins  # noqa: E402
 import quick  # noqa: E402
 import sutra_levels  # noqa: E402
+import names_not_used  # noqa: E402
 import vendor_refs  # noqa: E402
 
 
@@ -290,3 +291,21 @@ def test_every_gates_yaml_of_the_checkout_parses_when_present():
     for f in ROOT.parent.glob("*/tools/gates.yaml"):
         g = gl.load_table(f)
         assert g["repo"] and all(isinstance(e, dict) and e["name"] and e["run"] for t in quick.TIERS for e in (g.get(t) or [])), f
+
+
+def test_names_not_used_finds_a_planted_name_and_spares_vendor_released_history_and_lookalikes(tmp_path):
+    """The repository's own list wins; a repository without one is read against the index's list."""
+    write(tmp_path, {"drishti-a/config/names-not-used.txt": "Ab Cd\nallow: old/\n", "drishti-a/x.md": "the ab-cd grid", "drishti-a/y.js": "window.abCd;",
+                     "drishti-a/vendor/z.js": "Ab Cd", "drishti-a/old/w.md": "Ab Cd", "drishti-a/k.md": "grab cdrom abcde",
+                     "drishti-a/CHANGELOG.md": "## Unreleased\n\n- fine\n\n## 1.0.0 (2026-01-01)\n\n- Ab Cd\n", "drishti-a/abcd-dir/v.txt": "x"})
+    repos = gl.RepoSet(None, {"drishti-a": str(tmp_path / "drishti-a")})
+    try:
+        findings, _ = names_not_used.check(repos)
+    finally:
+        repos.close()
+    assert sorted(f.path.split(":")[0] for f in findings) == ["abcd-dir/v.txt", "x.md", "y.js"], [f.line() for f in findings]
+
+
+def test_names_not_used_passes_on_this_index():
+    tree = gl.FsTree(ROOT, "drishti-platform")
+    assert names_not_used.check_tree("drishti-platform", tree) == []

@@ -24,6 +24,8 @@ commit:
     run: guard leg-commands
   - name: guard-parse
     run: guard parse
+  - name: guard-names-not-used
+    run: guard names-not-used
 merge:
   - name: kit-tests
     run: python3 -m pytest -q -rs -p no:cacheprovider tests

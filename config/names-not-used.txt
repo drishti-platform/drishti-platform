@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Proprietary: see LICENSE.
+#
+# Names not used: other companies' product names that this repository does not carry (the guard that reads this file fails on any of them).
+# One name per line. A name matches case-insensitively, with or without a space, hyphen or underscore between its words, and only as a whole
+# word (a capital letter may start or end it inside a longer identifier). This file is the only place these names appear.
+# Not read: anything under a vendor/ folder, the released sections of a CHANGELOG (from the first section heading that carries a date),
+# and the places named below with "allow:" (a path prefix: the files under it are not read) or "allow-line:" (a line holding that text is not read).
+AG Grid
+Grid AG
+Handsontable
+Tabulator
+Highcharts
+Ant Design
+Material UI
+MUI X
+Carbon Design System
+Fluent UI
+Shoelace
+Web Awesome
+Kendo UI
+DevExtreme
+Syncfusion
+Wijmo
+allow: tools/jira/ids.json   # the permanent Jira ids, keyed by the titles of released stories (never renamed)

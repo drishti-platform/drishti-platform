@@ -319,7 +319,8 @@ and runs the tier-0 checks:
 The guards (`guards/`, each reads files only and takes `--parent DIR` and `--ref origin/<branch>` to read the clones at a git ref
 with no checkout): `sutra_levels.py` (a Sutra that uses a fragment written for a higher level), `pins.py` (one table, `pins.yaml`,
 of every pin site), `vendor_refs.py` (a path under the vendored Elements pack that no longer exists), `pack_sha.py` (the vendored
-copies of a pack agree), `generator_registry.py`, `leg_commands.py` and `parse_check.py`. Tests: `python3 -m pytest tests`.
+copies of a pack agree), `generator_registry.py`, `leg_commands.py`, `parse_check.py` and `names_not_used.py` (another company's product
+name in a tracked file or file name: each repository's `config/names-not-used.txt`, else this index's). Tests: `python3 -m pytest tests`.
 
 ## The scripts in this repository
 

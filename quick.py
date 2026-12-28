@@ -171,7 +171,8 @@ def runnable(entry: dict, jar: bool, root: Path, tier: str = "commit") -> str | 
 
 
 GUARDS = {"sutra-levels": "sutra_levels", "pins": "pins", "vendor-refs": "vendor_refs", "pack-sha": "pack_sha",
-          "generator-registry": "generator_registry", "leg-commands": "leg_commands", "parse": "parse_check"}
+          "generator-registry": "generator_registry", "leg-commands": "leg_commands", "parse": "parse_check",
+          "names-not-used": "names_not_used"}
 
 
 def run_guard(guard: str, root: Path, name: str, parent: Path | None, all_guards: bool) -> tuple[bool, str]:
@@ -188,6 +189,8 @@ def run_guard(guard: str, root: Path, name: str, parent: Path | None, all_guards
             findings, _ = mod.check(gl.load_table(HERE / "pins.yaml"), repos)
         elif guard == "vendor-refs":
             findings = mod.check(repos)
+        elif guard == "names-not-used":
+            findings, _ = mod.check(repos, None if all_guards else name)
         else:
             findings, _ = mod.check(repos)
     finally:
