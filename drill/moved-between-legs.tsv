@@ -63,3 +63,5 @@ drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	69bf929570a79c6cb11a1e4
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	69bf929570a79c6cb11a1e439b284bfe6fd4701a	app1-classes	tests/console/test_rupaka_reports_cross_browser.py
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	69bf929570a79c6cb11a1e439b284bfe6fd4701a	app1-classes	tests/console/test_rupaka_wave_b_browser.py
 drishti-banking	85960d4c40b5b4cea6168b193bbb477c26ca7009	69bf929570a79c6cb11a1e439b284bfe6fd4701a	app1-classes	tests/it/src/test/java/com/ash/drishtiplatform/banking/it/MarketRiskBuildTimeTest.java
+# 2026-12-28, drishti-banking: one integration test (ModuleSettingsTest: the two VaR settings born in S13 have no old name); test source only, no module or jar change. app1 runs again.
+drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	48bf9da0f2fd6389cf7eade281f83b02afccf653	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/packs/module/ModuleSettingsTest.java
