@@ -21,4 +21,8 @@ Kendo UI
 DevExtreme
 Syncfusion
 Wijmo
+Power BI
+Tableau
+Qlik
+Looker
 allow: tools/jira/ids.json   # the permanent Jira ids, keyed by the titles of released stories (never renamed)
