@@ -295,6 +295,24 @@ def test_every_gates_yaml_of_the_checkout_parses_when_present():
         assert g["repo"] and all(isinstance(e, dict) and e["name"] and e["run"] for t in quick.TIERS for e in (g.get(t) or [])), f
 
 
+def test_names_not_used_finds_a_dated_owner_note_in_a_document_and_spares_history_and_token_owners():
+    when = "2026-01-31"
+    files = {"docs/a.md": f"The rule (owner, {when}).\nAccepted {when} (owner)\nThe product owner chose it.\n".encode(),
+             "docs/b.md": b"A token has an owner and a name (owner, name, scopes).\n",
+             "CHANGELOG.md": f"- SIMM removed (owner decision {when}).\n".encode(),
+             "docs/products/x/ROADMAP.md": b"owner decision\n",
+             "src/A.java": b"// owner decision\n"}
+    assert [p for p, _ in names_not_used.owner_notes(files)] == ["docs/a.md:1", "docs/a.md:2", "docs/a.md:3"]
+
+
+def test_names_not_used_adds_the_index_list_to_a_repository_list_that_asks_for_it(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "names-not-used.txt").write_text("include: default\nZebraTool\n", encoding="utf-8")
+    (tmp_path / "a.md").write_text("ZebraTool\n" + "Tab" + "leau\n", encoding="utf-8")
+    found = names_not_used.check_tree("x", gl.FsTree(tmp_path, "x"))
+    assert sorted(f.message.split(":")[0] for f in found) == ["'" + "Tab" + "leau'", "'ZebraTool'"]
+
+
 def test_names_not_used_finds_a_planted_name_and_spares_vendor_released_history_and_lookalikes(tmp_path):
     """The repository's own list wins; a repository without one is read against the index's list."""
     write(tmp_path, {"drishti-a/config/names-not-used.txt": "Ab Cd\nallow: old/\n", "drishti-a/x.md": "the ab-cd grid", "drishti-a/y.js": "window.abCd;",

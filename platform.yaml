@@ -249,7 +249,7 @@ releases:
   i11.3:
     status: released
     date: 2026-12-17
-    note: "Drishti i11.3: ISDA SIMM is removed from the platform (owner decision 2026-12-17): Drishti Risk 0.4.0 (the ccr engine 0.3.0 no longer computes SIMM), Banking 1.4.0 (needs Risk 0.4.0 and Drishti i11.3 or later; its SIMM engine, pages, words and contracts are gone and the SIMM_* market-risk columns and the simmBucket field are retired), Drishti v2.9.11.i_11.3 (the demo lake and the customer decks carry no SIMM). Elements 4.1.1 is tagged (comments and fixture texts only) but not re-vendored: this row keeps Elements v4.1.0, what Drishti, Rupaka, the GenUI sample and Rachana vendor. Rachana, Genomics and Rupaka are not released here. Earlier release zips (up to i11.2) still contain SIMM. Drishti i11.2: console only, the Explain panel links are underlined and \"How this view was built\" opens a read-only Sutra view"
+    note: "Drishti i11.3: ISDA SIMM is removed from the platform: Drishti Risk 0.4.0 (the ccr engine 0.3.0 no longer computes SIMM), Banking 1.4.0 (needs Risk 0.4.0 and Drishti i11.3 or later; its SIMM engine, pages, words and contracts are gone and the SIMM_* market-risk columns and the simmBucket field are retired), Drishti v2.9.11.i_11.3 (the demo lake and the customer decks carry no SIMM). Elements 4.1.1 is tagged (comments and fixture texts only) but not re-vendored: this row keeps Elements v4.1.0, what Drishti, Rupaka, the GenUI sample and Rachana vendor. Rachana, Genomics and Rupaka are not released here. Earlier release zips (up to i11.2) still contain SIMM. Drishti i11.2: console only, the Explain panel links are underlined and \"How this view was built\" opens a read-only Sutra view"
     tools: v1.2.0
     rachana: v1.9.0
     lake: v0.10.0
@@ -600,7 +600,7 @@ applications:
           risk: v0.5.0
       1.4.0:
         status: released
-        note: "ISDA SIMM removed from the platform (owner decision 2026-12-17): no SIMM page, API or playground; the SIMM_* risk-factor columns are optional, accepted and ignored; the guides, contracts and decks no longer mention it; requires Drishti Risk 0.4.0 and runs on framework i11.3"
+        note: "ISDA SIMM removed from the platform: no SIMM page, API or playground; the SIMM_* risk-factor columns are optional, accepted and ignored; the guides, contracts and decks no longer mention it; requires Drishti Risk 0.4.0 and runs on framework i11.3"
         framework: i11.3
         module: v1.4.0
         requires:
