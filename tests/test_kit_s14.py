@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
 """The drill kit's set-up gaps of the last drill, each closed: the home copies are git checkouts of their commit, the hot-file check leaves an
-application's integration-test output alone, the site file and drill.env name the modules and Banking checkouts, on packs Rupaka again after a newer jar."""
+application's integration-test output alone, the site file and drill.env name the modules checkout and the access grid, on packs Rupaka again after a newer jar."""
 import re
 import subprocess
 import sys
@@ -55,7 +55,7 @@ def test_the_site_file_and_drill_env_name_the_modules_and_banking_checkouts():
     site = (DRILL / "site.example.env").read_text(encoding="utf-8")
     env = (DRILL / "drill.env").read_text(encoding="utf-8")
     assert "export DRISHTI_MODULES_HOME=$DRILL_ROOT/drishti-modules" in site
-    assert ': "${DRISHTI_MODULES_HOME:=$DRILL_ROOT/drishti-modules}"' in env and ': "${DRISHTI_TEST_BANKING_HOME:=$DRILL_APP1_HOME}"' in env
+    assert ': "${DRISHTI_MODULES_HOME:=$DRILL_ROOT/drishti-modules}"' in env and ': "${DRISHTI_TEST_ACCESS_GRID:=$DRILL_APP1_HOME/tests/access/access_grid.tsv}"' in env
     assert "IdeaProjects" not in site and "@" not in site
 
 
