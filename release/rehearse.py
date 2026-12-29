@@ -6,7 +6,7 @@ clean_room: the everything zip unpacked on a NEW user home, built and started by
 home, no network, no variable of the caller) with a Maven folder that holds third-party files only: the seed is copied without com/ash, so no jar of
 ours and no mirror that holds them is anywhere. A failure is the first FAIL line of the run's log.
 
-rehearse: plan, then dry run, then after-publish on the dry run's local zip, then the clean room. One journal line. This is what the nightly timer runs."""
+rehearse: plan, then dry run, then after-publish on the dry run's local zip (against the dry run's own clones), then the clean room. One journal line. This is what the nightly timer runs."""
 from __future__ import annotations
 
 import shutil
@@ -46,6 +46,21 @@ def clean_room(s: Settings, zip_path: Path, assets: Path, release: str, patch_ba
     return [fail[:200]]
 
 
+def dry_sources(dry: Path) -> Path:
+    """The clones the dry run made (<dry>/parent/<repository>, the index in <dry>/ix): the only clones that hold its flip commits and the index
+    tag's commit, so the local after-publish compares the zips with them (the sources setting holds the clones before the flip). Links in <dry>/sources."""
+    out = dry / "sources"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for c in sorted((dry / "parent").iterdir()) if (dry / "parent").is_dir() else []:
+        if c.is_dir():
+            (out / c.name).symlink_to(c)
+    if (dry / "ix").is_dir():
+        (out / "drishti-platform").symlink_to(dry / "ix")
+    return out
+
+
 def rehearse(s: Settings, shas: str, cut: str | None, release: str, say=print) -> int:
     """plan -> dry run -> after-publish on the dry run's local zips (sums, zip against the clones) -> clean room. Exit 0 only when all are green."""
     from . import after_publish
@@ -55,7 +70,7 @@ def rehearse(s: Settings, shas: str, cut: str | None, release: str, say=print) -
     summary = "dry run red" if rc else ""
     if rc == 0:
         out = s.work_dir / f"release-{release}-dry" / "bundles"
-        failed = after_publish.run(s, release, out, local=True, sources=Path(s.sources).expanduser(), say=say)
+        failed = after_publish.run(s, release, out, local=True, sources=dry_sources(out.parent), say=say)
         rc = 1 if failed else 0
         summary = f"{failed} after-publish step(s) failed" if failed else "dry run, local zip check and clean room green"
     steps.journal(s, "rehearse", release, rc, shas, f"{summary}; {int((time.time() - t0) / 60)} min")

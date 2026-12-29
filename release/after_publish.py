@@ -51,6 +51,18 @@ def superseded_ok(body: str, release: str) -> bool:
     return re.search(rf"(?m)^Superseded by \[?{re.escape(release)}\]?(?:\(|\s|$)", head) is not None
 
 
+def release_entry(value) -> dict:
+    """One repository's entry of RELEASE.yaml: bundle_everything.py writes it as a flow map on one line ({tag: v1.0.0, commit: abc}), which
+    platform_lib.parse_yaml (block maps only, on purpose) keeps as its text; a block map is taken as it is."""
+    if isinstance(value, dict):
+        return value
+    text = str(value or "").strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        return {}
+    pairs = (p.partition(":") for p in text[1:-1].split(",") if p.strip())
+    return {k.strip(): v.strip().strip("'\"") for k, _, v in pairs}
+
+
 def zip_vs_repos(zip_path: Path, want_files, commit_of=None) -> tuple[list[str], int]:
     """want_files(folder, tag, commit) -> ({path: git blob sha}, head commit) of the repository at that tag or commit. Returns (report lines, folders that differ)."""
     z = zipfile.ZipFile(zip_path)
@@ -60,7 +72,7 @@ def zip_vs_repos(zip_path: Path, want_files, commit_of=None) -> tuple[list[str],
     lines, bad = [], 0
     blob = lambda b: hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()
     for d in sorted(top):
-        r = repos.get(d) or {}
+        r = release_entry(repos.get(d))
         if not r.get("tag"):
             lines.append(f"  ? {d}: no tag in RELEASE.yaml")
             continue
@@ -119,6 +131,13 @@ def run(s: Settings, release: str, assets: Path, local: bool = False, sources: P
         if r.returncode:
             say(f"STOP after the publication: download failed ({r.stderr.strip()[:200]})")
             return 1
+    if local and not (assets / "SHA256SUMS.txt").is_file():
+        # the dry run's bundles have no sums: publish_release.py writes them at the publication. Written here the same way (its sums_text), over the
+        # same files, so the local check proves what the page will carry; the folder is the dry run's own, thrown away with it
+        sys.path.insert(0, str(Path(s.index)))
+        from publish_release import sums_text
+        files = {f.name: f for f in sorted(assets.iterdir()) if f.is_file()}
+        (assets / "SHA256SUMS.txt").write_text(sums_text(files), encoding="utf-8")
     step("assets and sums", sums_problems(assets, None if local else s.assets_expected))
     zips = sorted(assets.glob("drishti-everything-*-source.zip"))
     if not zips:

@@ -196,6 +196,41 @@ def test_zip_against_repositories(tmp_path):
     assert bad == 1 and "extra.txt" in " ".join(lines)
 
 
+def test_zip_against_repositories_reads_the_flow_entries_bundle_everything_writes(tmp_path):
+    clone, sha = make_repo(tmp_path, "repo-x", {"a.txt": "one\n"})
+    z = tmp_path / "e.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("RELEASE.yaml", f"release: r\nrepositories:\n  repo-x: {{tag: v1, commit: {sha}}}\n")
+        f.writestr("repo-x/a.txt", "one\n")
+    lines, bad = after_publish.zip_vs_repos(z, lambda d, tag, commit: (after_publish.tree(clone, commit), commit))
+    assert bad == 0 and any("ok repo-x v1: 1 files" in l for l in lines)
+    assert after_publish.release_entry("{tag: v1, commit: abc}") == {"tag": "v1", "commit": "abc"}
+    assert after_publish.release_entry({"tag": "v2"}) == {"tag": "v2"} and after_publish.release_entry("v3") == {}
+
+
+def test_a_local_after_publish_writes_the_sums_as_the_publication_does(tmp_path, monkeypatch):
+    import publish_release
+    (tmp_path / "a.zip").write_bytes(b"aaa")
+    (tmp_path / "RELEASE.yaml").write_bytes(b"release: r\n")
+    seen = {}
+    s = type("S", (), {"index": str(ROOT), "assets_expected": None})()
+    monkeypatch.setattr(after_publish, "sums_problems", lambda a, e=None: seen.setdefault("text", (a / "SHA256SUMS.txt").read_text()) and [])
+    after_publish.run(s, "r", tmp_path, local=True, sources=tmp_path, clean_room=False, say=lambda *_: None)
+    files = {f.name: f for f in sorted(tmp_path.iterdir()) if f.is_file() and f.name != "SHA256SUMS.txt"}
+    assert seen["text"] == publish_release.sums_text(files)
+
+
+def test_the_rehearsal_checks_the_local_zips_against_the_dry_runs_own_clones(tmp_path):
+    from release import rehearse
+    for r in ("drishti", "drishti-banking"):
+        (tmp_path / "parent" / r).mkdir(parents=True)
+    (tmp_path / "ix").mkdir()
+    out = rehearse.dry_sources(tmp_path)
+    assert sorted(p.name for p in out.iterdir()) == ["drishti", "drishti-banking", "drishti-platform"]
+    assert (out / "drishti-platform").resolve() == (tmp_path / "ix").resolve() and (out / "drishti").resolve() == (tmp_path / "parent" / "drishti").resolve()
+    assert rehearse.dry_sources(tmp_path) == out                      # made again on the next rehearsal
+
+
 # ---- Jira key carry-over
 def _xlsx(path, sheets, shared=False):
     """A minimal workbook: sheets = {name: rows}; cells as inline strings, or as shared strings (what a spreadsheet program writes when saving)."""
