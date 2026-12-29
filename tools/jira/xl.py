@@ -20,6 +20,8 @@ for _n,(_r,_e,_ty,_s,_d,_c) in enumerate((
     ('drishti-modules','REL-E','Task','SA-CVA module 0.2.0 and the Python module developer guide','sa_cva_py 0.2.0 and energy_analytics_py 0.2.0 run from Python engines named in module.yaml; the guide carries the kit and server steps.','247ad6c'),
     ('drishti-modules','MSDK','Bug','Fixed: the generated "is loaded" acceptance check asks the module\'s console page','The check asks the console page of the module\'s commands, a route that exists for catalogue modules.','942b208'),
     ('drishti-modules','DEPLOY','Bug','Fixed: the module quickstart names the Drishti folder once','The Python module guide says the server\'s commands need DRISHTI_HOME and the conformance step is given its framework folder.','8706a83'),
+    ('drishti-api','AP-EXT','Task','Reference comments for 16 public API members','The hand-over and hot-memory types have a reference comment on each member (comments only).','5b002e5'),
+    ('drishti','EMB','Task','Design of Drishti Events, a standalone events server','For applications on different origins; settles the overlap with the live channel.',''),
     ('drishti','QA','Task','Report browser tests wait for the chart to stop changing instead of pausing','Size, place, data and axes are waited for; every chart read waits the same way.','008a59caa4')),1000):
     I.append(dict(id=f'DRI-{ID0+_n:05d}',type=_ty,sum=_s,desc=_d,epic=_e,parent=ek[_e],status='Done',rel='s13',date=PEND_DATE,tag='s13',repo=_r,src=_r+'/git log',commit=_c,areas='',tests='',conf='High',theme=ED[_e][0],target='',nc=0))
 fix=lambda t:scrub_words(t).replace('::',':') if '::' in t[:90] or scrub_words(t)!=t else t
@@ -82,7 +84,7 @@ for i,c in enumerate(order,2):
         v='Done' if z==6 else 'To Do'; row[z]=F(f"COUNTIFS('Jira items'!$E$2:$E${ALL},$D{i},'Jira items'!$H$2:$H${ALL},\"{v}\",'Jira items'!$C$2:$C${ALL},\"<>Epic\")",row[z].v)
     epr.append(row)
 assert len(J)==ALL,(len(J),ALL)
-rk={'S13':0,'S14':1,'S14 or later':2,'S15':3,'S16':4,'S17':5,'S18 or later':6,'After the S14 design':7,'Later':8}
+rk={'Paused':9,'S13':0,'S14':1,'S14 or later':2,'S15':3,'S16':4,'S17':5,'S18 or later':6,'After the S14 design':7,'Later':8}
 PL=[['Item ID','Jira key','Target sprint','Theme','Epic','Issue type','Feature','Detail','Repository','Source']]+[[k['id'],'',k['target'],k['theme'],ED[k['epic']][1],k['type'],k['sum'],k['desc'],k['repo'],k['src']] for k in sorted([k for k in I if k['status']=='To Do'],key=lambda k:(rk.get(k['target'],9),k['theme'],k['id']))]
 INV=[['Feature ID','Kind','Feature','What it does','Epic ID','Epic','Repository','Source']]+[[f'FEAT-{i:04d}',v[0],v[1],v[2],ek[v[5]],ED[v[5]][1],v[3],v[4]] for i,v in enumerate(m['inv'],1)]
 rc=C.Counter((k['repo'],k['rel']) for k in I if k['status']=='Done'); 
@@ -90,7 +92,7 @@ RL=[['Repository','Release','Release date','Git tag','Tag commit','Items']]; q=l
 for i,(rp,h,n,d,t,s) in enumerate(sorted(m['relinfo'],key=lambda r:(r[0],r[3]),reverse=False),2): RL.append([rp,n,d,t,s,rc[rp,n]])
 COM=[['Commit','Date','Repository','Commit message','First release tag','Epic ID','Epic','Linked item','How it was linked','Code areas','Files','Test files']]+[[c['sha'][:10],c['date'],c['repo'],scrub_words(c['sub'])[:300],c['rel'],ek[c['epic']],ED[c['epic']][1],c['item'],c['how'],c['areas'],c['nf'],len(c['tests'])] for c in sorted(CM,key=lambda c:c['date'],reverse=True)]
 cnt=lambda s,c,v,n:F(f"COUNTIF('{s}'!{c}2:{c}{n},\"{v}\")",sum(1 for r in {'Jira items':J}[s][1:] if r[2 if c=='C' else 7]==v))
-R=[['Drishti: Jira traceability workbook'],['Built 21 December 2026 from the repositories at the pending s13 row of platform.yaml (changelog sections not yet released are listed under the versions of that row) and the forward plan.'],[''],
+R=[['Drishti: Jira traceability workbook'],['Built 29 December 2026 from the repositories at the tags of the s13 release and the forward plan.'],[''],
 ['Contents','Rows','What it holds'],
 ['Epics',F(f"COUNTA(Epics!A2:A{len(epr)})",len(epr)-1),'Capability areas, grouped by theme, with counts'],
 ['Jira items',F(f"COUNTA('Jira items'!A2:A{len(J)})",len(J)-1),'Every epic with its stories, bugs, tasks and sub-tasks beneath it: released work and planned work'],
