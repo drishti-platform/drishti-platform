@@ -634,3 +634,14 @@ def test_a_library_without_one_test_report_is_red(tmp_path):
     (tmp_path / "drishti-lake" / "java").mkdir(parents=True)
     r = subprocess.run([sys.executable, str(ROOT / "drill" / "lib_skips.py"), str(tmp_path / "drishti-lake")], capture_output=True, text=True)
     assert r.returncode == 1 and "no test report" in r.stdout
+
+
+def test_the_framework_leg_names_the_release_s_known_checks_and_they_pin_their_figures():
+    """S13 (Fable 2026-12-28): G20 is accepted at the framework gate only through drill/known-checks-<release>.txt, its tests listed and its figures pinned."""
+    leg = (ROOT / "drill" / "legs" / "framework.sh").read_text(encoding="utf-8")
+    assert 'known-checks-$DRILL_RELEASE.txt' in leg and "export DRILL_KNOWN_CHECKS" in leg
+    for known in (ROOT / "drill").glob("known-checks-*.txt"):
+        lines = [x for x in known.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+        ids = [x.split("|")[0].strip() for x in lines if not x.startswith("must ")]
+        assert ids and all("::test_" in i for i in ids), known.name
+        assert {i.split("::")[0] for i in ids} <= {x[5:].split("|")[0].strip() for x in lines if x.startswith("must ")}, f"{known.name}: a listed file without its figures"
