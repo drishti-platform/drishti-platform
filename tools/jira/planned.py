@@ -1,20 +1,18 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 # epic|type|summary|detail|target
-A='''LAKE|Story|A whole lake on plain files|format: files is refused today|S14
-AUD|Bug|Audit events recorded while the server stops can be missing|Stop order of the scheduler, connectors and audit store|S14
-AP-EXT|Task|Reference comments for 16 public API members|Hand-over and hot-memory types|S14
-MSDK|Story|The SDK carries Drishti Risk|Banking builds without a separate Risk install|S14
-ENT|Story|Access rules for market risk evaluated in one place|One rule set for every risk engine|S14
-OPS|Bug|A lake whose format differs from its tables answers empty|Health, doctor and start-up should say it loudly|S14
+A='''LAKE|Story|A whole lake on plain files|format: files is refused today|Later
+AUD|Bug|Audit events recorded while the server stops can be missing|Stop order of the scheduler, connectors and audit store|Later
+MSDK|Story|The SDK carries Drishti Risk|Banking builds without a separate Risk install|Later
+ENT|Story|Access rules for market risk evaluated in one place|Node limits applied inside the market-risk engine; another desk's node answers as an unknown node|S14
+OPS|Bug|A lake whose format differs from its tables answers empty|Health, doctor and start-up should say it loudly|Later
 OPS|Story|Data quality checks that warn or hold a load|Quality engine; a bad load never reaches the figures|S14
 ALERT|Story|One lifecycle for every data issue|Open, owned, resolved; chips on the affected figures|S14
-AI|Story|Verified questions|Trusted answers for Ask|S14
-EXPL|Story|Explain expected shortfall per measure|ES card actions of its own|S14
-EMB|Task|Design of Drishti Events, a standalone events server|For applications on different origins; settles the overlap with the live channel|S14
+AI|Story|Verified questions|Trusted answers for Ask|S15
+EXPL|Story|Explain expected shortfall per measure|ES card actions of its own|S15
 EL-SHELL|Story|Stable contract for host applications|Data, events, theme, identity, actions and storage|S14 or later
-EL-DOC|Story|Review of Elements against leading libraries|Licence, install path, upgrade promise, security reports|S14 or later
-EL-DOC|Story|Accessibility report with every Elements release||S14 or later
+EL-DOC|Story|Review of Elements against leading libraries|Licence, install path, upgrade promise, security reports|S14
+EL-DOC|Story|Accessibility report with every Elements release||S14
 RA-STUD|Story|Plain-words difference between two Sutras|For reviews and AI edits|S14 or later
 RA-STUD|Story|Impact check when a column is renamed|List every Sutra that breaks and offer the fix|S14 or later
 EL-CHART|Story|Notes on a figure or chart point|Author and date, carried into exports|S14 or later
@@ -44,10 +42,10 @@ SEC|Task|Security test campaign||S18 or later
 CALC|Task|Review of Python worker isolation||S18 or later
 THEME|Story|French and other languages|A language toggle per person; English and French first|Later
 AUTH|Story|Administration data on PostgreSQL|Users, roles, audit and saved views; copy tool and backup guide|Later
-EMB|Story|Drishti Events server, first version|One node: sign-in, topic rules, allowed origins, last value, short replay|After the S14 design
+EMB|Story|Drishti Events server, first version|One node: sign-in, topic rules, allowed origins, last value, short replay|S15
 EMB|Story|FDC3 support|Pick an instrument in one application and others follow|Later
 EMB|Story|Drishti Events across several nodes|Optional Kafka or Redis connector|Later
-EL-DOC|Story|Kits for React, Angular, Vue, Jupyter, Office and Teams||Later
+EL-DOC|Story|Kits for React, Angular, Vue, Jupyter, Office and Teams|React, Angular and Vue kits are planned for S14; the Jupyter, Office and Teams kits remain|Later
 RA-STUD|Story|Cost shown before a screen runs||Later
 RA-STUD|Story|Record and replay of a screen with its data|Masked data stays masked|Later
 FRTB|Story|Full FRTB engine|Internal models: ES by liquidity horizon, P&L attribution, non-modellable factors|Later
@@ -65,4 +63,17 @@ AUD|Task|Audit store ordering under load||Later
 RU-PKG|Task|Ship the canvas scripts inside the Rūpaka package||Later
 RU-REP|Story|Link from a trade id in a report to the terminal||Later
 MSDK|Story|Module pages import Elements by name||Later
-MSDK|Story|Ask any engine output from the command line||Later'''
+MSDK|Story|Ask any engine output from the command line||Later
+EL-CORE|Story|Elements maths libraries (preview)|Statistics, linear algebra, numerics and finance helpers in the browser for previews, checked against the server maths with shared test vectors|S14
+EL-DOC|Story|Elements docs site with versioned documents|Earlier versions with a picker and a banner, on the repository's own pages address|S14
+EL-DOC|Story|Sign and verify commands for Elements zips|For your own builds; official releases are checked with SHA256SUMS.txt|S14
+EL-DOC|Story|Typed framework kits for every Elements custom element|React, Vue, Angular and Svelte; marked stable in 5.0.0|S14
+EL-GRID|Story|Header components and host menu items in the framework kits|A host's own header renderer and grid menu items from any framework|S14
+EL-INP|Story|New value inputs|Number stepper, slider, masked text, tags, accordion and wizard; what-if controls use the shared slider and number input|S14
+EL-CORE|Task|Elements 5.0.0: the grid's own option names|Earlier names work and warn until 6.0; the compatibility adapter is removed|S14
+EL-CORE|Task|Elements proof on Chromium and Firefox|Right-to-left, high contrast, translated labels, phone width|S14
+CALC|Story|One shared columnar reader for Python engines|Columns read from the files the host writes; SA-CVA converted as proof with the same figures|S14
+CALC|Story|Python engines read hot data in place|One route to a hot date's file; several dates read in place|S14
+RU-REP|Bug|A report card can stay empty after Reset|The answer of a superseded run is painted over the newer one (DRS-9083); reload or Retry|S14
+VAR|Bug|First answer of a one-million-position VaR date can take more than 15 seconds|On a loaded machine; the figure is the same|Later
+THEME|Story|Hindi language labels for Elements|Machine-prepared sample; further work is paused|Paused'''
