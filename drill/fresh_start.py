@@ -480,7 +480,7 @@ class Run:
         run("pymod-no-jdk-tools", ["bash", "-c", "for t in javac mvn jar; do command -v $t && exit 1; done; [ -z \"$JAVA_HOME\" ] && java -version"], self.home)
         run("pymod-refresh-check", [self.py, "modules/sa_cva_py/tools/refresh_engines.py", "--check"], mods)
         run("pymod-pack", ["java", "-jar", jar, "module", "pack", "modules/sa_cva_py", "--out", "dist"], mods)
-        dmod = mods / "dist" / "sa_cva_py-0.2.0.dmod"
+        dmod = sorted((mods / "dist").glob("sa_cva_py-*.dmod"))[-1]                     # the version the module's manifest names
         run("pymod-kit", ["java", "-jar", jar, "module", "kit", dmod, "--cases", "modules/sa_cva_py/tests/kit"], mods)
         run("pymod-verify", ["java", "-jar", jar, "module", "verify", dmod, "--conformance", "--project", "modules/sa_cva_py"], mods)
         port = self.server + 7
@@ -522,6 +522,38 @@ class Run:
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
             log.close()
+        self.python_modules_together(mods, jar, no_jdk)
+
+    def python_modules_together(self, mods: Path, jar: Path, env: dict) -> None:
+        """Every Python module of the catalogue packed and installed together on the framework, started with the demo and asked by doctor --acceptance
+        with the token secret: each module's declared checks, and the platform's own (every pack loaded, no field two modules claim apart, every
+        module connector running, no critical source-down alert for one, a record of each module kind). The packages leave the framework after."""
+        text = (mods / "catalogue.yaml").read_text(encoding="utf-8")
+        ids = [m for m in re.findall(r"\{id: ([a-z0-9_]+),[^}\n]*\blanguage: python\b", text) if not re.search(rf"\{{id: {m},[^}}\n]*state: planned", text)]
+        if not ids:
+            raise Stop("pymods-together: the catalogue names no Python module")
+        for m in list(ids):                                              # and the modules they require (energy_analytics_py needs energy_markets)
+            need = re.search(rf"\{{id: {m},[^}}\n]*\brequires: \[([^\]]*)\]", text)
+            ids += [r.strip() for r in (need[1].split(",") if need else []) if r.strip() and r.strip() not in ids]
+        out = mods / "dist-together"
+        shutil.rmtree(out, ignore_errors=True)
+        for m in ids:
+            self.step(f"pymods-pack-{m}", ["java", "-jar", jar, "module", "pack", f"modules/{m}", "--out", out], mods, env)
+        into = self.fw / "modules"
+        before = {f.name for f in into.glob("*")} if into.is_dir() else set()
+        self.step("pymods-install", ["java", "-jar", jar, "module", "install", out, "--into", into], mods, env)
+        sys.path.insert(0, str(self.fw / "tools" / "launch"))
+        import devsecrets
+        run = {**env, "DRISHTI_TOKEN_SECRET": devsecrets.DEV["DRISHTI_TOKEN_SECRET"]}
+        try:
+            self.up = (self.drishti("stop", "all"), run)
+            self.step("pymods-start", self.drishti("start", "all", "--demo"), self.fw, run)
+            self.doctor("pymods-acceptance", "", run)
+            self.stop("pymods-stop")
+        finally:
+            for f in into.glob("*"):
+                if f.name not in before:
+                    shutil.rmtree(f) if f.is_dir() else f.unlink()
 
     def banking(self, cluster: bool = True) -> None:
         top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")
