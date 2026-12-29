@@ -18,6 +18,9 @@ from an argument, `DRISHTI_RELEASE_<NAME>`, or the settings file (`release.ini`,
 The **clean room** is `drill/fresh_start.py`: the zip unpacked on a new user home inside a sandbox with no network, built and started by the commands
 of the START_HERE guide, with a Maven folder (`m2_seed`) that holds third-party files only. It is copied without `com/ash`, so no jar of ours is
 there, and no company mirror is configured. Linux only (util-linux `unshare`, `setpriv`).
+It also packs every Python module of the catalogue (and the modules they require), installs them together on the framework, starts it and runs
+`doctor --acceptance` with the token secret: each module's declared checks and the platform's own (every pack loaded, module connectors running, no
+critical `source-down` alert, a record of each module kind).
 
 Every run appends **one line** to the journal file (`journal`, default `<work>/release-journal.log`):
 `date | command | release | rc=N | list <digest> | summary`. `publish` reads it to refuse a list that has no green dry run.

@@ -26,6 +26,9 @@ for u in /api/v1/bi/workspaces /api/v1/rupaka/reports /m/rupaka/api/anything; do
   code=$(curl -s -o "$PL/p1b-prefix.out" -w '%{http_code}' -m 20 -H "$TOKH" "$S$u"); body=$(head -c 400 "$PL/p1b-prefix.out" | tr '\n' ' ')
   say INFO "$u -> $code $body"; if [ "$code" = 404 ] || echo "$body" | grep -q "DRS-"; then say OK "$u -> $code (module not installed: absent, not a fault)"; else say FAIL "$u -> $code"; RED=1; fi
 done
+# the platform after the start (doctor --acceptance; the token secret is set): every pack loaded, every connector of a loaded module running,
+# no critical source-down alert for one, a record of each module kind, and every check the modules declare
+chk "acceptance and platform state (packs, module connectors, source-down alerts, a record per module kind)" python3 tools/drishti.py --settings "$E/dev.ini" doctor --acceptance --server "$S" --console "http://127.0.0.1:$C"
 # condition (c): /admin/tokens signed in as the dev admin: 200, no Sutra or RCH error
 CJ=$PL/p1b-cookies.txt; : > "$CJ"
 curl -s -m 60 -c "$CJ" -b "$CJ" -o /dev/null -L --data-urlencode "user=drishti-dev-admin" --data-urlencode "password=drishti-dev-admin123" --data-urlencode "next=/t" "http://127.0.0.1:$C/login"
