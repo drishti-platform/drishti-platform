@@ -25,4 +25,10 @@ Power BI
 Tableau
 Qlik
 Looker
+Metabase
+ThoughtSpot
+MicroStrategy
+Spotfire
+Sisense
+DAX
 allow: tools/jira/ids.json   # the permanent Jira ids, keyed by the titles of released stories (never renamed)
