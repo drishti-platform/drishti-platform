@@ -178,7 +178,7 @@ def plan(cfg: dict, release: str, assets: Path | None, known: Path | None = None
     add(f"SHA256SUMS.txt over {len(files)} assets" + ("" if files else " (no --assets folder: nothing to checksum, execute would refuse)"), write=False)
     existing, others = find_index_release(gh_get, release)
     if gh_get(f"repos/{INDEX}/git/ref/tags/{release}") is None:
-        add(f"the index tag {release} does not exist yet: cut it first (owner OK + Fable gate)", write=False)
+        add(f"the index tag {release} does not exist yet: cut it first (owner OK + the release gate)", write=False)
     names = list(files) + (["SHA256SUMS.txt"] if files else [])
     title = f"Drishti Platform {release}"
     body, source = compose_body(generated, known.read_text(encoding="utf-8") if known else None, (existing or {}).get("body"))
@@ -418,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--assets", type=Path, help="the folder of built assets (everything zip, framework zip, wheels)")
     p.add_argument("--work", type=Path, help="where --execute writes SHA256SUMS.txt and the notes files")
     p.add_argument("--known-limitations", type=Path, help="the Known limitations block of the page (default: release-<release>/known-limitations.md above --work or --assets)")
-    p.add_argument("--execute", action="store_true", help="really change GitHub (never by default; the owner's OK and the Fable gate come first)")
+    p.add_argument("--execute", action="store_true", help="really change GitHub (never by default; the owner's OK and the release gate come first)")
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
