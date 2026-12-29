@@ -62,7 +62,7 @@ def _env(s: Settings, release: str) -> dict:
     return env
 
 
-def release_script(s: Settings, shas: str, cut: str | None, release: str, execute: bool, out: Path, gates: list[str], log: Path) -> int:
+def release_script(s: Settings, shas: str, cut: str | None, release: str, execute: bool, out: Path, gates: list[str], log: Path, extra: dict | None = None) -> int:
     cmd = ["bash", str(Path(s.index) / "drill" / "release-i12.sh"), "--shas", shas, "--out", str(out)]
     if cut:
         cmd += ["--cut", cut]
@@ -70,6 +70,7 @@ def release_script(s: Settings, shas: str, cut: str | None, release: str, execut
     env = _env(s, release)
     for g in gates:
         env[g] = "1"
+    env.update(extra or {})
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "w", encoding="utf-8") as f:
         return subprocess.run(cmd, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
@@ -97,7 +98,9 @@ def dry_run(s: Settings, shas: str, cut: str | None, release: str, say=print) ->
 
 
 def publish(s: Settings, shas: str, cut: str | None, release: str, gates: list[str], known_limitations: str | None, say=print) -> int:
-    """The publication: only with every gate named, only for the commits of the last green dry run, only when no branch head moved."""
+    """The publication: only with every gate named, only for the commits of the last green dry run, only when no branch head moved.
+    The Known limitations block (known_limitations, default known-limitations.md beside the work folder: release-<release>/) goes to
+    publish_release.py, which writes it into the page body on every run; a rerun resumes and never erases it."""
     missing = [g for g in GATES if g not in gates]
     if missing:
         raise ReleaseError("publish needs every gate named with --gate: missing " + ", ".join(missing))
@@ -108,15 +111,11 @@ def publish(s: Settings, shas: str, cut: str | None, release: str, gates: list[s
         raise ReleaseError(problems[0])
     out = s.work_dir / f"release-{release}-exec"
     log = s.work_dir / "logs" / f"release-{release}-exec.log"
-    rc = release_script(s, shas, cut, release, True, out, gates, log)
-    if rc == 0 and known_limitations:
-        org = f"{s.organisation}/drishti-platform"
-        body = subprocess.run(["gh", "release", "view", release, "-R", org, "--json", "body", "-q", ".body"], capture_output=True, text=True).stdout
-        if "\n## Known limitations" not in "\n" + body:
-            new = s.work_dir / "logs" / f"{release}-body.md"
-            new.write_text(body.rstrip() + "\n\n" + Path(known_limitations).read_text(encoding="utf-8"), encoding="utf-8")
-            if subprocess.run(["gh", "release", "edit", release, "-R", org, "--notes-file", str(new)]).returncode:
-                rc = 2
+    kl = Path(known_limitations).expanduser() if known_limitations else s.work_dir.parent / "known-limitations.md"
+    if known_limitations and not kl.is_file():
+        raise ReleaseError(f"--known-limitations {kl} does not exist")
+    rc = release_script(s, shas, cut, release, True, out, gates, log, {"KNOWN_LIMITATIONS": str(kl)} if kl.is_file() else {})
+    say(f"Known limitations: {kl if kl.is_file() else 'no file (' + str(kl) + '): the block on the page, if any, is kept'}")
     journal(s, "publish", release, rc, shas, first_stop(log))
     return rc
 

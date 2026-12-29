@@ -320,6 +320,8 @@ def console_row(env: dict, root: Path) -> tuple[str, bool, str]:
     sdk, lake, lake_version = (r.stdout.splitlines() + ["", "", ""])[:3]
     bad, v = [], {f: pin(fw / "lib" / f).get("version", "") for f, _ in PINNED}
     wheel_file = fw / "lib" / "wheels" / f"drishti_client-{v['api-wheel.pin']}-py3-none-any.whl"
+    if not wheel_file.is_file():
+        return name, False, f"{wheel_file} is missing: place the pinned wheel (lib/api-wheel.pin pins {v['api-wheel.pin'] or 'no version'}); drishti_sdk now comes from {sdk or 'nowhere'}"
     how = "the pinned wheel"
     if not Path(sdk).is_relative_to(wheel_file):
         how = f"the files of the pinned wheel {v['api-wheel.pin']}, byte for byte"
@@ -467,13 +469,28 @@ def machine_rows(env: dict, start: bool, run: Path | None = None) -> list[tuple[
     return rows
 
 
+def judged(name: str, fn, *args) -> list[tuple[str, bool, str]]:
+    """The rows of one check; a check that breaks (a missing file, an unreadable answer) is one FAIL row naming the error, and the other checks still run."""
+    try:
+        got = fn(*args)
+    except Exception as e:                                       # noqa: BLE001 - every error becomes a row: the preflight never ends in a traceback
+        return [(name, False, f"not judged: {type(e).__name__}: {str(e)[:200]}")]
+    return [got] if isinstance(got, tuple) else list(got)
+
+
 def rows(release: str, root: Path | None = None, start: bool = False, built: bool = False, environ: dict | None = None, run: Path | None = None) -> list[tuple[str, bool, str]]:
     env, why = load_env(release, environ)
     if not env:
         return [("drill environment", False, why)]
     root = (root or Path(env["DRILL_ROOT"])).resolve()
     own = root == Path(env["DRILL_ROOT"]).resolve()            # the drill's own clones: their Maven repository is judged too
-    return [("drill environment", True, env["DRILL_SITE_ENV"]), *env_rows(env, root), *python_rows(env, root), console_row(env, root), *installed_rows(env, root), *(m2_rows(env, root) if own else version_rows(root, None)), *(built_rows(env, root) if built else []), *machine_rows(env, start, run), *(quiet_rows(env, root) if start else [])]
+    checks = [("environment", env_rows, env, root), ("python", python_rows, env, root), ("our packages in a console process", console_row, env, root),
+              ("installed wheels", installed_rows, env, root), *([("drill m2", m2_rows, env, root)] if own else [("versions", version_rows, root, None)]),
+              *([("built", built_rows, env, root)] if built else []), ("machine", machine_rows, env, start, run), *([("quiet machine", quiet_rows, env, root)] if start else [])]
+    out = [("drill environment", True, env["DRILL_SITE_ENV"])]
+    for name, fn, *args in checks:
+        out += judged(name, fn, *args)
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

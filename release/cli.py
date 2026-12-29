@@ -29,7 +29,7 @@ def main(argv=None) -> int:
         ap.add_argument("--" + k.replace("_", "-"), dest=k)
     ap.add_argument("--assets", help="after-publish: the folder for the downloaded assets (default: <work>/after-<release>)")
     ap.add_argument("--gate", action="append", default=[], help="publish: GATE_OK OWNER_OK DRILL_GREEN UPGRADE_PROOF_OK FRESH_INSTALL_OK, each named")
-    ap.add_argument("--known-limitations", help="publish: a file whose text is added to the page when the page has no Known limitations block")
+    ap.add_argument("--known-limitations", help="publish: the Known limitations block of the page, written on every run (default: known-limitations.md beside the work folder)")
     ap.add_argument("--patch-banking", action="store_true", help="the clean room checks the framework and Banking only")
     ap.add_argument("--no-clean-room", action="store_true")
     ap.add_argument("--branch", action="append", default=[], help="lists: DIR=BRANCH where a repository is not on the default branch")
