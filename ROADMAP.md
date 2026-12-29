@@ -29,8 +29,7 @@ Theme: every issue found in i12 closed, large VaR books fast, live pages and dat
      bars that cannot be clicked, inserting a library fragment in the Studio, a whole lake on plain files, audit events while
      the server stops, and the API members without a reference comment
    - installation: the module quickstart without extra settings; the Module SDK carries Drishti Risk
-   - VaR access: one rule on every route (rows that cannot be used are left out, counted and shown), limits inside the VaR
-     engine itself, and one access test grid (role × route × way out)
+   - VaR access: one rule on every route (rows that cannot be used are left out, counted and shown), and one access test grid (role × route × way out)
    - a lake whose format does not match its tables is reported clearly; a tool for the production profile's engine pins and
      certificates
 3. **Large VaR books, faster:** measure where the time of a one-million-position date goes, then single precision for the
@@ -41,14 +40,21 @@ Theme: every issue found in i12 closed, large VaR books fast, live pages and dat
 6. **Modules written entirely in Python (this sprint):** a module's engines are declared in its `module.yaml` and run from Python, with
    no Java build and no jar; the same install, switch-on and access rules as every other module.
 
+## s14: from 11 January 2027
+
+- **Drishti Elements 5:** the next major version of the screen libraries, taken up by the products that carry them. The sprint runs
+  until this is done.
+- **Drishti Events 0.1.0:** a standalone events server for the applications built on Elements: they tell each other what a person is
+  doing (a selection, a filter, a focus), never the data itself.
+- **Data quality:** checks from each data contract that warn or hold a date, one issue lifecycle and quality badges on screen.
+- **VaR access:** the node limits applied inside the market-risk engine.
+- **Python modules:** one columnar reader in the Python SDK.
+
 ## Later sprints (outline)
 
-- **Drishti Events (design in the next sprint, s14):** a standalone events server for the applications built on Elements; the design
-  comes first, the build is planned after it.
 - **Rust modules (later):** the same module contract for engines written in Rust, loaded as native libraries.
-- **s14 (11–22 January 2027):** trust: a quality engine that warns or holds a date, one issue lifecycle, quality badges on
-  screen; actions per measure on the VaR and ES cards.
-- **s15 (25 January – 5 February 2027):** compare: reconcile with tolerances and explain the difference; safe writes to S3.
+- **s15 (25 January – 5 February 2027):** compare: reconcile with tolerances and explain the difference; safe writes to S3; actions per measure on the VaR and ES
+  cards.
 - **s16–s17 (8 February – 5 March 2027):** scale-out per measure: VaR, FRTB, exposure and other engines on their own nodes,
   one console.
 - **s18 onwards (from 8 March 2027):** the Elements review and integration hooks; Spring Boot 4 and Jackson 3; time series
