@@ -4,7 +4,7 @@
 
   drill/on_reds.py <known file> <junit xml> [<junit xml> ...]
 
-rc 0: every report reads and holds a passed test, and no test is red but KNOWN, red with its own words. rc 1: anything else, one line each: another red test, the known one red with other words, an error
+rc 0: every report reads and holds a passed test, and no test is red but those of KNOWNS, each red with its own words. rc 1: anything else, one line each: another red test, the known one red with other words, an error
 at set-up, a report that is missing or does not read. The accepted red is written to <known file> (test, its words), which the end check (stages.py judge) names under a heading of its own; the file is
 empty when nothing is red. KNOWN is the Studio's fragment at a newer level than the report it is put into: a known issue of the i12 release notes (the lead, 2026-12-20). It is one test, not its file.
 """
@@ -14,6 +14,12 @@ from pathlib import Path
 
 KNOWN = ("test_rupaka_studio_browser", "test_an_author_finds_a_fragment_previews_and_inserts_it")
 WORDS = "RCH-2008: fragment core/data-table@1 is written for Rachana 1.8 and the Sutra that uses it for 1.7"
+#: S13 (Fable, 2026-12-29): after Reset a superseded run's cancellation (DRS-9083 "replaced by a newer selection") is painted on the trades card over the newer
+#: answer, so the card holds no value: a known limitation of the S13 release notes, fixed in S14. One test, only with the words of its wait for the card's value
+KNOWN_RESET = ("test_rupaka_reports_browser", "test_a_bookmark_and_reset_go_through_the_page_route_and_the_row_shows_the_servers_values")
+WORDS_RESET = 'waiting for locator("[data-visual=\\"trades\\"] :is(.bi-card-value, .dv-metric-value)")'
+#: every accepted red: (file, test) -> the words its report must hold
+KNOWNS = {KNOWN: WORDS, KNOWN_RESET: WORDS_RESET}
 
 
 def judge(reports: list[Path]) -> tuple[list[str], dict[str, str], str]:
@@ -34,8 +40,9 @@ def judge(reports: list[Path]) -> tuple[list[str], dict[str, str], str]:
             for x in (x for x in c if x.tag in ("failure", "error")):
                 red += 1
                 said = " ".join(((x.get("message") or "") + " " + (x.text or "")).split())
-                if x.tag == "failure" and ((c.get("classname") or "").rpartition(".")[2], c.get("name")) == KNOWN and WORDS in said:
-                    known[name] = WORDS
+                words = KNOWNS.get(((c.get("classname") or "").rpartition(".")[2], c.get("name")))
+                if x.tag == "failure" and words and words in said:
+                    known[name] = words
                 else:
                     bad.append(f"{name}: {x.tag}: {said[:300]}")
     return bad, known, f"{passed} passed, {red} red in {len(reports)} report(s)"
@@ -49,7 +56,7 @@ def main(argv: list[str]) -> int:
     for x in bad:
         print(f"   STOP {x}")
     for name, words in known.items():
-        print(f"   {'known red, not accepted beside the others' if bad else 'KNOWN RED, accepted for i12, not green'}: {name}: {words}")
+        print(f"   {'known red, not accepted beside the others' if bad else 'KNOWN RED, accepted, not green'}: {name}: {words}")
     if not bad:
         out.write_text("".join(f"{n}\t{w}\n" for n, w in known.items()), encoding="utf-8")
     return int(bool(bad))

@@ -46,8 +46,17 @@ def need_gb(left: list[str]) -> int:
     return max(LEAST_GB, FLOOR_GB + sum(LEAVES.get(x, 0) for x in left) + max([PEAK.get(x, 0) for x in left] or [0]))
 
 
+#: a test's own fixture, committed in its source and copied by its build: no server keeps it
+FIXTURES = (("src", "test"), ("target", "test-classes"))
+
+
+def fixture(at: str) -> bool:
+    parts = Path(at).parts
+    return any(parts[i:i + 2] == pair for pair in FIXTURES for i in range(len(parts) - 1))
+
+
 def kept(folders) -> list[Path]:
-    return sorted(Path(at, x) for f in folders if f and Path(f).is_dir() for at, _, files in os.walk(f) for x in files if x.endswith(KEPT))
+    return sorted(Path(at, x) for f in folders if f and Path(f).is_dir() for at, _, files in os.walk(f) if not fixture(at) for x in files if x.endswith(KEPT))
 
 
 def windows(logs: Path) -> list[tuple[float, float]]:

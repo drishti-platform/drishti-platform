@@ -19,5 +19,7 @@ fi
 if [ "${DRILL_FW_MODE:---full}" = --resume ]; then
   "$DRISHTI_PYTHON" "$(dirname "$(readlink -f "$0")")/../drill_ready.py" --only-api-javadoc --src "$DRILL_ROOT" --out "$PL/api-javadoc" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" > "$PL/api-javadoc.log" 2>&1 || { echo "== api Javadoc build FAILED (see $PL/api-javadoc.log)"; exit 1; }
 fi
+# the release's known reds of the gate's tools quick checks, with the figures it accepted (drishti tools/drillkit/known_checks.py)
+K="$(dirname "$(readlink -f "$0")")/../known-checks-$DRILL_RELEASE.txt"; [ -f "$K" ] && export DRILL_KNOWN_CHECKS="$K"
 read -ra MODE <<< "${DRILL_FW_MODE:---full}"
 exec tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer

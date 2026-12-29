@@ -14,12 +14,12 @@
         reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops.
         The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
         <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
-        app1 may end red and stand all the same (app1_open): every part passed when it last ran (the goldens alone afterwards; lake, console and browser whole on the final commits), but for its integration tests, whose only reds are the two of
-        APP1_TEST with the words APP1_WORDS (the test writes a settings file the server has to refuse), and the corrected class is green on the final commit of Banking, but for APP1_KNOWN with its
-        words (the owner's decision): that one is listed as known red.
+        app1 may end red and stand all the same (app1_open), read from its own run (DRILL_APP1_STATE): at its last build every part passed, but for its integration tests, whose
+        only red is APP1_KNOWN with its words (the owner's decision), counted against the part's own log; that one is listed as known red.
         A repository may move once between the legs for a correction that was decided to need one leg only: drill/moved-between-legs.tsv (repository, commit before, commit after, the leg that
         runs again, one changed file a line). The other legs stand when they ran on the commit before, the final one is the commit after, and what changed is exactly those files."""
 import json
+from datetime import datetime
 import os
 import re
 import subprocess
@@ -39,7 +39,7 @@ MOVED_HEADING = "Moved between the legs by decision (drill/moved-between-legs.ts
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
 APP1_KNOWN_HEADING = "Known red, not green (owner, 2026-12-20): a known limitation, handled in i13"
-APP1_HEADING = "app1: red in its own run, settled by name (the lead, 2026-12-20): the goldens passed in a run of their own, the test's own fault passed corrected on the final commit, but for the known red below"
+APP1_HEADING = "app1: red in its own run only for the known red below; every other part passed at its last build (its own journal, drill.env DRILL_APP1_STATE)"
 FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
 REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
@@ -181,13 +181,13 @@ def framework_open(base: Path, root: Path, row: dict | None) -> tuple[list[str],
     return [f"{'RED ' if g[0] == 'known red' else ''}{i}: {' | '.join(g)}" for i, g in good.items()], [i for i in left if i not in good]
 
 
-APP1_PARTS, APP1_LATER = ("preflight", "build", "pack", "install", "start", "goldens"), ("pack", "install", "lake", "console", "browser")
-APP1_TEST, APP1_WORDS = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest", "snapshot.hot: a whole number"
-#: the classes that ran by themselves on Banking's last pack, and the one thing that pack changes: the limit of a date's build, 600 seconds instead of 300 (owner, 2026-12-20)
-APP1_CLASSES = ("MarketRiskBuildTimeTest", "PackagedVarGoldenTest", "ExposureAccessEngineRouteTest", "VarSiteEngineFileTest", "ExposureUpgradedSiteTest")
-APP1_NUMBER = ("modules/banking/engines/market-risk.yaml", "${DRISHTI_MARKET_RISK_REQUEST_SECONDS:300}", "${DRISHTI_MARKET_RISK_REQUEST_SECONDS:600}")
-#: the one test that stays red when corrected, a known limitation by the owner's decision (its test date puts one book under two desks, which the engine refuses by design), only with these words
+#: every part of app1's own run (Banking's tools/drill.py), in order; each passed at the last build, but for the integration tests, whose only red may be APP1_KNOWN
+APP1_PARTS = ("preflight", "build", "pack", "install", "start", "goldens", "it", "lake", "console", "browser")
+APP1_TEST = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest"
+#: the one test that stays red, a known limitation by the owner's decision (its test date puts one book under two desks, which the engine refuses by design), only with these words
 APP1_KNOWN = (f"{APP1_TEST}.theShippedLimitLetsTheSameBuildEndAndItIsMadeOnce", "names its nodes by their own value (ids: leaf)")
+#: where app1's run keeps its evidence: the parts' journal and the integration tests' log in its state folder (drill.env DRILL_APP1_STATE), the reports in Banking's clone
+APP1_JOURNAL, APP1_IT_LOG, APP1_IT_REPORTS = "out/journal.jsonl", "out/it.log", "drishti-banking/tests/it/target/surefire-reports"
 
 
 def reports(folder: Path, names: str = "TEST-*.xml") -> dict[str, tuple[str, str]]:
@@ -200,99 +200,37 @@ def reports(folder: Path, names: str = "TEST-*.xml") -> dict[str, tuple[str, str
     return out
 
 
-def one_number(repo: Path, a: str, b: str) -> bool:
-    """Between the two commits Banking's product differs in APP1_NUMBER alone; tests and documents may differ (the moves file names them one by one)."""
-    path, old, new = APP1_NUMBER
-    if [f for f in changed(repo, a, b, ALL) if f != path and not is_doc(f) and "/src/test/" not in f and not f.startswith("tests/")]:
-        return False
-    was, now = (git(repo, "show", f"{c}:{path}").stdout for c in (a, b))
-    return was.count(old) == 1 and now == was.replace(old, new)
-
-
-#: the two browser tests that stay red in i12, known limitations (the lead, 2026-12-20), each only with these words of its report: the label of a masked name (no name reaches the reader), and
-#: the drill-down from a year to its quarters (the server refuses it, as i11.3 did)
-_CROSS = "tests.console.test_rupaka_reports_cross_browser."
-APP1_BROWSER_KNOWN = {_CROSS + "test_an_analyst_sees_the_masked_name_as_dots_and_the_report_says_it_is_masked": "assert ['\u2013'] == ['Restricted']",
-                      _CROSS + "test_the_ladder_drills_from_year_to_quarter_and_the_legs_matrix_has_totals": "Page.wait_for_function: Timeout 30000ms exceeded"}
-
-
-def junit_file(f: Path) -> dict[str, tuple[str, str]]:
-    """The tests of one JUnit report: class.method -> (passed, red or skipped; a red one's words); {} without the file."""
-    return reports(f.parent, f.name) if f.is_file() else {}
-
-
-def console_tests_only(repo: Path, a: str, b: str) -> bool:
-    """From a to b only documents and the console's own tests changed: nothing a Java class or a package reads."""
-    if not a or not b or git(repo, "cat-file", "-e", f"{a}^{{commit}}").returncode:
-        return False
-    return all(is_doc(f) or f.startswith("tests/console/") for f in changed(repo, a, b, ALL))
-
-
-def app1_open(base: Path, root: Path, row: dict, final: dict[str, str], docs_ok: bool) -> tuple[list[str], list[str], list[str]]:
-    """What a red app1 has open: (the reds settled by name, the known red, the items nobody settled). Its evidence is in <base>/apps/proof-legs: app1-parts.jsonl (the journal of its parts), app1-it (the
-    reports of the integration tests and their log), app1-classes (the reports of the corrected class, and `commit`: the commit of Banking it ran on). Its lake, console and browser parts ran whole after the legs, on the final commits: app1-final.jsonl (their
-    journal), app1-final.commits (every clone's commit, the same before and after) and app1-final.console.xml / .browser.xml (their tests: none red)."""
-    at, banking = base / "apps/proof-legs", final.get("drishti-banking", "")
-    if row["bad"] or not (at / "app1-parts.jsonl").is_file() or not (at / "app1-it/it.log").is_file():
-        return [], [], ["its parts' journal or its integration tests' reports are not there"]
-    lines = [json.loads(x) for x in (at / "app1-parts.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-    key = [x for x in lines if x["part"] == "build"][-1]["key"] if any(x["part"] == "build" for x in lines) else ""
-    part = {x["part"]: x["outcome"] for x in lines if x["key"] == key}
-    open_ = [f"part {p}: {part.get(p, 'not run')}" for p in APP1_PARTS if part.get(p) != "passed"]
-    good, known = [], []
-    later, where = at / "app1-final.jsonl", at / "app1-final.commits"
-    if later.is_file() and where.is_file():
-        rows = [json.loads(x) for x in later.read_text(encoding="utf-8").splitlines() if x.strip()]
-        rows = [x for x in rows if x["key"] == rows[-1]["key"]]                    # the last build's lines: drill.py puts the lake before each part that reads it, so a part may stand twice
-        got = {x["part"]: x["outcome"] for x in rows}
-        red_in = {p for p in ("console", "browser") if any(o == "red" for o, _ in junit_file(at / f"app1-final.{p}.xml").values())}
-        open_ += [f"part {p} on the final commits: {got.get(p, 'not run')}" for p in APP1_LATER if got.get(p) != "passed" and not (got.get(p) == "failed" and p in red_in)]   # its red tests are judged below, one by one
-        code, docs = moved(root, {"commits": json.loads(where.read_text(encoding="utf-8"))}, "app1", final)
-        open_ += [f"its console and browser parts ran on other commits: {x}" for x in code + ([] if docs_ok else docs)]
-        for p in ("console", "browser"):
-            tests, again = (junit_file(at / f"app1-final.{p}{x}.xml") for x in ("", ".again"))
-            if not tests or not set(again) <= set(tests):
-                open_.append(f"part {p} on the final commits: {'no tests in its report' if not tests else 'its repeat holds tests the whole run did not have'}")
-            if p == "browser" and again:                             # the files with a red test, whole, on the final commits (their tests were corrected)
-                files = {t.rpartition(".")[0] for t, (o, _) in tests.items() if o == "red"}
-                open_ += [f"part browser: {t} is missing in the repeat of its file" for t in tests if t.rpartition(".")[0] in files and t not in again]
-                at2 = at / "app1-final.browser.again.commits"
-                code, docs = moved(root, {"commits": json.loads(at2.read_text(encoding="utf-8")) if at2.is_file() else {}}, "app1", final, decisions_count=False)
-                open_ += [f"the repeat of the browser files ran on other commits: {x}" for x in code + ([] if docs_ok else docs)]
-            for t, (o, words) in {**tests, **again}.items():
-                if o == "red" and p == "browser" and t in APP1_BROWSER_KNOWN and APP1_BROWSER_KNOWN[t] in words:
-                    known.append(f"RED {t}: {APP1_BROWSER_KNOWN[t]}")
-                elif o == "red" or (tests.get(t, ("",))[0] == "red" and o != "passed"):
-                    open_.append(f"part {p} on the final commits: red: {t}")
-                elif tests.get(t, ("",))[0] == "red":
-                    good.append(f"{p} part: {t} red in the whole run, green again")
-    else:
-        open_.append("its lake, console and browser parts on the final commits: not run")
-    ran, again = reports(at / "app1-it"), reports(at / "app1-classes")
+def app1_open(root: Path, state: Path | None) -> tuple[list[str], list[str], list[str]]:
+    """What a red app1 has open, read from its own run, never from a hand record: (the parts settled, the known red, the items nobody settled).
+    The parts' journal (<state>/out/journal.jsonl, Banking's tools/drill.py) names each part's outcome per build key: at the last build every part of APP1_PARTS
+    passed, but for the integration tests, which may fail only on APP1_KNOWN with its words; their reports (Banking's tests/it/target/surefire-reports) are what
+    the last summary line of <state>/out/it.log counts, none skipped. The key names the Banking build, so a part resumed later stands on the same package."""
+    journal = state / APP1_JOURNAL if state else None
+    log, folder = (state / APP1_IT_LOG if state else None), root / APP1_IT_REPORTS
+    if not journal or not journal.is_file() or not log.is_file() or not folder.is_dir():
+        return [], [], [f"its parts' journal or its integration tests' reports are not there (DRILL_APP1_STATE {state}, {folder})"]
+    lines = [json.loads(x) for x in journal.read_text(encoding="utf-8").splitlines() if x.strip()]
+    builds = [x["key"] for x in lines if x["part"] == "build"]
+    if not builds:
+        return [], [], ["its parts' journal holds no build"]
+    got = {x["part"]: x["outcome"] for x in lines if x["key"] == builds[-1]}
+    open_ = [f"part {p}: {got.get(p, 'not run')}" for p in APP1_PARTS if p != "it" and got.get(p) != "passed"]
+    good = [f"part {p}: passed at build {builds[-1]}" for p in APP1_PARTS if p != "it" and got.get(p) == "passed"]
+    its = [x for x in lines if x["part"] == "it" and x["key"] == builds[-1]]
+    if not its:
+        return good, [], open_ + ["part it: not run at the last build"]
+    # the folder also holds the goldens part's reports: only those the last run of the part wrote count (its end minus its seconds, a minute's grace)
+    since = datetime.fromisoformat(its[-1]["at"]).timestamp() - its[-1].get("seconds", 0) - 60
+    ran = {t: v for f in sorted(folder.glob("TEST-*.xml")) if f.stat().st_mtime >= since for t, v in reports(folder, f.name).items()}
     reds = {t: words for t, (o, words) in ran.items() if o == "red"}
-    total = re.findall(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)$", (at / "app1-it/it.log").read_text(encoding="utf-8"), re.M)
+    total = re.findall(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)$", log.read_text(encoding="utf-8", errors="replace"), re.M)
     if not total or int(total[-1][0]) != len(ran) or int(total[-1][1]) + int(total[-1][2]) != len(reds):
         open_.append(f"the integration tests' reports ({len(ran)} tests, {len(reds)} red) are not what their log counts ({total[-1] if total else 'nothing'})")
-    if part.get("it") != "passed" and not reds:
-        open_.append("the integration tests are red without a red test")
     open_ += [f"skipped: {t}" for t, (o, _) in ran.items() if o == "skipped"]
-    sha = (at / "app1-classes/commit").read_text(encoding="utf-8").strip() if (at / "app1-classes/commit").is_file() else ""
-    start = row["commits"].get("drishti-banking", "")
-    if not start or not banking or not one_number(root / "drishti-banking", start, banking):
-        open_.append(f"drishti-banking {start[:10]}..{banking[:10]}: the product changes more, or other, than {APP1_NUMBER[2]}")
-    else:
-        good.append(f"drishti-banking {start[:10]} -> {banking[:10]}: the product changes one number, {APP1_NUMBER[1]} -> {APP1_NUMBER[2]} in {APP1_NUMBER[0]}")
-    have = {t.rpartition(".")[0].rpartition(".")[2] for t in again}
-    open_ += [f"class {c} did not run by itself on drishti-banking {banking[:10]}" for c in APP1_CLASSES if c not in have]
-    still = {t: words for t, (o, words) in again.items() if o != "passed"}             # the corrected run: every test of the class green, but for the known one with its words
-    late = [f"RED {t}: {APP1_KNOWN[1]}" for t, words in still.items() if t == APP1_KNOWN[0] and again[t][0] == "red" and APP1_KNOWN[1] in words]
-    known += late
-    whole = console_tests_only(root / "drishti-banking", sha, banking) and len(late) == len(still) and {t for t in ran if t.startswith(APP1_TEST + ".")} <= set(again)
-    for t, words in reds.items():
-        if t.rpartition(".")[0] == APP1_TEST and APP1_WORDS in words and whole:
-            good += [f"{t}: {APP1_WORDS}; green corrected on drishti-banking {sha[:10]}"] if t not in still else []
-        else:
-            open_.append(f"red: {t}")
+    known = [f"RED {t}: {APP1_KNOWN[1]}" for t, words in reds.items() if t == APP1_KNOWN[0] and APP1_KNOWN[1] in words]
+    open_ += [f"red: {t}" for t, words in reds.items() if not (t == APP1_KNOWN[0] and APP1_KNOWN[1] in words)]
+    if got.get("it") != "passed" and not reds:
+        open_.append(f"part it: {got.get('it', 'not run')} without a red test")
     return good, known, open_
 
 
@@ -314,7 +252,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             red = 1
     stores = by_store(base, rows)
     known, refused = [], ""
-    app1, app1_known, app1_left = app1_open(base, root, last["app1"], final, docs_ok) if last.get("app1", {}).get("rc") else ([], [], [])
+    state = Path(os.environ["DRILL_APP1_STATE"]) if os.environ.get("DRILL_APP1_STATE") else None
+    app1, app1_known, app1_left = app1_open(root, state) if last.get("app1", {}).get("rc") else ([], [], [])
     for name, leg, row in [(x, x, last.get(x)) for x in LEGS if x != "stores"] + [(f"stores/{x}", "stores", stores.get(x)) for x in (*BLOCKING, *KNOWN)]:
         by_name = name == "app1" and row and row["rc"] != 0 and not app1_left
         code, docs = moved(root, row, leg, final) if row and (row["rc"] == 0 or by_name) else ([], [])

@@ -550,6 +550,11 @@ def test_an_engine_image_or_a_hot_file_from_before_the_drill_is_refused_before_t
     assert not ok and "1 folder(s)" in why and str(at) in why and (at / "ccr-book_all-00ff.kept").exists()      # named, never deleted
     (at / "ccr-book_all-00ff.kept").rename(state / "x" / "data" / "arrowday1-00ff.hot")
     assert not preflight.kept_row(env)[1]
+    (state / "x" / "data" / "arrowday1-00ff.hot").unlink()
+    for fixture in ("src/test/resources/intraday", "target/test-classes/intraday"):      # a test's committed fixture and its build copy: no server kept them
+        (state / "risk" / "java" / fixture).mkdir(parents=True)
+        (state / "risk" / "java" / fixture / "book-0.2.8.kept").write_text("x")
+    assert preflight.kept_row(env)[1:] == (True, "none in 2 folders")
     assert "rows.append(kept_row(env, run))" in (ROOT / "drill" / "preflight.py").read_text(encoding="utf-8").split("    if start:")[1].split("disk =")[0]
 
 
@@ -629,3 +634,14 @@ def test_a_library_without_one_test_report_is_red(tmp_path):
     (tmp_path / "drishti-lake" / "java").mkdir(parents=True)
     r = subprocess.run([sys.executable, str(ROOT / "drill" / "lib_skips.py"), str(tmp_path / "drishti-lake")], capture_output=True, text=True)
     assert r.returncode == 1 and "no test report" in r.stdout
+
+
+def test_the_framework_leg_names_the_release_s_known_checks_and_they_pin_their_figures():
+    """S13 (Fable 2026-12-28): G20 is accepted at the framework gate only through drill/known-checks-<release>.txt, its tests listed and its figures pinned."""
+    leg = (ROOT / "drill" / "legs" / "framework.sh").read_text(encoding="utf-8")
+    assert 'known-checks-$DRILL_RELEASE.txt' in leg and "export DRILL_KNOWN_CHECKS" in leg
+    for known in (ROOT / "drill").glob("known-checks-*.txt"):
+        lines = [x for x in known.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+        ids = [x.split("|")[0].strip() for x in lines if not x.startswith("must ")]
+        assert ids and all("::test_" in i for i in ids), known.name
+        assert {i.split("::")[0] for i in ids} <= {x[5:].split("|")[0].strip() for x in lines if x.startswith("must ")}, f"{known.name}: a listed file without its figures"
