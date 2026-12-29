@@ -17,9 +17,9 @@ Ask your IT team to install these once, if they are not already there:
 - Step 3 needs the company network (it fetches the build tools once).
 - **At least 20 GB free** on the disk that holds the `drishti-platform` folder (the server checks before it builds its working files).
 
-**Two programs; the launcher groups say which program and which part.** IntelliJ IDEA runs the Java side: groups **IntelliJ-platform-build**
-(the platform build) and **IntelliJ-drishti-build / -run / -test** (Drishti). PyCharm runs the Python side: groups **PyCharm-console-setup / -data / -run / -check** (the console
-and the demo data). IntelliJ IDEA may also list the PyCharm groups (or show them under "Unknown"): those are for PyCharm, ignore them there.
+**Two programs; the launcher groups say which program and which part.** IntelliJ IDEA builds the Java side: groups **IntelliJ-platform-build**
+(the platform build) and **IntelliJ-drishti-build / -run / -test** (Drishti: build, debug, test). PyCharm runs Drishti: groups **PyCharm-console-setup / -data / -run / -check** (setup,
+the demo data, the server, the console and the checks). IntelliJ IDEA may also list the PyCharm groups (or show them under "Unknown"): those are for PyCharm, ignore them there.
 
 ## 1. Download two files
 
@@ -84,10 +84,8 @@ everywhere below (and in PyCharm).
 
 ## 6. Start Drishti
 
-1. **The server (IntelliJ IDEA):** **File → Open**, choose `/Users/<you>/IdeaProjects/drishti-platform/drishti/pom.xml`, **Open as Project**, and choose
-   **New Window** when asked. Trust the project, pick the same Java 25 as in step 3, and wait for the progress bar. Choose
-   **Drishti: run server (demo)** (folder **IntelliJ-drishti-run**) at the top right and click **Run**.
-   *You should see* `Started DrishtiApplication` after a minute or so. Leave this window open.
+1. **The server (PyCharm):** choose **Drishti: run server (demo)** (folder **PyCharm-console-run**) at the top right and click **Run**.
+   *You should see* `Started DrishtiApplication` after a minute or so. Leave this window open. The server is the jar that step 3 built.
 2. **The console (PyCharm):** choose **Drishti: run console** (folder **PyCharm-console-run**) and click **Run**.
    *You should see* `Uvicorn running on http://0.0.0.0:17480`.
 3. The first time, macOS may ask whether Java and Python may accept incoming connections: click **Allow**.
@@ -103,7 +101,7 @@ everywhere below (and in PyCharm).
 
 ## To stop
 
-Click the red **Stop** square in PyCharm (the console) and in IntelliJ IDEA (the server).
+Click the red **Stop** squares of both Run windows in PyCharm (the console and the server).
 
 ## Without an IDE (the command line)
 
@@ -141,4 +139,4 @@ Setup's `[FAIL]` lines, the ones people meet most:
 
 Otherwise take a photo or screenshot of the whole window and send it to your Drishti contact. The step number above helps. More detail for
 technical readers: `IDE_GUIDE.md` (beside this file) and `drishti/docs/guides/IDE_GUIDE.md`. Running Drishti
-for real users on a server: `drishti/docs/guides/OPERATIONS_GUIDE.md`, section "Production deployment (Linux)". A machine with no IDE, step by step: `drishti/docs/DEPLOYMENT_AND_QA_GUIDE.md`; on Windows the numbered walkthrough `drishti/docs/WINDOWS_DEPLOYMENT_i10a.md` (PowerShell only, no `.exe`). The applications (Banking, Rupaka, Genomics) are installed on top by their own guides, in their own repositories.
+for real users on a server: `drishti/docs/guides/OPERATIONS_GUIDE.md`, section "Production deployment (Linux)". A machine with no IDE, step by step: `drishti/docs/DEPLOYMENT_AND_QA_GUIDE.md`; on Windows the numbered walkthrough `drishti/docs/WINDOWS_DEPLOYMENT.md` (PowerShell only, no `.exe`). The applications (Banking, Rupaka, Genomics) are installed on top by their own guides, in their own repositories.

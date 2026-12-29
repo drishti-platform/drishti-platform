@@ -110,7 +110,7 @@ Each repository is useful on its own and is released on its own. The versions th
 | [drishti-genui-sample](https://github.com/drishti-platform/drishti-genui-sample) | Drishti GenUI: a standalone FastAPI sample that turns a question into a live dashboard |
 | [drishti-publication](https://github.com/drishti-platform/drishti-publication) | decks, articles and posts (sources and built files); not a product, only mirrored, never built |
 
-`drishti-modules` is not part of a release row. `drishti-engine` (the engine API and kit) is retired: its contents live in
+`drishti-modules` and `drishti-publication` have no version of their own: a release row names the tag (the release's name) put on their `main`. `drishti-engine` (the engine API and kit) is retired: its contents live in
 `drishti-api`. The Rachana fragment libraries are part of each Rachana release; `drishti-rachana-libraries` is an archived
 repository.
 
@@ -181,7 +181,7 @@ Every release and every patch has ONE page, `Drishti Platform <release>` on this
 `drishti-everything-<release>-source.zip` holding every live repository at the row's pins. The page is generated, never typed.
 
 1. The row in `platform.yaml` (`status: pending`) names a ref for every live repository (the `repos:` and `extras:` keys); `python check_release.py --organisation` compares the lists of live and archived repositories with GitHub; `python make_compatibility.py` (one table: frameworks, applications, catalogue, publication; `--profile <.github checkout>/profile/README.md` writes the organisation profile block); `pytest tests` green.
-2. The owner's OK and the Fable release gate, then the product tags. What is built for the release is built in this order: the server jar, the SDK (`build sdk --framework`), Rūpaka, Banking, Genomics, the other modules, then the zips. A package that uses the kernel's internals (Rūpaka, Banking) loads only on the one jar it was packed against, also when a later jar comes from the same commit: a new jar means every package again. `python check_packages.py --jar <home>/lib/drishti-server-exec.jar <folders with .dmod>` must print OK.
+2. The owner's OK and the release gate review, then the product tags. What is built for the release is built in this order: the server jar, the SDK (`build sdk --framework`), Rūpaka, Banking, Genomics, the other modules, then the zips. A package that uses the kernel's internals (Rūpaka, Banking) loads only on the one jar it was packed against, also when a later jar comes from the same commit: a new jar means every package again. `python check_packages.py --jar <home>/lib/drishti-server-exec.jar <folders with .dmod>` must print OK.
 3. `python make_bundle.py --release <r> --everything --parent <folder of clones> --out <assets>`, `python make_bundle.py --release <r>` (framework zip), `python make_wheels.py --target all`. The everything zip holds every live repository whole, this one included (folder `drishti-platform/`, from the same commit as the files at the top), and fails when one is missing from the row or the zip.
 4. `python make_release_page.py --release <r> --parent <folder> --sizes <assets>`: read the page once (its documents are one table row per document). The dry run of step 5 also lists the one generated first line "Superseded by <r>" that the previous release page gets (body only).
 5. `python publish_release.py --release <r> --assets <assets>` is a DRY RUN: read the command list; `--execute --work <folder>` changes GitHub (tags of modules and publication, product titles and footers, the index release last with `--latest`).
@@ -285,9 +285,10 @@ Every launcher sits in a visible `run-configs/` folder, in a group named **IDE-p
 | Group | Where | What |
 |---|---|---|
 | **IntelliJ-platform-build** | `drishti-platform` (IntelliJ IDEA) | `platform-clean-install`: the same build as `build_all.py` |
-| **IntelliJ-drishti-build / -run / -test** | `drishti` (IntelliJ IDEA) | build Drishti, run the server (demo, QA, samples), tests |
-| **PyCharm-console-setup / -data / -run / -check** | `drishti/drishti-console` (PyCharm) | setup, demo lakes and loading, the console, acceptance |
-| **IntelliJ- / PyCharm-tools, -rachana, -lake, -elements-...** | each product's folder | that product's build, run, test, check, install |
+| **IntelliJ-drishti-build / -run / -test** | `drishti` (IntelliJ IDEA) | build Drishti, debug the server (demo, QA, samples), tests |
+| **PyCharm-console-setup / -data / -run / -check** | `drishti/drishti-console` (PyCharm) | setup, demo lakes and loading, the server and the console, acceptance |
+| **PyCharm-platform-build / -test** | `drishti-platform` (PyCharm) | clone all, build all, make bundle, the index's tests |
+| **IntelliJ- / PyCharm-rachana, -lake, -elements-...** and **Tools** | each product's folder | that product's build, run, test, check, install |
 
 From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's launchers with their exact commands and
 `launchers --run "<name>"` runs one. VS Code: open `drishti-platform.code-workspace`. The full IDE walk-through is
@@ -307,8 +308,9 @@ and runs the tier-0 checks:
 | `python3 quick.py batch --build` / `--run` | `--build` makes the read-only batch set (`i11-batch/B<nn>`); `--run` starts, detached, every repository's `batch` entries on that set (one log per entry and `summary.tsv`; an entry whose needs are unmet is a failure) |
 | `python3 quick.py skips LOG...` | compares the skips of a `pytest -rs` log or JUnit file with the repository's `tools/skips-known.txt`; an unknown skip, or a skip for a missing file, pack or checkout, exits 1 |
 | `python3 quick.py metric --tier 0..3` | appends one measure line (3 = the release chain) |
+| `python3 quick.py report` | prints the measures and the batch set (`--since DAYS`, `--lane`, `--repository`, `--json`) |
 | `python3 drill/drill_ready.py --src <folder with one checkout per repository> --out <log folder>` | the pre-release check: the generated documents and PDFs current, the documents' commands and links, the pins and `-dev` labels, Sutra levels, the vendored trees and pack hashes, the Spring context boot and the guard tests ([drill/DRILL_READY.md](drill/DRILL_READY.md)) |
-| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--with-extras] [--dry]` | the release chain: the legs in `drill/legs/`, the environment in `drill/drill.env` (one JDK for every leg: JDK 25, or the one `DRILL_JAVA_HOME` names), one journal line per leg |
+| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]` | the release chain: the legs in `drill/legs/`, the environment in `drill/drill.env` (one JDK for every leg: JDK 25, or the one `DRILL_JAVA_HOME` names), one journal line per leg |
 | `python3 drill/preflight.py --release <name> [--root DIR] [--start] [--built]` | what the legs need, one line each, and exit 1 when one is missing: the JDK, every checkout and its variable, the pinned wheels and that Python imports our packages from them, bare `python3`, Tools and Rachana in the drill's Maven repository, the versions of our products in every pom, the MinIO binary, the ports, disk, memory and Docker. `drill_ready.py` and `drill/parallel.sh` run it first |
 | `python3 drill/wave0.py --release <name> --shas FILE --from DIR --m2-seed DIR [--jar FILE] [--dry-run] [--compile-libs]` | what the drill starts from: a clone per repository at the cut's commit, the engines' link, the Maven repository with third-party files only, both pinned wheels, Tools and Rachana built from their clones, then the preflight and the static gate (`drill/static_gate.py`: every generated file current, every static rule green, with the server jar of the cut, which must be proved to come from the same commit by the `.build.json` that the build writes beside it). `--compile-libs` also compiles every library, with no test run |
 | `python3 drill/cut.py trees\|flip\|check\|wheels\|redate\|later --parent DIR` | the version flip of a release from one table (`drill/cut-s13.toml`): worktrees on the cut's branch, every version, pin and manifest, the generators that need no JVM (the sizing workbook and capacity template, the test tags, `COMPATIBILITY.md`; every pending application row of `platform.yaml` pointed at the release key), separate commits for the versions, the generated documents and the landing lines; it stops before it writes when a file holds a version that the table doesn't know; `later` names the steps that need a build. It never pushes or tags |
@@ -330,7 +332,7 @@ Standard library only (Python 3.10 or later runs them); no bash, no `.exe`.
 |---|---|
 | `clone_all.py` | clones or updates every repository at a release's tags (`--release`), at a develop branch (`--develop [--branch B]`), as the whole organisation on main (`--mirror`) or for one application (`--application`); places `pom.xml`, `run-configs/` and the guides |
 | `build_all.py [--release R \| --develop \| --bundle DIR] [--skip-tests] [--repo-local]` | builds and installs in order (from an unzipped source zip with no option); on Windows trusts the Windows certificate store; Maven gets a space-free temporary folder |
-| `make_bundle.py --release R` (or `--application ID`, or `--everything`) | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders); `--everything`: every live repository of the organisation, this one included, RELEASE.yaml, RELEASE_PAGE.md, DOCS.md |
+| `make_bundle.py --release R` (or `--application ID`; `--release R --applications` for every application of a release; `--release R --everything`) | the source zip: every repository at its tag, the top files and checksums (no `.git`, no IDE folders); `--everything`: every live repository of the organisation, this one included, RELEASE.yaml, RELEASE_PAGE.md, DOCS.md |
 | `make_wheels.py --release R --target <os>` | the offline wheel pack: every wheel the console and the server's Python work need on that system, Python 3.13 |
 | `make_start_here.py [--check]` | writes the three START_HERE pages from one template |
 | `make_compatibility.py [--check]` | writes the version table of COMPATIBILITY.md and the current-release block above from `platform.yaml`; a test holds them to it |
