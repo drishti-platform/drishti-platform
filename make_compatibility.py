@@ -79,7 +79,9 @@ def current(cfg: dict) -> str:
         if k in rel:
             lines.append(f"| [{spec['repo']}]({cfg['url_base']}/{spec['repo']}) | {version(rel[k])} | `{rel[k]}` |")
     lines += ["", f"Everything in one place: the [{rname} release page]({cfg['url_base']}/drishti-platform/releases/tag/{rname}) "
-              f"(every product, document and publication) and its `drishti-everything-{rname}-source.zip` (every repository above at these pins)."]
+              f"(every product, document and publication) and its [`drishti-everything-{rname}-source.zip`]"
+              f"({cfg['url_base']}/drishti-platform/releases/download/{rname}/drishti-everything-{rname}-source.zip) "
+              f"(one download: every repository above at these pins, with all documents)."]
     return "\n".join(lines)
 
 

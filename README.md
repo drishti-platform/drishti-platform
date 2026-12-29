@@ -169,7 +169,7 @@ installs its two engine JARs into its own folder.
 | [drishti-modules](https://github.com/drishti-platform/drishti-modules) | s13 | `s13` |
 | [drishti-publication](https://github.com/drishti-platform/drishti-publication) | i12 | `i12` |
 
-Everything in one place: the [s13 release page](https://github.com/drishti-platform/drishti-platform/releases/tag/s13) (every product, document and publication) and its `drishti-everything-s13-source.zip` (every repository above at these pins).
+Everything in one place: the [s13 release page](https://github.com/drishti-platform/drishti-platform/releases/tag/s13) (every product, document and publication) and its [`drishti-everything-s13-source.zip`](https://github.com/drishti-platform/drishti-platform/releases/download/s13/drishti-everything-s13-source.zip) (one download: every repository above at these pins, with all documents).
 <!-- platform:current:end -->
 
 Every earlier release, and the rules for combining versions: [COMPATIBILITY.md](COMPATIBILITY.md). The machine-readable source of
