@@ -72,7 +72,8 @@ def check(table: dict, repos: gl.RepoSet) -> tuple[list[gl.Finding], list[str]]:
             for repo, (_, root, _, hashes) in copies.items():
                 if repo == ref:
                     continue
-                diff = sorted(p for p in hashes.keys() & rhash.keys() if hashes[p] != rhash[p])
+                own = set(spec.get("own") or [])         # files that describe the copy itself (a pack's own bill of materials), never compared
+                diff = sorted(p for p in hashes.keys() & rhash.keys() if hashes[p] != rhash[p] and p not in own)
                 if diff:
                     findings.append(gl.Finding(GUARD, repo, root, f"{pack}: {len(diff)} file(s) differ from the copy in {ref}, e.g. {', '.join(diff[:3])}"))
         commits = {}

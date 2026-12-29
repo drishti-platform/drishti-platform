@@ -257,24 +257,26 @@ products:
 #   reference  the repository whose copy the others are compared with (the files two copies share must be byte-identical)
 #   root       the pack's folder (glob, one folder); tree_sha256 = guards/pack_sha.py --print (empty: not recorded yet, not checked)
 #   commit     optional: where the copy says which commit of the product it was cut from; all copies must name the same commit (prefix compare)
+#   own        files each copy writes about itself (a pack's bill of materials lists the pack, the release tree's lists the tree): not compared
 packs:
   elements:
     manifest: drishti-elements.json
+    own: [drishti-elements.cdx.json]
     reference: drishti
     sites:
       - repo: drishti
         root: vendor/drishti-elements/*
-        tree_sha256: "2ee8222cd1e20db422423463861bb1abb481bba7ce0ba1f7f52380127f404163"
+        tree_sha256: "b65613c4005950e14fc2ad1c417c360854760ffe1d1cf8294b51859c3465549a"
         commit_file: drishti-console/web/static/vendor/VENDOR.md
         commit_pattern: "Drishti Elements\\*\\*.*?commit ([0-9a-f]{7,40})"
       - repo: drishti-rachana
         root: js/vendor/drishti-elements/*
-        tree_sha256: "44ea8aa137763ba4ddb8b37c259948da552253abb191b214a5e6551c596528d0"
+        tree_sha256: "46fb7db000dd5a83989cc52893b652e21749d4d052a6d3bc4d0e356685aee2a0"
       - repo: drishti-rupaka
         root: standalone/vendor/drishti-elements/*
-        tree_sha256: "c68412e655d1e8d5a459908c279f2245395884ff76867151c46e11af2cd0c594"
+        tree_sha256: "ee853bbbd78c4cd3425326ba2425fa07224d7052a328574f6a358a846be1550a"
       - repo: drishti-genui-sample
         root: vendor/drishti-elements/*
-        tree_sha256: "c68412e655d1e8d5a459908c279f2245395884ff76867151c46e11af2cd0c594"
+        tree_sha256: "ee853bbbd78c4cd3425326ba2425fa07224d7052a328574f6a358a846be1550a"
         commit_file: vendor/VERSIONS.json
         commit_pattern: "\"elements\": \\{[^}]*\"commit\": \"([0-9a-f]{7,40})\""
