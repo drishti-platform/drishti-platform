@@ -21,12 +21,8 @@ from pathlib import Path
 
 KNOWN = ("test_rupaka_studio_browser", "test_an_author_finds_a_fragment_previews_and_inserts_it")
 WORDS = "RCH-2008: fragment core/data-table@1 is written for Rachana 1.8 and the Sutra that uses it for 1.7"
-#: S13 (Fable, 2026-12-29): after Reset a superseded run's cancellation (DRS-9083 "replaced by a newer selection") is painted on the trades card over the newer
-#: answer, so the card holds no value: a known limitation of the S13 release notes, fixed in S14. One test, only with the words of its wait for the card's value
-KNOWN_RESET = ("test_rupaka_reports_browser", "test_a_bookmark_and_reset_go_through_the_page_route_and_the_row_shows_the_servers_values")
-WORDS_RESET = 'waiting for locator("[data-visual=\\"trades\\"] :is(.bi-card-value, .dv-metric-value)")'
 #: every accepted red: (file, test) -> the words its report must hold
-KNOWNS = {KNOWN: WORDS, KNOWN_RESET: WORDS_RESET}
+KNOWNS = {KNOWN: WORDS}
 
 
 #: one file's re-run may take this long (seconds); a hung browser must fail the leg, not block it
