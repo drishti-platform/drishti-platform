@@ -285,9 +285,10 @@ Every launcher sits in a visible `run-configs/` folder, in a group named **IDE-p
 | Group | Where | What |
 |---|---|---|
 | **IntelliJ-platform-build** | `drishti-platform` (IntelliJ IDEA) | `platform-clean-install`: the same build as `build_all.py` |
-| **IntelliJ-drishti-build / -run / -test** | `drishti` (IntelliJ IDEA) | build Drishti, run the server (demo, QA, samples), tests |
-| **PyCharm-console-setup / -data / -run / -check** | `drishti/drishti-console` (PyCharm) | setup, demo lakes and loading, the console, acceptance |
-| **IntelliJ- / PyCharm-tools, -rachana, -lake, -elements-...** | each product's folder | that product's build, run, test, check, install |
+| **IntelliJ-drishti-build / -run / -test** | `drishti` (IntelliJ IDEA) | build Drishti, debug the server (demo, QA, samples), tests |
+| **PyCharm-console-setup / -data / -run / -check** | `drishti/drishti-console` (PyCharm) | setup, demo lakes and loading, the server and the console, acceptance |
+| **PyCharm-platform-build / -test** | `drishti-platform` (PyCharm) | clone all, build all, make bundle, the index's tests |
+| **IntelliJ- / PyCharm-rachana, -lake, -elements-...** and **Tools** | each product's folder | that product's build, run, test, check, install |
 
 From a terminal, `py -3.13 tools\drishti.py launchers --list` shows Drishti's launchers with their exact commands and
 `launchers --run "<name>"` runs one. VS Code: open `drishti-platform.code-workspace`. The full IDE walk-through is

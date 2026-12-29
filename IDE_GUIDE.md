@@ -16,8 +16,9 @@ Drishti never creates a Python environment and never installs packages: you inst
 |---|---|---|
 | `drishti-platform\pom.xml` | IntelliJ IDEA | **IntelliJ-platform-build** (`platform-clean-install`), and the products' groups below |
 | `drishti-platform\drishti\pom.xml` | IntelliJ IDEA | **IntelliJ-drishti-build**, **IntelliJ-drishti-run**, **IntelliJ-drishti-test** |
-| `drishti-platform\drishti\drishti-console` | PyCharm | **PyCharm-console-setup**, **PyCharm-console-data**, **PyCharm-console-run**, **PyCharm-console-check** |
-| `drishti-tools\java\pom.xml` | IntelliJ IDEA | **IntelliJ-tools-build / -test / -check / -install** |
+| `drishti-platform\drishti\drishti-console` | PyCharm | **PyCharm-console-setup**, **PyCharm-console-data**, **PyCharm-console-run** (consoles and servers), **PyCharm-console-check** |
+| `drishti-platform\drishti-platform` (this index) | PyCharm | **PyCharm-platform-build**, **PyCharm-platform-test** |
+| `drishti-tools` (link `java\pom.xml`) | IntelliJ IDEA | **Tools** (`Tools: build all`, `Tools: test`, `Tools: check guards`, ...) |
 | `drishti-rachana\java\pom.xml` (Python: `drishti-rachana\python`) | IntelliJ IDEA (PyCharm) | **IntelliJ-rachana-build / -run / -test / -check / -install** (**PyCharm-rachana-run / -test / -check**) |
 | `drishti-lake\java\pom.xml` (Python: `drishti-lake\python`) | IntelliJ IDEA (PyCharm) | **IntelliJ-lake-build / -run / -test / -check / -install** (**PyCharm-lake-test / -check**) |
 | `drishti-math\java\pom.xml` | IntelliJ IDEA | open it with the Maven wrapper in `java\`; it needs nothing of the platform |
@@ -59,8 +60,9 @@ server launchers use. In PyCharm, **PyCharm-console-setup → Drishti: setup** r
 1. **PyCharm:** **File → Open** `drishti\drishti-console`. If it offers to create an environment, **Cancel**. **Settings → Project →
    Python Interpreter → Add Interpreter → Add Local Interpreter → System Interpreter**: the `python.exe` setup named on its
    `drishti.python` line. Then **PyCharm-console-data → Drishti: build demo lakes** (first time only).
-2. **IntelliJ IDEA:** **File → Open** `drishti\pom.xml`, **Open as Project**, **New Window**, the same JDK 25. **IntelliJ-drishti-run →
-   Drishti: run server (demo)**. *You should see* `Started DrishtiApplication`.
+2. **PyCharm:** **PyCharm-console-run → Drishti: run server (demo)** (it runs the jar that section 2 built, with a debugger port).
+   *You should see* `Started DrishtiApplication`. To debug the Java, open `drishti\pom.xml` in IntelliJ IDEA and run **IntelliJ-drishti-run →
+   Drishti: debug server (demo)**.
 3. **PyCharm:** **PyCharm-console-run → Drishti: run console**. *You should see* `Uvicorn running on http://0.0.0.0:17480`.
 4. Browser: `http://localhost:17480`, sign in as `drishti-dev-admin` / `drishti-dev-admin123`, **Admin → Modules** lists the stock modules `market_data`, `reference_data`, `external_data` and `news_and_events`.
    Or **PyCharm-console-check → acceptance**: the framework's stock check passes (an application adds its own figures, in its guide).
