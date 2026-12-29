@@ -8,8 +8,8 @@ One command, target 15 minutes, to run BEFORE a batch, a rehearsal or the releas
 re-implements nothing except three small checks nobody owned (the -dev grep, Sutra level vs Rachana level, rachana-brief in .dmod).
 
 ```
-export DRISHTI_PYTHON=~/IdeaProjects/drishti/drishti-console/.venv/bin/python
-python3 drill_ready.py --src <folder with one checkout per repo> --out <log folder> [--release --drill-release i12] [--m2 DIR] [--build-apps] [--no-maven]
+export DRISHTI_PYTHON=<the test interpreter>
+python3 drill_ready.py --src <folder with one checkout per repo> --out <log folder> [--release --drill-release i12] [--m2 DIR] [--build-apps] [--no-maven] [--only-api-javadoc | --skip-api-javadoc]
 ```
 
 `--src` has the layout of `i11-batch/B<nn>/src` (folder names: drishti, drishti-tools, drishti-rachana, drishti-lake, drishti-api, drishti-ai,
@@ -17,9 +17,10 @@ drishti-platform-engines, drishti-risk, drishti-rupaka, drishti-banking, drishti
 drishti-platform). Worktrees must be clean (a dirty one is a FAIL). `--release` is strict: any -dev/SNAPSHOT label, the pins guard `--release`.
 Exit 0 only when no row is FAIL (SKIP rows are named gaps). Logs: `<out>/logs/<check>.log`, `<out>/summary.txt`, `<out>/results.json`.
 
-Maven runs through `~/.cache/drishti-lanes/heavy.sh` (so it waits during a batch window or drill: run it before or after, or `--no-maven`)
-with `-Dmaven.repo.local=--m2` (default `~/drishti-bench-scratch/drill-ready-m2`, seeded from `i11-batch/current/m2` without the framework group;
-never `~/.m2`). `--no-heavy` only when the caller already holds a slot. Remove the m2 when done. TMPDIR is `~/drishti-bench-scratch/tmp`.
+Maven runs through `heavy.sh`, the machine's gate for heavy jobs (`drill/heavy.sh`; so it waits during a batch window or drill: run it before or
+after, or `--no-maven`), with `-Dmaven.repo.local=<--m2>` (default `drill-ready-m2` in the scratch folder, seeded from the current batch set's Maven
+repository without the framework group; never `~/.m2`). `--no-heavy` only when the caller already holds a slot. Remove the m2 when done. TMPDIR is in
+the scratch folder, not `/tmp`.
 
 `--drill-release NAME` (required with `--release`; `DRILL_SITE_ENV` names the site file) first checks the environment the legs get, one row each, and stops
 before any build when a row fails. After the build it checks what the build must have left. `drill/parallel.sh` runs the same rows again before its first leg,
