@@ -5,8 +5,10 @@
 
     cut.py trees  --from DIR --parent DIR            a worktree per repository on the cut's branch, at the commit DIR's checkout is on
     cut.py flip   --parent DIR --dry-run             every edit in memory, all checks, the diff; writes nothing
-    cut.py flip   --parent DIR [--commit]            the same, then the files, the generators that need no JVM and (--commit) the commits
-    cut.py check  --parent DIR                       the scans alone: no old version, no family version the table doesn't know
+    cut.py flip   --parent DIR [--commit]            the same, then the files, the generators that need no JVM (the generated files of each
+                                                     repository, [[run]]; builtin app-rows: pending application rows on the release key) and (--commit) the commits
+    cut.py check  --parent DIR                       the scans alone: no old version, no family version the table doesn't know, every pending
+                                                     application row of platform.yaml on the release key
     cut.py wheels --parent DIR                       both pinned wheels, built twice from the committed checkouts; sha256 into the pins
     cut.py redate --parent DIR --date DAY [--commit] another day: the CHANGELOG headings and the release row (and COMPATIBILITY, made from it), nothing else
     cut.py later                                     the steps that need a build, by name
@@ -220,6 +222,12 @@ class Cut:
                 (d / "kernel-api-surface-1.0.txt").write_text("".join(x for x in live if not x.startswith(("preview.", "  preview."))), encoding="utf-8")
                 ran.append("kernel-api-surface-1.0.txt")
                 continue
+            if r.get("builtin") == "app-rows":
+                f = repo / "platform.yaml"
+                text, moved = app_rows(f.read_text(encoding="utf-8"), self.t["release"])
+                f.write_text(text, encoding="utf-8")
+                ran.append(f"platform.yaml: {len(moved)} pending application row(s) on framework {self.t['release']}" + (f" ({', '.join(moved)})" if moved else ""))
+                continue
             cmd = [sys.executable if c == "{py}" else c for c in r["cmd"].split()]
             got = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
             if got.returncode:
@@ -229,6 +237,36 @@ class Cut:
                 raise Stop(f"{name}: {r['cmd']} wrote outside its files: {', '.join(sorted(strange)[:5])}")
             ran.append(r["cmd"])
         return ran
+
+
+APP_ROW = re.compile(r"^      (\S+):\s*$")
+
+
+def app_rows(text: str, release: str) -> tuple[str, list[str]]:
+    """platform.yaml with every PENDING application release naming the cut's release key as its framework (the key of ``releases:``, never the
+    framework's version label): (the text, the rows changed as application@release). Only the ``framework:`` line of a pending row changes."""
+    lines, moved = text.splitlines(keepends=True), []
+    start = next((i for i, x in enumerate(lines) if x.rstrip() == "applications:"), len(lines))
+    app, row, pending = "", "", False
+    for i in range(start + 1, len(lines)):
+        x = lines[i]
+        if re.match(r"^\S", x):
+            break
+        if m := re.match(r"^  (\S+):\s*$", x):
+            app, row, pending = m[1], "", False
+        elif m := APP_ROW.match(x):
+            row, pending = m[1], False
+        elif row and re.match(r"^        status:\s*pending\s*$", x):
+            pending = True
+        elif row and pending and (m := re.match(r"^(        framework:\s*)(\S+)(\s*)$", x)) and m[2] != release:
+            lines[i] = f"{m[1]}{release}{m[3]}"
+            moved.append(f"{app}@{row}: {m[2]} -> {release}")
+    return "".join(lines), moved
+
+
+def app_row_problems(text: str, release: str) -> list[str]:
+    """The pending application rows of platform.yaml that do not name the release key as their framework (cut.py check)."""
+    return [f"drishti-platform: platform.yaml: the pending application row {m} (the release key is {release})" for m in app_rows(text, release)[1]]
 
 
 def status(repo: Path) -> set[str]:
@@ -391,6 +429,8 @@ def cmd_check(cut: Cut) -> int:
     cut.vendored()
     for name in cut.repos:
         cut.scan(name, {})
+        if name == "drishti-platform" and (cut.folder(name) / "platform.yaml").is_file():
+            cut.problems += app_row_problems((cut.folder(name) / "platform.yaml").read_text(encoding="utf-8"), cut.t["release"])
     for p in cut.problems:
         print(p, file=sys.stderr)
     print(f"check: {'FAIL, ' + str(len(cut.problems)) + ' finding(s)' if cut.problems else 'PASS'}")

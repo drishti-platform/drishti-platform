@@ -168,7 +168,7 @@ def plan(sources: Path, shas_text: str, release: str, cut_text: str | None = Non
     if release not in cfg.get("releases", {}):
         raise ReleaseError(f"platform.yaml at the index commit has no release row {release}")
     tags = tags_of(cfg, release)
-    problems = list_problems(cfg, entries)
+    problems = list_problems(cfg, entries) + [f"platform.yaml: {x}" for x in pl.app_row_problems(cfg)]
     rows = []
     for e in entries:
         try:

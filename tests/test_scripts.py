@@ -522,10 +522,17 @@ def test_the_real_platform_yaml_names_each_application_release_consistently():
         for rname, rel in spec.get("releases", {}).items():
             assert {"status", "framework", "module"} <= set(rel), (aid, rname)
             assert set(rel.get("requires", {})) <= set(cfg["repos"]), (aid, rname)
-            if rel["status"] == "released":
-                assert rel["framework"] in cfg["releases"] and cfg["releases"][rel["framework"]]["status"] == "released", (aid, rname)
         if spec.get("releases"):
             assert spec["distribution"] in pl.app_for(cfg, aid, next(iter(spec["releases"])))["distributions"], aid
+    assert pl.app_row_problems(cfg) == []                  # pending rows too: their framework is a release key, never the framework's version label
+
+
+def test_a_pending_application_row_on_a_framework_that_is_no_release_is_a_problem():
+    cfg = {"releases": {"s1": {"status": "pending"}, "r0": {"status": "released"}},
+           "applications": {"a.b": {"releases": {"2.0": {"status": "pending", "framework": "i1"}, "1.1": {"status": "released", "framework": "s1"},
+                                                 "1.0": {"status": "released", "framework": "r0"}, "1.9": {"status": "pending", "framework": "s1"}}}}}
+    got = pl.app_row_problems(cfg)
+    assert len(got) == 2 and "a.b 2.0 (pending) names framework 'i1'" in got[0] and "a.b 1.1 is released but its framework s1 is pending" in got[1]
 
 
 def test_mirror_clones_every_listed_repository_on_main(fake, monkeypatch):
