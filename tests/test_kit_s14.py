@@ -56,7 +56,8 @@ def test_the_site_file_and_drill_env_name_the_modules_and_banking_checkouts():
     env = (DRILL / "drill.env").read_text(encoding="utf-8")
     assert "export DRISHTI_MODULES_HOME=$DRILL_ROOT/drishti-modules" in site
     assert ': "${DRISHTI_MODULES_HOME:=$DRILL_ROOT/drishti-modules}"' in env and ': "${DRISHTI_TEST_ACCESS_GRID:=$DRILL_APP1_HOME/tests/access/access_grid.tsv}"' in env
-    assert "IdeaProjects" not in site and "@" not in site
+    body = "".join(line for line in site.splitlines(True) if not line.startswith("# Copyright"))      # the licence header names its owner
+    assert "IdeaProjects" not in body and "@" not in body
 
 
 def test_on_packs_rupaka_again_when_the_homes_jar_is_newer_than_its_dmod():
