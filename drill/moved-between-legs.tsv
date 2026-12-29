@@ -30,6 +30,12 @@ drishti-rupaka	e4099de22e05fd66ae6e7fdebcb4be94ae5e6493	8ab0ad49d16d698ee7e37d83
 # 2026-12-20, drishti-banking: two test classes corrected, and the limit of a date's build set to 600 seconds (the owner). The named classes and app1's parts ran on a pack built from the commit after.
 # 2026-12-20, drishti-banking: three browser test files corrected, nothing else (checked); these three files ran again whole on the commit after (app1-browser). Below them the same final commit seen from the one before the 600 seconds.
 # 2026-12-20, drishti-banking: the donut test waits for its chart (tests only); the three browser files ran again whole on it (app1-browser); below, the same from the commit before the 600 seconds (app1-classes)
-# 2026-12-28, drishti-banking: two test files only (ModuleSettingsTest: the two VaR settings born in S13; tests/console/conftest.py: the lane's demo servers open VaR to every role, closed by default since 1.6.0); no module, jar or package change. app1 runs again.
-drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	c120d34cbe9408249b49643d45af408746b0f4f0	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/packs/module/ModuleSettingsTest.java
-drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	c120d34cbe9408249b49643d45af408746b0f4f0	app1	tests/console/conftest.py
+# 2026-12-28 (Fable ruling), drishti-banking: the S13 fix batch after the stop (ModuleSettingsTest's born settings; the console tests' servers open VaR as a demo start; the VaR toolbar's pickers give way from 1200 px, the layout test at 1500/1366/1280/1200). app1 runs again whole; on runs again.
+drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	4f857bf0224a5c7a2f60ece4f2ca91449944082d	app1	console-plugin/banking/static/css/drishti_var-layout.css
+drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	4f857bf0224a5c7a2f60ece4f2ca91449944082d	app1	tests/console/conftest.py
+drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	4f857bf0224a5c7a2f60ece4f2ca91449944082d	app1	tests/console/test_var_layout_keeps_everything.py
+drishti-banking	cb3387eed2018001dee6629d5ab44fe0e34d00e6	4f857bf0224a5c7a2f60ece4f2ca91449944082d	app1	tests/it/src/test/java/com/ash/drishtiplatform/banking/packs/module/ModuleSettingsTest.java
+# 2026-12-28 (Fable ruling), drishti: the drill gate accepts a tools quick-check file only for the release's listed known reds with their figures (G20); release notes date line. framework runs again whole.
+drishti	bcfc2b3f720ea7dbddf767e89e68b97b6288f5a6	d4731209ae0b93ab48cc04e8a4ee74941b603625	framework	tools/drill.sh
+drishti	bcfc2b3f720ea7dbddf767e89e68b97b6288f5a6	d4731209ae0b93ab48cc04e8a4ee74941b603625	framework	tools/drillkit/known_checks.py
+drishti	bcfc2b3f720ea7dbddf767e89e68b97b6288f5a6	d4731209ae0b93ab48cc04e8a4ee74941b603625	framework	tools/drillkit/test_known_checks.py
