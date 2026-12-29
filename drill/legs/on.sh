@@ -6,6 +6,14 @@
 LEG=on; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 H=$DRILL_FW_HOME_RUPAKA; R=$DRILL_RUPAKA_HOME; cd "$H" || exit 2
 DM=$(ls "$R"/target/dmod/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod in $R/target/dmod (leg 3 pack)"; exit 1; }
+# a framework run again (or --resume) rebuilds the exec jar after leg rupaka packed: a .dmod older than the home's jar is packed again against it (the verify refuses the old one)
+HJ=$(ls "$H"/lib/drishti-server-*-exec.jar 2>/dev/null | head -1)
+if [ -n "$HJ" ] && [ "$HJ" -nt "$DM" ]; then
+  say INFO "the home's exec jar is newer than $(basename "$DM"): rupaka packed again against it"
+  ( cd "$R" && DRISHTI_FRAMEWORK=$H DRISHTI_HOME=$H DRISHTI_LOCAL_MAVEN_REPO=$DRILL_RUPAKA_M2 python3 tools/app.py --framework "$H" --maven-repo "$DRILL_RUPAKA_M2" --tail "$DRILL_FW_M2" pack ) >> "$PL/$LEG.transcript" 2>&1 ||
+    { say FAIL "rupaka pack against the home's jar (see $PL/$LEG.transcript)"; exit 1; }
+  DM=$(ls "$R"/target/dmod/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod after the pack"; exit 1; }
+fi
 # the home is a COPY of the framework made by leg homes (rsync --delete): what the ON group reads must be in it, never assumed (i10b attempt 4: no config/tables/bi, a stale
 # read-only servers state, 21 reds that were the home's, not the product's)
 for need in config/tables/bi/region-economics.model.yaml config/tables/bi/world-economics.model.yaml vendor/drishti-elements drishti-console/tests/conftest.py pytest.ini; do
@@ -35,8 +43,12 @@ timeout 40m $PYT "requires_rupaka_pages and not needs_module_packs and not needs
 # condition (d): test_rupaka_studio_browser.py must run (and be green) in this leg: it is a requires_rupaka_pages file; run it on its own as well
 say INFO "CONDITION-D test_rupaka_studio_browser.py alone"
 timeout 25m $DRISHTI_PYTHON -m pytest -q -p no:cacheprovider -rfEs drishti-console/tests/test_rupaka_studio_browser.py -n 0 --junitxml "$PL/on-studio.xml" > "$PL/on-studio.log" 2>&1; rcs=$?; tail -4 "$PL/on-studio.log" | tee -a "$PL/$LEG.transcript"
-# both runs came to their own end (0, or 1: a test is red), and no test is red but the one known issue, with its own words (on_reds.py)
-python3 "$(dirname "$(readlink -f "$0")")/../on_reds.py" "$PL/on-known-red.tsv" "$PL/on-main.xml" "$PL/on-studio.xml" >> "$PL/$LEG.transcript" 2>&1; rck=$?; tail -20 "$PL/$LEG.transcript" | grep -E "^(==|   (STOP|KNOWN|known)) "
+# the flake handling of the other legs: each red test once more, file by file, each file alone with one worker (on_reds.py again; logs and reports in $AG)
+AG=$PL/on-again; rm -rf "$AG"; mkdir -p "$AG"
+if [ $rc1 = 1 ] || [ $rcs = 1 ]; then say INFO "red tests once more, file by file, each file alone (logs in $AG)"
+  python3 "$(dirname "$(readlink -f "$0")")/../on_reds.py" again "$AG" "$DRISHTI_PYTHON" "$PL/on-main.xml" "$PL/on-studio.xml" 2>&1 | tee -a "$PL/$LEG.transcript"; fi
+# both runs came to their own end (0, or 1: a test is red), and no test is red but the one known issue, with its own words, or a flake that passed alone (on_reds.py)
+python3 "$(dirname "$(readlink -f "$0")")/../on_reds.py" "$PL/on-known-red.tsv" "$PL/on-main.xml" "$PL/on-studio.xml" --again "$AG" >> "$PL/$LEG.transcript" 2>&1; rck=$?; tail -20 "$PL/$LEG.transcript" | grep -E "^(==|   (STOP|KNOWN|known|FLAKY)) "
 if [ $rc1 -le 1 ] && [ $rcs -le 1 ] && [ $rck = 0 ]; then say OK "main group (rc $rc1) and CONDITION-D test_rupaka_studio_browser.py (rc $rcs): no red but the known one"
 else say FAIL "main group rc $rc1, CONDITION-D test_rupaka_studio_browser.py rc $rcs, on_reds.py rc $rck"; RED=1; fi
 # the admin visual goldens are drawn with the rupaka module installed (skipped in E-pristine, tools/skips-known.txt): a pristine-phase file, not a requires_rupaka_pages one, so the marker group above never collects it; it runs here on its own, first on a fresh server

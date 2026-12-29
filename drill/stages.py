@@ -11,7 +11,8 @@
         Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
         lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines.
         One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
-        reads the log of the lake's build, kept in <base>/*/files-run); any other red of files, or a files run that is missing, stops.
+        reads the log of the lake's build, kept by leg stores in files-run beside the run's legs-shas.jsonl); any other red of files, or a files run that is missing, stops.
+        Every record a leg writes beside its run (proof-legs/app1-known-red.tsv, on-known-red.tsv, files-run) is read from the folder of the leg's LAST row only: never another run's or release's.
         The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
         <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
         app1 may end red and stand all the same (app1_open), read from its own run (DRILL_APP1_STATE): at its last build every part passed, but for its integration tests, whose
@@ -141,14 +142,14 @@ def by_store(base: Path, rows: list[dict]) -> dict[str, dict]:
         for at, store, rc, *_ in (x.split("\t") for x in f.read_text(encoding="utf-8").splitlines()):
             run = next((r for r in rows if r["leg"] == "stores" and r["start"] <= at <= r["end"]), None)
             if run and (store not in out or out[store]["end"] < at):
-                out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"], "bad": run["bad"]}
+                out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"], "bad": run["bad"], "_dir": run.get("_dir")}
     return out
 
 
 def files_refused(base: Path, row: dict | None) -> int:
     """How many tables the lake's configuration refused in the files run of this row, or 0 when the run was red for anything else: one build log, ended in the second of the row, every failure in
     it the refusal, and no table failed without it."""
-    logs = list(base.glob("*/files-run/*.BUILD-failed.log"))
+    logs = list(Path(row["_dir"]).glob("files-run/*.BUILD-failed.log")) if row and row.get("_dir") else []     # the run's own folder, never another run's
     if not row or row["rc"] == 0 or row["bad"] or len(logs) != 1:
         return 0
     lines = [x for x in logs[0].read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -240,9 +241,16 @@ def counted_rc(counted: Path | None, part: str, sha: str) -> str:
     return next((r[2] for r in reversed(rows) if len(r) >= 4 and r[0] == part and len(r[1]) >= 10 and sha.startswith(r[1])), "")
 
 
+def own_rows(row: dict | None, name: str) -> list[list[str]]:
+    """The lines of a leg's own record (<its run's folder>/proof-legs/NAME, written by the leg itself): never a file of another run or release."""
+    f = Path(row["_dir"]) / "proof-legs" / name if row and row.get("_dir") else None
+    return [x.split("\t") for x in f.read_text(encoding="utf-8").splitlines() if x.strip()] if f and f.is_file() else []
+
+
 def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted: Path | None = None) -> int:
     last, red = {}, 0
-    rows = [json.loads(x) for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
+    # each row keeps the folder of its run: what a leg wrote beside it (its known reds, the files run) is read from there alone, never from another run's folder
+    rows = [{**json.loads(x), "_dir": str(f.parent)} for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
     for row in sorted(rows, key=lambda r: r["end"]):
         last[row["leg"]] = row
     here = commits(root)
@@ -276,10 +284,10 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     for x in open_:
         print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
         red = 1
-    reds = [x.split("\t") for f in sorted(base.glob("*/proof-legs/app1-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    reds = own_rows(last.get("app1"), "app1-known-red.tsv")
     ran_on = {(r, c) for row in last.values() for r, c in row["commits"].items()}
     moves = [m for m in decisions() if (m[0], m[1]) in ran_on and final.get(m[0]) and m[4] in decided(root, m[0], m[1], final[m[0]], "")]
-    on = [x.split("\t") for f in sorted(base.glob("*/proof-legs/on-known-red.tsv")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    on = own_rows(last.get("on"), "on-known-red.tsv")
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":
         print("OK   lake-containers: rc 0")

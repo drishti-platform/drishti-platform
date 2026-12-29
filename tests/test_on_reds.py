@@ -47,3 +47,37 @@ def test_the_reset_red_of_s13_is_accepted_only_with_its_own_words(tmp_path):
                                                     key=lambda x: "reports" not in x)
     assert run(tmp_path, OK + red(cls=cls, name=name, words="Timeout 30000ms exceeded"), OK) == (1, "")
     assert run(tmp_path, OK + red(cls=cls, name="test_the_overview_opens_and_every_figure_adds_up", words=on_reds.WORDS_RESET), OK) == (1, "")
+
+
+def test_a_red_that_passes_alone_in_its_file_is_a_logged_flake_and_one_red_again_still_stops(tmp_path):
+    flaky = '<testcase classname="drishti-console.tests.test_b_browser" name="test_b"><failure message="Timeout 20000ms">x</failure></testcase>'
+    again = tmp_path / "again"
+    again.mkdir()
+    (again / "on-again-test_b_browser.xml").write_text('<testsuites><testsuite><testcase classname="drishti-console.tests.test_b_browser" name="test_b"/></testsuite></testsuites>')
+    (tmp_path / "0.xml").write_text(f"<testsuites><testsuite>{OK}{flaky}</testsuite></testsuites>")
+    assert on_reds.main([str(tmp_path / "known.tsv"), str(tmp_path / "0.xml"), "--again", str(again)]) == 0
+    assert "drishti-console.tests.test_b_browser.test_b" in (again / "flakes.log").read_text()
+    (again / "on-again-test_b_browser.xml").write_text('<testsuites><testsuite><testcase classname="drishti-console.tests.test_b_browser" name="test_b"><failure message="m">x</failure></testcase></testsuite></testsuites>')
+    assert on_reds.main([str(tmp_path / "known.tsv"), str(tmp_path / "0.xml"), "--again", str(again)]) == 1
+    assert on_reds.main([str(tmp_path / "known.tsv"), str(tmp_path / "0.xml")]) == 1          # without a re-run nothing is a flake
+
+
+def test_again_runs_the_red_tests_of_each_file_alone_in_its_own_process(tmp_path):
+    home = tmp_path / "home"
+    (home / "suite" / "tests").mkdir(parents=True)
+    (home / "suite" / "tests" / "test_x.py").write_text("def test_a():\n    pass\n\nclass TestK:\n    def test_k(self):\n        pass\n")
+    report = tmp_path / "main.xml"
+    report.write_text('<testsuites><testsuite>'
+                      '<testcase classname="suite.tests.test_x" name="test_a"><failure message="m">x</failure></testcase>'
+                      '<testcase classname="suite.tests.test_x.TestK" name="test_k"><error message="m">x</error></testcase>'
+                      '<testcase classname="suite.tests.test_x" name="test_green"/></testsuite></testsuites>')
+    assert on_reds.test_id(next(c for c in on_reds.cases_of(report) if c.get("name") == "test_k"), home) == ("suite/tests/test_x.py", "suite/tests/test_x.py::TestK::test_k")
+    calls = []
+    real = on_reds.subprocess.run
+    on_reds.subprocess.run = lambda cmd, **k: calls.append((cmd, k["cwd"])) or type("R", (), {"returncode": 0})()
+    try:
+        assert on_reds.again(tmp_path / "again", "py", [report], home) == 0
+    finally:
+        on_reds.subprocess.run = real
+    assert len(calls) == 1 and calls[0][1] == home and "-n" in calls[0][0] and calls[0][0][-2:] == ["suite/tests/test_x.py::test_a", "suite/tests/test_x.py::TestK::test_k"]
+    assert (tmp_path / "again" / "on-again-test_x.log").is_file()

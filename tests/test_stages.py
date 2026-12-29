@@ -299,3 +299,15 @@ def test_the_known_red_of_on_stands_under_its_own_heading(lab, capsys):
     assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
     out = capsys.readouterr().out
     assert out.index(stages.ON_HEADING) < out.index("on: RED t.test_x | RCH-2008")
+
+
+def test_a_known_red_record_of_another_run_is_never_read(lab, capsys):
+    root, logs = lab
+    old = logs.parent / "an-older-run" / "proof-legs"
+    old.mkdir(parents=True)
+    (old / "app1-known-red.tsv").write_text("old.Test.x\twords of another run\n")
+    (old / "on-known-red.tsv").write_text("old.test_y\twords of another run\n")
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    out = capsys.readouterr().out
+    assert "another run" not in out and stages.RED_HEADING not in out and stages.ON_HEADING not in out

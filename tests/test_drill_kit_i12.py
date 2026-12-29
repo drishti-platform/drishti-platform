@@ -84,6 +84,8 @@ def tree(root: Path) -> Path:
     (rec / "recorder-2026-09-30.yaml").write_text("x")
     (root / "drishti-banking" / "tools").mkdir()
     (root / "drishti-banking" / "tools" / "drill.py").write_text("'-Ddrishti.risk.jars=' + x")
+    (root / "drishti-modules" / "modules" / "sa_ccr_py").mkdir(parents=True)
+    (root / "drishti-modules" / "modules" / "sa_ccr_py" / "module.yaml").write_text("id: sa_ccr_py\n")
     return root
 
 
@@ -107,7 +109,9 @@ def test_preflight_names_each_missing_thing_in_its_own_line(tmp_path):
     (root / "drishti-risk" / "java" / "pom.xml").unlink()
     (root / "drishti-lake" / "java" / "pom.xml").write_text("<java.version>26</java.version>")
     minio.chmod(0o644)
-    assert bad() >= {f"{preflight.ENGINES_LINK} beside drishti", "drishti_client wheel", "names the framework's drill keeps", "-Ddrishti.risk.jars", "DRISHTI_RISK_HOME", "JAVA_HOME", "DRISHTI_MINIO_BIN"}
+    (root / "drishti-modules" / "modules" / "sa_ccr_py" / "module.yaml").unlink()
+    assert bad() >= {f"{preflight.ENGINES_LINK} beside drishti", "drishti_client wheel", "names the framework's drill keeps", "-Ddrishti.risk.jars", "DRISHTI_RISK_HOME", "JAVA_HOME", "DRISHTI_MINIO_BIN",
+                     "DRISHTI_MODULES_HOME"}
     assert {n for n, ok, _ in preflight.built_rows(env, root) if not ok} == {"Risk engine JARs", "platform engine JARs", "Genomics engine build"}
 
 
