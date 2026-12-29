@@ -549,7 +549,7 @@ find = "## 0.6.0 (unreleased)\n"
 put = "## 0.6.0 (@DATE@)\n"
 count = 1
 
-# ---- the index: the s13 row and the application entries are written already (platform.yaml, status pending); the cut only regenerates COMPATIBILITY.md and README.md from it
+# ---- the index: the s13 row and the application entries are written already (platform.yaml, status pending); the cut points every pending application row at the release key, then regenerates COMPATIBILITY.md and README.md
 # ---- files a repository's own generator writes; no JVM. {py}: the Python that runs cut.py
 [[run]]
 repo = "drishti-api"
@@ -559,9 +559,20 @@ repo = "drishti"
 cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD"
 writes = ["docs/products/*"]
 [[run]]
+repo = "drishti"
+cmd = "{py} tools/sizing_planner.py"          # the sizing planner workbook, the server's capacity template and its test vectors carry the jar name
+writes = ["docs/architecture/Drishti-Sizing-Planner.xlsx", "kernel/drishti-server/src/main/resources/capacity/*", "kernel/drishti-server/src/test/resources/capacity/*"]
+[[run]]
+repo = "drishti"
+cmd = "{py} tools/test_tags.py --write"       # every test file the release added carries its tag
+writes = ["*test_*.py", "src/test/java/*.java", "*/src/test/java/*.java"]
+[[run]]
 repo = "drishti-modules"
 cmd = "{py} tools/example_listing.py"
 writes = ["docs/EXAMPLE_BOOK_LIBRARY_FILES.md"]
+[[run]]
+repo = "drishti-platform"
+builtin = "app-rows"                # every pending application row names the release key (the key of releases:) as its framework, before COMPATIBILITY is made
 [[run]]
 repo = "drishti-platform"
 cmd = "{py} make_compatibility.py"

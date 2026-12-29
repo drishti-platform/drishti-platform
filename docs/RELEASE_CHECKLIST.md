@@ -51,6 +51,7 @@ Rules the plan enforces:
 - [ ] Guides carry every workaround for Linux, Windows and the IDE; PDFs regenerated where a guide has one; document checks clean.
 - [ ] Changelog and release notes per product, in customer voice, no internal names, no paths of any machine.
 - [ ] `COMPATIBILITY.md`, the START_HERE pages and the index README regenerated from `platform.yaml` (`--check` clean).
+- [ ] Every application row of `platform.yaml`, pending ones too, names a release key as its framework (`cut.py check`, `release plan`).
 - [ ] Decks, posts and help pages that quote a version or a figure are updated.
 - [ ] Jira workbook rebuilt with the new items, `ids.json` committed with it (never renumbered), Jira keys carried over.
 

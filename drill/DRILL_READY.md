@@ -49,3 +49,16 @@ Build: `build_all.py --develop --skip-tests` over `--src` (about 5 min), which l
 
 Known gaps: the Banking generators that need `data/testdata` (packgen var/ccr/sensitivity, testdata) are not runnable in a bare checkout; Banking docs rot needs
 a packed Banking module; no browser tests, no census, no Rachana/Rupaka JUnit beyond ApiSurface (those are the lanes, not a pre-check).
+
+## The drill's site file, homes and reruns
+
+- **Site file.** `drill/site.example.env` is the template of the file `DRILL_SITE_ENV` names: copy it, set the paths of this machine. It names
+  `DRISHTI_MODULES_HOME` among the homes the preflight checks (`modules/sa_ccr_py/module.yaml` must be there).
+- **Homes.** `drill/legs/homes.sh` copies each checkout to its home and gives the home a git folder at the same commit (objects borrowed from
+  the checkout, nothing copied), so every check that asks git works in the home. The application's lake cache is removed with its home.
+- **Refused files.** The stores leg writes `<log folder>/files-run`: the build logs of the files the stores refused.
+- **The on leg.** When the framework's jar is newer than the application's packed module, the leg packs the module again before it runs. A red
+  test file is run again alone, once (`drill/on_reds.py again`); a test green on that rerun is FLAKY, logged in `<leg folder>/on-again/flakes.log`,
+  and does not fail the leg. A test red twice does.
+- **The judge** reads each leg's known reds and refused files only from that leg's own run folder, never an older run's.
+- **The index tests** never read the owner's own folders: they run with `DRISHTI_OWNER_ENVS` pointing at an empty test folder.

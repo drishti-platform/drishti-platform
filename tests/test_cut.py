@@ -220,3 +220,23 @@ def test_the_shipped_table_is_whole(table):
 def test_the_script_never_pushes_or_tags():
     text = (ROOT / "drill" / "cut.py").read_text(encoding="utf-8")
     assert not re.search(r', "(push|tag)"', text)
+
+
+def test_the_cut_points_every_pending_application_row_at_the_release_key_and_check_finds_one_left():
+    text = ("releases:\n  s9:\n    status: pending\n    framework: x\napplications:\n  a.app:\n    repo: a\n    releases:\n"
+            "      1.1.0:\n        status: pending\n        note: \"on framework i9\"\n        framework: i9\n        module: v1.1.0\n"
+            "      1.0.0:\n        status: released\n        framework: i8\n        module: v1.0.0\n"
+            "  b.app:\n    releases:\n      0.2.0:\n        status: pending\n        framework: s9\n")
+    new, moved = cut.app_rows(text, "s9")
+    assert moved == ["a.app@1.1.0: i9 -> s9"] and new == text.replace("        framework: i9\n", "        framework: s9\n")
+    assert "framework: i8" in new and "    framework: x\n" in new           # released rows and the release rows themselves stay
+    assert cut.app_rows(new, "s9")[1] == [] and cut.app_row_problems(new, "s9") == []
+    assert cut.app_row_problems(text, "s9") == ["drishti-platform: platform.yaml: the pending application row a.app@1.1.0: i9 -> s9 (the release key is s9)"]
+
+
+def test_the_newest_table_regenerates_the_generated_files_and_the_application_rows():
+    newest = max((ROOT / "drill").glob("cut-s*.toml"), key=lambda p: int(p.stem.removeprefix("cut-s")))
+    runs = [(r["repo"], r.get("cmd") or r["builtin"]) for r in tomllib.loads(newest.read_text(encoding="utf-8"))["run"]]
+    assert ("drishti", "{py} tools/sizing_planner.py") in runs and ("drishti", "{py} tools/test_tags.py --write") in runs
+    index = [c for r, c in runs if r == "drishti-platform"]
+    assert index.index("app-rows") < index.index("{py} make_compatibility.py")

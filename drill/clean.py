@@ -106,7 +106,8 @@ def leg_paths(leg: str) -> list[Path]:
         "homes": [root / "drishti" / "sdk" if root else None],                                   # the SDK built for the home copies (each home has its own)
         "p1b": [st / "envs-p1b" if st else None, st / "data-p1b" if st else None],
         "on": [e("DRILL_FW_HOME_RUPAKA")],
-        "app1": [e("DRILL_FW_HOME_APP1"), e("DRILL_APP1_STATE"), e("DRILL_APP1_M2"), e("DRILL_RUPAKA_M2")],   # app1 is the last reader of the Rupaka repository
+        "app1": [e("DRILL_FW_HOME_APP1"), e("DRILL_APP1_STATE"), e("DRILL_APP1_M2"), e("DRILL_RUPAKA_M2"),   # app1 is the last reader of the Rupaka repository
+                 e("DRILL_APP1_LAKE_CACHE")],                                                         # the home's lake cache goes with the home
         "stores": [st / "stores" if st else None],                                                  # the store stack's lakes and logs (summaries stay in the log folder: stores.tsv)
         "app2": [e("DRILL_FW_HOME_APP2"), e("DRILL_APP2_STATE"), e("DRILL_APP2_M2")],
         "ai": [st / "envs-ai" if st else None, st / "data-ai" if st else None],

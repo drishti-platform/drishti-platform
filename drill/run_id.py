@@ -46,13 +46,14 @@ def need_gb(left: list[str]) -> int:
     return max(LEAST_GB, FLOOR_GB + sum(LEAVES.get(x, 0) for x in left) + max([PEAK.get(x, 0) for x in left] or [0]))
 
 
-#: a test's own fixture, committed in its source and copied by its build: no server keeps it
-FIXTURES = (("src", "test"), ("target", "test-classes"))
+#: a test's own fixture, committed in its source and copied by its build: no server keeps it; and an application's integration-test output (the servers of
+#: app1's tests/it write their hot files under tests/it/target, which the leg's own clean build removes before it starts a server again)
+FIXTURES = (("src", "test"), ("target", "test-classes"), ("tests", "it", "target"))
 
 
 def fixture(at: str) -> bool:
     parts = Path(at).parts
-    return any(parts[i:i + 2] == pair for pair in FIXTURES for i in range(len(parts) - 1))
+    return any(parts[i:i + len(seq)] == seq for seq in FIXTURES for i in range(len(parts) - len(seq) + 1))
 
 
 def kept(folders) -> list[Path]:

@@ -100,6 +100,14 @@ def mem_gb() -> float:
     return int(m.group(1)) / 2**20 if m else 0.0
 
 
+def there(p: Path) -> bool:
+    """p exists and may be read (a folder the run's unit hides answers 'permission denied': not there, never an error)."""
+    try:
+        return p.exists()
+    except OSError:
+        return False
+
+
 def in_root(value: str, env: dict, root: Path) -> Path:
     """A path of the legs' environment, read in ROOT when it lies in DRILL_ROOT (the clones may not exist yet)."""
     dr = env.get("DRILL_ROOT", "")
@@ -334,7 +342,7 @@ def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     def home(name: str, proof: str, what: str):
         v = env.get(name, "")
         p = in_root(v, env, root)
-        ok = bool(v) and (p / proof).exists()
+        ok = bool(v) and there(p / proof)
         rows.append((name, ok, str(p) if ok else f"{'not set' if not v else str(p) + ' has no ' + proof}: {what}"))
     for n in ("DRILL_JAVA_HOME", "DRISHTI_JAVA_HOME", "JAVA_HOME"):
         got, want = java_major(env.get(n, "")), sorted(set(java_wanted(root).values())) or ["25"]
@@ -351,6 +359,7 @@ def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     home("DRISHTI_RACHANA_HOME", "java/pom.xml", "the Rachana checkout (the shadow tests)")
     home("DRISHTI_ELEMENTS", "tools/run_tests.py", "the Elements checkout (Rachana's tests)")
     home("DRISHTI_ENGINES_HOME", "java/pom.xml", "the platform engines")
+    home("DRISHTI_MODULES_HOME", "modules/sa_ccr_py/module.yaml", "the drishti-modules checkout (Banking's test servers pack the SA-CCR module from it; drill/site.example.env)")
     rec = in_root(env.get("DRISHTI_RISK_RECORDED", ""), env, root)
     if not rec.is_file():                        # drill.env finds it in DRILL_ROOT; before the clones exist the same search runs in ROOT
         rec = next(iter(sorted((root / "drishti-risk" / "tck" / "recorded").glob("*/recorder-2026-09-30.yaml"))), rec)

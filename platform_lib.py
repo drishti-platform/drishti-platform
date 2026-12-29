@@ -133,6 +133,20 @@ def app_for(cfg: dict, app: str, release: str | None) -> dict:
             "release": release, "status": rel.get("status", "?"), "framework": rel["framework"], "module": rel["module"], "requires": requires}
 
 
+def app_row_problems(cfg: dict) -> list[str]:
+    """Every application release, pending ones too, names a framework that is a key of ``releases:`` (the release key, never a version label such
+    as the framework's own number); a released one names a released framework. Empty when all rows are consistent."""
+    rels, out = cfg.get("releases", {}), []
+    for aid, spec in (cfg.get("applications") or {}).items():
+        for rname, rel in (spec.get("releases") or {}).items():
+            fw = rel.get("framework")
+            if fw not in rels:
+                out.append(f"application {aid} {rname} ({rel.get('status', '?')}) names framework {fw!r}, which is not a release of platform.yaml (known: {', '.join(list(rels)[:4])}, ...)")
+            elif rel.get("status") == "released" and rels[fw].get("status") != "released":
+                out.append(f"application {aid} {rname} is released but its framework {fw} is {rels[fw].get('status', '?')}")
+    return out
+
+
 def app_url(cfg: dict, app: dict) -> str:
     return f"{cfg['url_base'].rstrip('/')}/{app['repo']}.git"
 
