@@ -66,6 +66,8 @@ Rules the plan enforces:
 
 - [ ] Gates named: review gate, approval, drill green, upgrade proof, clean room (`publish --gate ...`).
 - [ ] `publish`: tags in dependency order, `main` of every product, product pages, then the index last with the release page marked latest.
+- [ ] Known limitations written to `release-<release>/known-limitations.md` (beside the work folder) BEFORE `publish`: the page body is generated with it on every run, so a rerun never erases it.
+- [ ] `publish` ended with `RESULT: <release> published, every asset verified`. On `INCOMPLETE`, rerun the same command: it finds the release (a draft too), uploads only the missing assets, verifies each by size and SHA-256 and publishes; it never replaces or deletes an asset (a wrong or broken one is named for removal by hand).
 - [ ] Known limitations block on the release page; the previous page says "Superseded by".
 
 ## 7. Zip content rule

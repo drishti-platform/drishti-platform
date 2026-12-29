@@ -189,5 +189,5 @@ done
 step "6. the index last"
 do_it git -C "$IX" push "$(url $INDEX)" HEAD:refs/heads/main
 do_it git -C "$IX" push "$(url $INDEX)" "refs/tags/$IX_TAG"
-( cd "$IX" && do_it "$PY" publish_release.py --release "$IX_TAG" --assets "$OUT/bundles" --work "$OUT/publish" --execute ) || exit 1      # standard titles, footers, SHA256SUMS.txt, the index page, then check_release.py
+( cd "$IX" && do_it "$PY" publish_release.py --release "$IX_TAG" --assets "$OUT/bundles" --work "$OUT/publish" ${KNOWN_LIMITATIONS:+--known-limitations "$KNOWN_LIMITATIONS"} --execute ) || exit 1      # standard titles, footers, SHA256SUMS.txt, the index page, then check_release.py
 echo "done: $IX_TAG released. Lead: .github profile block (make_compatibility.py --profile), the mirror (clone_all.py --mirror), the owner's stack, the clean-up"

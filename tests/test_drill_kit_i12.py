@@ -641,7 +641,7 @@ def test_a_library_without_one_test_report_is_red(tmp_path):
 
 
 def test_the_framework_leg_names_the_release_s_known_checks_and_they_pin_their_figures():
-    """S13 (Fable 2026-12-28): G20 is accepted at the framework gate only through drill/known-checks-<release>.txt, its tests listed and its figures pinned."""
+    """S13 (review ruling 2026-12-28): G20 is accepted at the framework gate only through drill/known-checks-<release>.txt, its tests listed and its figures pinned."""
     leg = (ROOT / "drill" / "legs" / "framework.sh").read_text(encoding="utf-8")
     assert 'known-checks-$DRILL_RELEASE.txt' in leg and "export DRILL_KNOWN_CHECKS" in leg
     for known in (ROOT / "drill").glob("known-checks-*.txt"):
