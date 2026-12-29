@@ -167,7 +167,7 @@ archived:
 
 releases:
   s13:
-    status: pending
+    status: released
     date: 2026-12-29
     note: "Drishti s13: modules written in Python alone and installed as .dmod; one live stream for every followed visual of a person; VaR dates built ahead and each date built once by one member of a cluster; the first VaR question of a large date answered sooner; VaR closed by default in Banking 1.6.0 (set the access default or give each role its nodes); Drishti API 1.1, Risk 0.6.0, Rūpaka 0.13.0, Banking 1.6.0"
     tools: v1.3.0
@@ -503,7 +503,7 @@ applications:
 
     releases:
       0.2.1:
-        status: pending
+        status: released
         note: "on framework i13: built on Drishti API 1.1.0 (the module parent pom); content and engines unchanged"
         framework: s13
         module: v0.2.1
@@ -546,7 +546,7 @@ applications:
 
     releases:
       1.6.0:
-        status: pending
+        status: released
         note: "on framework i13: VaR closed by default (a role without an entry in drishti.var.access sees no node; drishti.module.banking.var.access-default: all restores the earlier behaviour), VaR dates built ahead, trades and dates left out are counted, one access grid; requires Drishti Risk 0.6.0 and the Rupaka module (0.13.0)"
         framework: s13
         module: v1.6.0
@@ -623,7 +623,7 @@ applications:
 
     releases:
       0.13.0:
-        status: pending
+        status: released
         note: "on framework i13: a report page follows every live visual it has on the person's one live stream, a fragment insert raises the report's language level, Elements 4.2.1"
         framework: s13
         module: v0.13.0
