@@ -39,11 +39,10 @@ def test_anything_else_stops_and_accepts_nothing(tmp_path, bodies):
     assert run(tmp_path, *bodies) == (1, "")
 
 
-def test_the_reset_red_of_s13_is_accepted_only_with_its_own_words(tmp_path):
-    cls, name = on_reds.KNOWN_RESET
-    reset = red(cls=cls, name=name, words=on_reds.WORDS_RESET)
-    rc, known = run(tmp_path, OK + reset, OK + red())
-    assert rc == 0 and known.splitlines() == sorted([f"drishti-console.tests.{cls}.{name}\t{on_reds.WORDS_RESET}", f"drishti-console.tests.{'.'.join(on_reds.KNOWN)}\t{on_reds.WORDS}"],
-                                                    key=lambda x: "reports" not in x)
-    assert run(tmp_path, OK + red(cls=cls, name=name, words="Timeout 30000ms exceeded"), OK) == (1, "")
-    assert run(tmp_path, OK + red(cls=cls, name="test_the_overview_opens_and_every_figure_adds_up", words=on_reds.WORDS_RESET), OK) == (1, "")
+
+def test_the_reset_test_is_no_known_red_any_more(tmp_path):
+    """The Reset race of the report page is fixed: its test is green or it stops the leg, whatever its words."""
+    cls, name = "test_rupaka_reports_browser", "test_a_bookmark_and_reset_go_through_the_page_route_and_the_row_shows_the_servers_values"
+    assert (cls, name) not in on_reds.KNOWNS
+    words = 'waiting for locator("[data-visual=\\"trades\\"] :is(.bi-card-value, .dv-metric-value)")'
+    assert run(tmp_path, OK + red(cls=cls, name=name, words=words), OK) == (1, "")
