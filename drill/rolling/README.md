@@ -21,4 +21,6 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
    `systemctl --user daemon-reload` and `systemctl --user enable --now drishti-rolling.timer`.
 6. Try it by hand once: `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
 
+The unit runs every leg but `upgrade`, which starts a copy of the owner's stack: that one runs by hand (`rolling.py --release s15roll --with-upgrade`) or in a drill.
+
 Remove: `systemctl --user disable --now drishti-rolling.timer` and delete the two files.

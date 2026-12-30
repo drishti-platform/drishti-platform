@@ -103,7 +103,7 @@ f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; cleanroom) echo 200;; upgrade) echo 60;; *) echo 0;; esac; }
+  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; cleanroom) echo 200;; upgrade) echo 90;; *) echo 0;; esac; }
 # free GB a leg must find at its start: DRILL_STOP_FREE_GB plus what it takes while it runs (i11 and the i12 smoke: framework 15, homes 15, app1 20, stores five lakes one after the other, the rest under 10)
 need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
   [ -z "${!v:-}" ] || { echo "${!v}"; return; }

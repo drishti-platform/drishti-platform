@@ -243,6 +243,19 @@ def sec_files(title: str, files: list[Path], problems: list[str], tail: int = 0)
     return out
 
 
+#: a name that says it holds a secret, followed by its value; a bearer token; a signed token; the shapes of public services' keys
+MASKS = ((re.compile(r"""(?i)\b([\w.-]*(?:secret|token|password|passwd|credential|api[_-]?key)[\w.-]*["']?\s*[=:]\s*["']?)(?!<|\*\*\*)([^\s"',;&]+)"""), r"\1***"),
+         (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1***"),
+         (re.compile(r"\b(?:eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+|sk-ant-[A-Za-z0-9_-]{20,}|gh[opsur]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})"), "***"))
+
+
+def masked(text: str) -> str:
+    """Nothing secret-looking goes into the gate's file, whatever log it was copied from."""
+    for rx, to in MASKS:
+        text = rx.sub(to, text)
+    return text
+
+
 def build(a: argparse.Namespace) -> str | None:
     problems: list[str] = []
     rows = journals(a.logs)
@@ -269,7 +282,7 @@ def build(a: argparse.Namespace) -> str | None:
         if part:
             out += part + [""]
     out += ["## Inputs that could not be read", ""] + ([f"- {p}" for p in problems] or ["none"])
-    return "\n".join(out).replace(str(Path.home()) + os.sep, "~/") + "\n"
+    return masked("\n".join(out).replace(str(Path.home()) + os.sep, "~/")) + "\n"
 
 
 def main(argv: list[str]) -> int:

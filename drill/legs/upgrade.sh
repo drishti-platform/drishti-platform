@@ -9,4 +9,4 @@
 BUILD=$("$DRISHTI_PYTHON" -B "$(dirname "$(readlink -f "$0")")/../room.py" built) || { echo "$BUILD"; exit 1; }
 unset HEAVY_SLOT_HELD HEAVY_SLOT
 BUILD=$BUILD SNAPSHOT=$DRILL_STACK_SNAPSHOT OUT=$DRILL_ROOM_DIR/upgrade EVIDENCE=$D/upgrade-proof \
-  HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=45m "${XDG_CACHE_HOME:-$HOME/.cache}/drishti-lanes/heavy.sh" bash "$(dirname "$(readlink -f "$0")")/../upgrade_proof.sh"
+  HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=65m "${XDG_CACHE_HOME:-$HOME/.cache}/drishti-lanes/heavy.sh" bash "$(dirname "$(readlink -f "$0")")/../upgrade_proof.sh"

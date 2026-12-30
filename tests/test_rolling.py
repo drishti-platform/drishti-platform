@@ -42,7 +42,7 @@ def clone_of_new_origin(tmp_path: Path, to: Path, branch="develop") -> Path:
 
 def units_env(tmp_path, units=""):
     put(tmp_path / "bin" / "systemctl", f"#!/usr/bin/env bash\necho -n '{units}'\n")
-    return {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HEAVY_HOME": str(tmp_path / "heavy"), "ROLL_IDLE_MIN": "0"}
+    return {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HEAVY_HOME": str(tmp_path / "heavy"), "ROLL_IDLE_MIN": "0", "ROLL_MAX_LOAD": "100000", "ROLL_LOAD_WAIT_MIN": "0"}
 
 
 def test_busy_names_a_drill_a_hold_a_held_slot_and_a_waiting_job(tmp_path):
@@ -59,6 +59,15 @@ def test_busy_names_a_drill_a_hold_a_held_slot_and_a_waiting_job(tmp_path):
     ticket.unlink()
     put(tmp_path / "heavy" / "batch-hold", "")
     assert R.busy(env) == "a batch hold"
+
+
+def test_a_loaded_machine_is_not_free(tmp_path):
+    env = units_env(tmp_path)
+    env.pop("ROLL_MAX_LOAD")
+    env["DRILL_LOADAVG"] = str(put(tmp_path / "loadavg", f"{os.cpu_count()}.0 1 1\n"))
+    assert "the load is" in R.loaded(env) and "the load is" in R.settled(env) and "the load is" in R.idle(env)
+    put(tmp_path / "loadavg", "0.1 1 1\n")
+    assert R.loaded(env) == "" and R.settled(env) == ""
 
 
 def test_a_leg_is_one_slot_and_a_leg_that_takes_its_own_is_not_wrapped(tmp_path):
@@ -127,7 +136,7 @@ def rolling_world(tmp_path):
     env.update(units_env(tmp_path), DRILL_SITE_ENV=str(site), TMPDIR=str(tmp_path), HOME=str(tmp_path), DRILL_STOP_FREE_GB="0", DRILL_START_MIN_FREE_GB="0", DRILL_CLEAN="0",
                DRILL_JAVA_HOME=os.environ.get("DRILL_JAVA_HOME", "/usr/lib/jvm/java-25-openjdk-amd64"),
                **{f"DRILL_LEG_FREE_GB_{x}": "0" for x in (*run_id.LEGS, *run_id.SIDE_LEGS)})
-    run = lambda **more: subprocess.run([sys.executable, "-B", str(kit / "drill" / "rolling.py"), "--release", "t1"], capture_output=True, text=True, env={**env, **more}, timeout=180)
+    run = lambda *args, **more: subprocess.run([sys.executable, "-B", str(kit / "drill" / "rolling.py"), "--release", "t1", *args], capture_output=True, text=True, env={**env, **more}, timeout=180)
     return src, run, ran, slots, tmp_path / "b" / "rolling"
 
 
@@ -137,13 +146,15 @@ def test_a_run_proves_the_stale_legs_one_slot_each_and_the_next_has_nothing_to_d
     status = (folder / "status.txt").read_text()
     assert r.returncode == 0 and "rolling proof: green" in status, r.stdout + r.stderr
     legs = ran.read_text().split()
-    assert sorted(legs) == sorted((*run_id.LEGS, *run_id.SIDE_LEGS)) and legs.index("cleanroom") < legs.index("upgrade")
+    assert sorted(legs) == sorted((*run_id.LEGS, "cleanroom"))          # never the copy of the owner's stack unasked
     taken = [x.split() for x in slots.read_text().splitlines()]
     assert {x[0] for x in taken} == set(run_id.LEGS) - {"extras"} and {(x[1], x[2]) for x in taken} == {("9", "unset")}
     assert list(folder.glob("s15-rolling-*.md")) and len(status.splitlines()) <= 8
     ran.unlink()
     r = run()
     assert r.returncode == 0 and not ran.exists() and "nothing run" in r.stdout and len((folder / "starts").read_text().splitlines()) == 1, r.stdout + r.stderr
+    r = run("--with-upgrade")
+    assert r.returncode == 0 and ran.read_text().split() == ["upgrade"], r.stdout + r.stderr
 
 
 def test_it_starts_at_most_twice_a_day_not_before_its_date_and_not_on_a_busy_machine(tmp_path):

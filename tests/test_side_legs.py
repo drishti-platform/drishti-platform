@@ -11,10 +11,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "drill"))
+import evidence  # noqa: E402
 import legkeys as L  # noqa: E402
 import room  # noqa: E402
 import run_id  # noqa: E402
 import stages  # noqa: E402
+import upgrade_ports  # noqa: E402
 
 
 def git(d, *a):
@@ -126,7 +128,7 @@ def test_the_upgrade_leg_takes_a_slot_for_the_proof_and_refuses_without_a_build(
     r = subprocess.run(leg, env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     said = heard.read_text().split()
-    assert said[:4] == ["1", "45m", str(build), str(tmp_path / "snap")] and said[4].endswith("upgrade_proof.sh")
+    assert said[:4] == ["1", "65m", str(build), str(tmp_path / "snap")] and said[4].endswith("upgrade_proof.sh")
 
 
 def test_a_snapshot_holds_the_stack_without_its_process_state(tmp_path):
@@ -145,6 +147,90 @@ def test_a_snapshot_holds_the_stack_without_its_process_state(tmp_path):
     assert (now / "ID").read_text().strip() == now.resolve().name and (now / "home" / "data" / "tables" / "t").is_file() and not (now / "home" / "data" / "logs").exists()
     assert (now / "home" / "config" / "site.yaml").is_file() and (now / "app" / "modules" / "banking-1.dmod").is_file() and f"OWN={fw}" in (now / "origin.env").read_text()
     assert (now.resolve().stat().st_mode & 0o077) == 0
+
+
+def test_a_snapshot_is_never_written_inside_a_git_tree(tmp_path):
+    fw, envs, app = (tmp_path / x for x in ("fw", "envs", "app"))
+    repo(fw)
+    envs.mkdir()
+    app.mkdir()
+    repo(tmp_path / "tree")
+    for out in (tmp_path / "tree" / "deep" / "out", tmp_path / "tree" / ".git" / "out"):
+        r = subprocess.run(["bash", str(ROOT / "drill" / "stack_snapshot.sh"), "--framework", str(fw), "--envs", str(envs), "--app", str(app), "--out", str(out)],
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 3 and "inside a git tree" in r.stderr and not out.exists(), r.stdout + r.stderr
+
+
+def test_the_copy_moves_its_ports_and_names_any_file_that_still_holds_one(tmp_path):
+    put(tmp_path / "envs" / "stack" / "member.ini", "seed = http://127.0.0.1:18480\nport=18791\n")
+    put(tmp_path / "home" / "config" / "a.yaml", "console: 17480\nsize: 118480\nv: 1.18480\n")
+    put(tmp_path / "home" / "data" / "t.jsonl", '{"notional": 18480, "v": 18792.5}\n')
+    put(tmp_path / "apps" / "banking" / "bin.dmod", "PK\0 http://h:18480")
+    upgrade_ports.move(tmp_path)
+    assert (tmp_path / "envs" / "stack" / "member.ini").read_text() == "seed = http://127.0.0.1:28480\nport=28791\n"
+    assert (tmp_path / "home" / "config" / "a.yaml").read_text() == "console: 27480\nsize: 118480\nv: 1.18480\n"
+    assert upgrade_ports.naming(tmp_path) == []
+    put(tmp_path / "home" / "data" / "net.txt", "peer http://host:18792/x\n")
+    put(tmp_path / "home" / "data" / "s.json", '{"serverPort": "18480"}\n')
+    assert upgrade_ports.naming(tmp_path) == ["home/data/net.txt", "home/data/s.json"] and upgrade_ports.main([str(tmp_path)]) == 1
+
+
+def proof_world(tmp_path):
+    """A build, a snapshot and stand-ins for the interpreter and java: the real drill/upgrade_proof.sh, nothing started."""
+    r = tmp_path / "build" / "IdeaProjects" / "drishti-platform"
+    put(r / "drishti" / "lib" / "drishti-server-exec.jar", "")
+    put(r / "drishti" / "config" / "distributions" / "kernel.yaml", "x: 1\n")
+    put(r / "drishti-banking" / "modules" / "banking" / "java" / "banking-service" / "target" / "a.jar", "")
+    (r / "drishti-modules" / "modules" / "sa_cva_py").mkdir(parents=True)
+    snap = tmp_path / "snap"
+    put(snap / "ID", "abc\n")
+    put(snap / "origin.env", "OWN=/nowhere/fw\nENVDIR=/nowhere/envs\nAPPDIR=/nowhere/app\n")
+    put(snap / "home" / "data" / "t.txt", "x\n")
+    put(snap / "app" / "distribution" / "drishti.banking.yaml", "lenses:\n")
+    for f in ("base.ini", "banking.ini", "stack-dist.ini", "stack/member.ini", "stack/stack.ini", "stack/nodes/n.yaml"):
+        put(snap / "envs" / f, "a = 1\n")
+    put(snap / "envs" / "stack" / "stack.yaml", "port: 18480\n")
+    put(snap / "envs" / "stack" / "secrets.env", "DRISHTI_TOKEN_SECRET=topsecretvalue\n")
+    seen = tmp_path / "seen"
+    put(tmp_path / "py" / "python", f'#!/usr/bin/env bash\n[ "$1" != -B ] || exec "{sys.executable}" "$@"\necho "$* secret=${{DRISHTI_TOKEN_SECRET:-none}}" >> "{seen}"\n'
+        'case "$*" in *upgrade_checks.py*) echo "PASS one"; echo "     a detail $DRISHTI_TOKEN_SECRET";; *var_page.py*) echo "PASS page";; *) echo "log $DRISHTI_TOKEN_SECRET";; esac\n')
+    put(tmp_path / "jdk" / "bin" / "java", f'#!/usr/bin/env bash\necho "java $* secret=${{DRISHTI_TOKEN_SECRET:-none}}" >> "{seen}"\n')
+    mem = put(tmp_path / "meminfo", f"MemAvailable: {64 * 1024 * 1024} kB\n")
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(tmp_path), "BUILD": str(tmp_path / "build"), "SNAPSHOT": str(snap), "OUT": str(tmp_path / "copy"),
+           "EVIDENCE": str(tmp_path / "ev"), "DRISHTI_PYTHON": str(tmp_path / "py" / "python"), "DRILL_JAVA_HOME": str(tmp_path / "jdk"), "UPGRADE_MEMINFO": str(mem)}
+    run = lambda **more: subprocess.run(["bash", str(ROOT / "drill" / "upgrade_proof.sh")], env={**env, **more}, capture_output=True, text=True, timeout=120)
+    return snap, seen, mem, run
+
+
+def test_the_proof_keeps_the_copy_closed_and_the_secrets_out_of_the_builds_steps_and_of_its_own_log(tmp_path):
+    _, seen, _, run = proof_world(tmp_path)
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    said = seen.read_text().splitlines()
+    build = [x for x in said if " pack " in x or " install " in x]
+    assert len(build) >= 4 and all(x.endswith("secret=none") for x in build), said
+    assert all(x.endswith("secret=topsecretvalue") for x in said if " start cluster " in x or "upgrade_checks.py" in x), said
+    assert "topsecretvalue" not in r.stdout + r.stderr and "PASS one" in r.stdout and "a detail" not in r.stdout
+    assert [(tmp_path / x).stat().st_mode & 0o077 for x in ("copy", "ev", "copy/envs/stack/secrets.env")] == [0, 0, 0]
+    assert (tmp_path / "copy" / "envs" / "stack" / "stack.yaml").read_text() == "port: 28480\n"
+
+
+def test_the_proof_starts_nothing_while_the_copy_names_a_port_of_the_stack_or_memory_stays_short(tmp_path):
+    snap, seen, mem, run = proof_world(tmp_path)
+    put(snap / "home" / "data" / "peers.txt", "http://127.0.0.1:18791\n")
+    r = run()
+    assert r.returncode == 1 and "still names a port" in r.stdout and "start cluster" not in seen.read_text(), r.stdout + r.stderr
+    mem.write_text("MemAvailable: 1 kB\n")
+    r = run(UPGRADE_MEM_WAIT_S="1", UPGRADE_MEM_POLL_S="1")
+    assert r.returncode == 1 and "waiting for 24 GB" in r.stdout and "after waiting" in r.stdout
+
+
+def test_the_evidence_file_masks_what_looks_like_a_secret():
+    bearer, jwt = "Authorization: Bearer abcdefghij.klm", "eyJ" + "a" * 10 + "." + "b" * 10 + "." + "c" * 5
+    text = evidence.masked(f"DRISHTI_TOKEN_SECRET=hunter22 password: 'pw-1' \"apiKey\": \"zz9\"\n{bearer}\n{jwt}\n| framework | 0123abcd |")
+    for gone in ("hunter22", "pw-1", "zz9", "abcdefghij.klm", jwt):
+        assert gone not in text
+    assert "| framework | 0123abcd |" in text and "DRISHTI_TOKEN_SECRET=***" in text
 
 
 def site_env(tmp_path, root):

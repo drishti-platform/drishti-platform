@@ -7,13 +7,14 @@
 One run: the clones of ITS OWN drill root go to the heads on origin; gate0; the legs without a green line for their key (drill/legkeys.py plan), the longest
 unproven first, a producer before its readers, ONE at a time; the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it.
 
-It starts only when the machine is free for ROLL_IDLE_MIN minutes: no drill or rehearsal unit, no batch hold, no heavy slot held, no ticket queued; it asks again
-before every leg and gives way. A leg that takes no heavy slot itself runs under one (heavy.sh, lowest priority, so it also waits for a drill); a leg that takes its
+It starts only when the machine is free for ROLL_IDLE_MIN minutes: no drill or rehearsal unit, no batch hold, no heavy slot held, no ticket queued, the load under
+half the cores; it asks again before every leg (waiting up to ROLL_LOAD_WAIT_MIN for its own load to fall) and gives way. Leg upgrade, which starts a copy of the
+owner's stack, runs only with --with-upgrade. A leg that takes no heavy slot itself runs under one (heavy.sh, lowest priority, so it also waits for a drill); a leg that takes its
 own (extras, cleanroom, upgrade) is not wrapped. It never sets HEAVY_DURING_DRILL for a slot it takes.
 It never touches a lane or another release: every clone of its root must be a clone of its own (no linked worktree) without changed files, and its bench scratch
 must hold no other release's copies (chain.sh deletes those). It starts at most ROLL_MAX_PER_DAY times a day; a run with nothing to do is not a start.
 
-Settings (environment): ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
+Settings (environment): ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
 else main), ROLL_M2_SEED (a third-party Maven folder: wave0 runs again when Tools or Rachana moved), ROLL_WHEELS. Files under <DRILL_BENCH_ROOT>/rolling: lock,
 starts, status.txt, heads.txt, gate0.txt, s15-rolling-<date>.md. rc 0 = nothing red (also: nothing to do, or not now). Standard library only."""
 from __future__ import annotations
@@ -34,7 +35,9 @@ import legkeys  # noqa: E402
 import run_id  # noqa: E402
 
 SELF_SLOT = ("extras", "cleanroom", "upgrade")       # these take their own heavy slot
-LEGS = (*run_id.LEGS, *run_id.SIDE_LEGS)
+#: never unattended without --with-upgrade: it starts a three-node copy of the owner's stack
+ASKED = ("upgrade",)
+LEGS = tuple(x for x in (*run_id.LEGS, *run_id.SIDE_LEGS) if x not in ASKED)
 UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"       # as heavy.sh
 #: minutes a leg's slot lasts: above its kill time in chain.sh
 SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}
@@ -48,8 +51,28 @@ def heavy_home(env: dict) -> Path:
     return Path(env.get("HEAVY_HOME") or Path(env.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "drishti-lanes")
 
 
+def loaded(env: dict) -> str:
+    """'' when the 1-minute load is under ROLL_MAX_LOAD (half the cores), else why not."""
+    top = float(env.get("ROLL_MAX_LOAD") or (os.cpu_count() or 2) / 2)
+    load = float(Path(env.get("DRILL_LOADAVG") or "/proc/loadavg").read_text().split()[0])
+    return "" if load < top else f"the load is {load:.1f}, not under {top:g}"
+
+
+def settled(env: dict) -> str:
+    """Between two legs the load of the leg before is still there: wait up to ROLL_LOAD_WAIT_MIN for it to fall; then the machine is someone else's."""
+    until = time.monotonic() + 60 * float(env.get("ROLL_LOAD_WAIT_MIN", "20"))
+    while True:
+        why = busy(env)
+        if why:
+            return why
+        why = loaded(env)
+        if not why or time.monotonic() >= until:
+            return why
+        time.sleep(min(30, max(0.1, until - time.monotonic())))
+
+
 def busy(env: dict) -> str:
-    """Why the machine is not free now, or ''."""
+    """Why the machine is not free now, or '' (drills, holds, heavy slots, the queue; the load is judged apart: loaded)."""
     home = heavy_home(env)
     if (home / "batch-hold").exists():
         return "a batch hold"
@@ -76,7 +99,7 @@ def idle(env: dict) -> str:
     """Free for ROLL_IDLE_MIN minutes: '' or why not."""
     until = time.monotonic() + 60 * float(env.get("ROLL_IDLE_MIN", "10"))
     while True:
-        why = busy(env)
+        why = busy(env) or loaded(env)
         if why or time.monotonic() >= until:
             return why
         time.sleep(min(30, max(0.1, until - time.monotonic())))
@@ -193,7 +216,7 @@ def status(folder: Path, verdict: str, lines: list[str]) -> None:
     print(text, end="", flush=True)
 
 
-def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
+def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
     root = Path(env["DRILL_ROOT"])
     guard(env)
     why = idle(env)
@@ -208,7 +231,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
     legkeys.reset()
     env["DRILL_TOOLS_PRINT"] = "\n".join(legkeys.tools(env))
     try:
-        stale = legkeys.plan(list(LEGS), env)
+        stale = legkeys.plan(list(legs), env)
         need0 = False
     except legkeys.KeyError_ as e:
         if "wave0" not in str(e):
@@ -222,7 +245,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
     if need0:
         wave0(env, raw, release, folder / "heads.txt")
         legkeys.reset()
-        stale = legkeys.plan(list(LEGS), env)
+        stale = legkeys.plan(list(legs), env)
     r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt")], env=raw, capture_output=True, text=True, timeout=1800)
     (folder / "gate0.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
     if r.returncode:
@@ -233,7 +256,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
     ran, red, left, gave = [], [], order(stale, env), ""
     while left:
         leg = left.pop(0)
-        gave = busy(env)
+        gave = settled(env)
         if gave:
             left.insert(0, leg)
             break
@@ -255,6 +278,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True, help="the label of the rolling folders, e.g. s15roll")
+    ap.add_argument("--with-upgrade", action="store_true", help="also leg upgrade: a copy of the owner's stack is started (never by the timer's unit)")
     a = ap.parse_args(argv)
     try:
         env = legkeys.load_env(a.release, dict(os.environ))
@@ -274,7 +298,7 @@ def main(argv: list[str]) -> int:
         if starts_today(folder) >= int(env.get("ROLL_MAX_PER_DAY", "2")):
             return 0
         try:
-            return proof(a.release, env, dict(os.environ), folder)
+            return proof(a.release, env, dict(os.environ), folder, (*LEGS, *ASKED) if a.with_upgrade else LEGS)
         except (Stop, legkeys.KeyError_, OSError, KeyError, subprocess.TimeoutExpired) as e:
             status(folder, f"STOPPED: {e}", [])
             return 1
