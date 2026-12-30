@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""The release kit's must-haves before the first rehearsal: a publication that goes on after the index was tagged (K1), a draft GitHub lists late (K2).
-Local git repositories and a fake GitHub only: nothing leaves the machine."""
+"""The kit's must-haves before the first rehearsal: a publication that goes on after the index was tagged (K1), a draft GitHub lists late (K2),
+sealed caches never stop a clean-up (K3), the organisation page and ROADMAP (K4), homes with tags and the API Javadoc (K5, K6), the legs events,
+modules and containment (K7), drill clones a release never reads while a leg runs (K8), the doors rows of gate0 (K10) and the Module Developer's
+Guide byte for byte. Local git repositories, stand-in tools and a fake GitHub only: nothing leaves the machine."""
+import json
 import os
 import re
 import subprocess
@@ -500,3 +503,158 @@ def test_k8_no_leg_starts_while_a_release_holds_the_clones_and_the_rolling_proof
     finally:
         release.close()
     assert r.returncode != 0 and "a release reads the drill clones" in r.stdout and ran.read_text() == "libs\n", r.stdout + r.stderr
+
+
+# ----------------------------------------------------------------------------------------------------------- K10: the doors rows of gate0
+def doors_root(tmp_path: Path):
+    """Drill clones with what the doors rows read: the index's platform.yaml row, the GenUI sample's vendor folder, Rachana's Grammar, a framework jar."""
+    import types
+    sys.path.insert(0, str(ROOT / "drill"))
+    import doors
+    root = tmp_path / "clones"
+    ix = root / "drishti-platform"
+    ix.mkdir(parents=True)
+    (ix / "platform.yaml").write_text("url_base: https://example.invalid\nrepos:\n  rachana:\n    repo: drishti-rachana\nreleases:\n  r1:\n    status: pending\n    rachana: v1.12.0\n    elements: v5.1.0\n")
+    s = root / "drishti-genui-sample" / "vendor"
+    (s / "drishti-elements" / "5.1.0").mkdir(parents=True)
+    (s / "VERSIONS.json").write_text(json.dumps({"rachana": {"python_package_version": "1.12.0"}, "elements": {"version": "5.1.0"}}))
+    g = root / "drishti-rachana" / doors.GRAMMAR
+    (g.parent.parent / "model").mkdir(parents=True)
+    (g.parent).mkdir(parents=True, exist_ok=True)
+    g.write_text('class Grammar {\n  static final String LEVEL = "1.2";\n  public static final List<String> LEVELS = List.of(LEVEL, "1.3",\n'
+                 '      com.ash.drishtiplatform.rachana.model.Interact.SINCE, ChartFmt.SINCE_19);\n}\n')
+    (g.parent.parent / "model" / "Interact.java").write_text('class Interact { public static final String SINCE = "1.7"; }\n')
+    (g.parent.parent / "model" / "ChartFmt.java").write_text('class ChartFmt { public static final String SINCE_19 = "1.9"; }\n')
+    return root, doors, types.SimpleNamespace(root=root, release="r1", env={"UV_PROJECT_ENVIRONMENT": str(tmp_path / "state" / "uv-rachana")})
+
+
+def test_k10_the_genui_sample_vendors_the_release_pins_of_rachana_and_elements(tmp_path):
+    root, doors, c = doors_root(tmp_path)
+    assert doors.genui_pins(c) == ("GenUI sample pins", True, "Rachana 1.12.0 and Elements 5.1.0 vendored")
+    f = root / "drishti-genui-sample" / "vendor" / "VERSIONS.json"
+    f.write_text(json.dumps({"rachana": {"python_package_version": "1.11.0"}, "elements": {"version": "5.1.0"}}))   # Elements moved alone (the S14 slip)
+    (root / "drishti-genui-sample" / "vendor" / "drishti-elements" / "5.0.0").mkdir()
+    name, ok, why = doors.genui_pins(c)
+    assert not ok and "rachana 1.11.0, the release pins 1.12.0" in why and "holds 5.0.0, 5.1.0" in why
+
+
+def test_k10_sutra_levels_are_read_from_grammar_levels_every_entry_resolved(tmp_path):
+    root, doors, c = doors_root(tmp_path)
+    assert doors.grammar_levels(root / "drishti-rachana") == (["1.2", "1.3", "1.7", "1.9"], [])
+    assert doors.sutra_levels(c)[1] and "top 1.9" in doors.sutra_levels(c)[2]
+    (root / "drishti-rachana" / doors.GRAMMAR).parent.parent.joinpath("model", "ChartFmt.java").write_text("class ChartFmt {}\n")
+    assert doors.grammar_levels(root / "drishti-rachana") == (["1.2", "1.3", "1.7"], ["ChartFmt.SINCE_19"]) and not doors.sutra_levels(c)[1]
+    sys.path.insert(0, str(ROOT / "drill"))
+    import types
+    import drill_ready
+    assert drill_ready.rachana_levels(types.SimpleNamespace(src=root)) == []          # drill_ready reads the same way: an unresolved entry is no level list
+
+
+def test_k10_process_words_in_public_documents_and_new_commit_subjects(tmp_path):
+    root, doors, c = doors_root(tmp_path)
+    word = doors.names()
+    tier = "S" + "onnet"                                                     # written in two parts: this index names none (tests/test_public_names.py)
+    maker = "clau" + "de"
+    assert word.search(f"the {tier} pass found it") and not word.search(f"model: {maker}-{tier.lower()}-5-6") and not word.search(f"the {tier} model")
+    repo, _ = make_repo(tmp_path, "drishti-x", {"README.md": "plain\n"})
+    clone = root / "drishti-x"
+    sh("git", "clone", "-q", str(repo), str(clone))
+    assert doors.process_words(c)[1]
+    sh(*G, "-C", str(clone), "commit", "-q", "--allow-empty", "-m", "Merge the docs lane")
+    (clone / "GUIDE.md").write_text(f"Reviewed in the {tier} pass.\n")
+    sh(*G, "-C", str(clone), "add", "GUIDE.md")
+    sh(*G, "-C", str(clone), "commit", "-q", "-m", "Guide: the ingest page")
+    name, ok, why = doors.process_words(c)
+    assert not ok and "drishti-x/GUIDE.md:1" in why and "Merge the docs lane" in why and "the ingest page" not in why
+
+
+def test_k10_dmods_packed_after_the_jar_and_build_apps_never_with_skip_build(tmp_path):
+    root, doors, c = doors_root(tmp_path)
+    assert doors.dmods_after_jar(c)[1]                                       # no jar yet
+    d = root / "drishti-banking" / "target" / "dmod"
+    d.mkdir(parents=True)
+    (d / "banking-1.8.0.dmod").write_text("x")
+    (root / "drishti" / "lib").mkdir(parents=True)
+    jar = root / "drishti" / "lib" / "drishti-server-s15-exec.jar"
+    jar.write_text("x")
+    os.utime(d / "banking-1.8.0.dmod", (1, 1))
+    name, ok, why = doors.dmods_after_jar(c)
+    assert not ok and "banking-1.8.0.dmod" in why
+    os.utime(d / "banking-1.8.0.dmod")
+    os.utime(jar, (2, 2))
+    assert doors.dmods_after_jar(c)[1]
+    r = subprocess.run([sys.executable, str(ROOT / "drill" / "drill_ready.py"), "--src", str(root), "--out", str(tmp_path / "o"), "--build-apps", "--skip-build",
+                        "--python", sys.executable], capture_output=True, text=True)
+    assert r.returncode == 2 and "--build-apps" in r.stderr and not (tmp_path / "o").exists(), r.stderr
+
+
+def test_k10_the_rachana_venv_lies_outside_the_clones_and_lxml_is_found_for_the_publication_guard(tmp_path, monkeypatch):
+    root, doors, c = doors_root(tmp_path)
+    assert doors.rachana_venv(c)[1]
+    venv = root / "drishti-rachana" / "python" / ".venv"
+    venv.mkdir(parents=True)
+    assert not doors.rachana_venv(c)[1] and ".venv exists" in doors.rachana_venv(c)[2]
+    venv.rmdir()
+    c.env["UV_PROJECT_ENVIRONMENT"] = str(root / "drishti-rachana" / "venv")
+    assert "inside the clones" in doors.rachana_venv(c)[2]
+    assert 'UV_PROJECT_ENVIRONMENT:=$B/drill-$DRILL_RELEASE-state/uv-rachana' in (ROOT / "drill" / "drill.env").read_text(encoding="utf-8")
+    sys.path.insert(0, str(ROOT / "drill"))
+    import types
+    import gate0
+    assert "doors" in gate0.DRILL and [r[0] for r in doors.rows(c)] == ["GenUI sample pins", "Sutra levels", "process words", "modules packed after the jar",
+                                                                        "Rachana venv outside the clone"]
+    # the publication guard runs with an interpreter that has lxml, or the row says none has it
+    home = tmp_path / "pub"
+    (home / "tests").mkdir(parents=True)
+    (home / "tests" / "test_confidentiality.py").write_text("")
+    monkeypatch.setattr(gate0, "run", lambda cmd, cwd=None, env=None, timeout=0: (1, "No module named lxml"))
+    g = types.SimpleNamespace(env={"DRILL_PUBLICATION_HOME": str(home), "DRILL_LXML_PYTHON": "/nowhere/python"})
+    assert gate0.confidentiality(g)[0][1] is False and "no interpreter has lxml" in gate0.confidentiality(g)[0][2]
+
+
+# ----------------------------------------------------------------------------------------------------------- the Module Developer's Guide, byte for byte
+STAND_IN_INTAKE = '''import subprocess, sys
+from pathlib import Path
+a = sys.argv[1:]
+assert a[:3] == ["--check", "--only", "modules"] and a[3] == "--ref" and a[4].startswith("modules="), a
+ref = a[4].split("=", 1)[1]
+fw = Path(__file__).resolve().parents[2]
+pin = (fw / "pin.txt").read_text().strip()
+want = subprocess.run(["git", "-C", str(fw.parent / "drishti-modules"), "show", ref + ":docs/MODULE_DEVELOPER_GUIDE.md"], capture_output=True).stdout
+have = (fw / "docs" / "products" / "modules" / pin[:12] / "docs" / "MODULE_DEVELOPER_GUIDE.md").read_bytes()
+if want != have:
+    print("modules: docs/MODULE_DEVELOPER_GUIDE.md differs from the copy at " + pin[:12]); sys.exit(1)
+'''
+
+
+def test_the_module_developers_guide_copy_in_drishti_equals_the_guide_at_the_modules_commit(tmp_path):
+    import types
+    sys.path.insert(0, str(ROOT / "drill"))
+    import gate0
+    root = tmp_path / "clones"
+    c = types.SimpleNamespace(root=root, env={"DRISHTI_PYTHON": sys.executable}, environ={})
+    root.mkdir()
+    fw = root / "drishti"
+    (fw / "tools" / "docs").mkdir(parents=True)
+    assert "the Help intake is not merged" in gate0.modules_guide(c)[0][2]
+    (fw / "tools" / "docs" / "product_docs.py").write_text(STAND_IN_INTAKE)
+    assert "no drishti-modules clone" in gate0.modules_guide(c)[0][2]
+    mods = root / "drishti-modules"
+    (mods / "docs").mkdir(parents=True)
+    (mods / "docs" / "MODULE_DEVELOPER_GUIDE.md").write_text("# Guide\n")
+    sh("git", "-C", str(mods), "init", "-q")
+    sh("git", "-C", str(mods), "add", "-A")
+    sh(*G, "-C", str(mods), "commit", "-q", "-m", "Guide")
+    sh(*G, "-C", str(mods), "tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    pin = sh("git", "-C", str(mods), "rev-parse", "HEAD")
+    (fw / "pin.txt").write_text(pin)
+    copy = fw / "docs" / "products" / "modules" / pin[:12] / "docs"
+    copy.mkdir(parents=True)
+    (copy / "MODULE_DEVELOPER_GUIDE.md").write_text("# Guide\n")
+    name, ok, why = gate0.modules_guide(c)[0]
+    assert name == "modules guide byte-equal" and ok and "drishti-modules v1.0.0" in why, why
+    (mods / "docs" / "MODULE_DEVELOPER_GUIDE.md").write_text("# Guide\n\nA new section after the pin.\n")      # the guide moved after the pin
+    sh(*G, "-C", str(mods), "commit", "-q", "-am", "Guide: one more section")
+    name, ok, why = gate0.modules_guide(c)[0]
+    assert not ok and "differs from the copy" in why and "re-pin the commit" in why, why
+    assert "modules-guide" in gate0.DRILL

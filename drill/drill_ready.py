@@ -314,14 +314,11 @@ def dev_grep(c: Ctx) -> tuple[str, str]:
 
 # ------------------------------------------------------------------------------------------------------------------------ 4 Sutra vs Rachana level
 def rachana_levels(c: Ctx) -> list[str]:
-    root = c.src / "drishti-rachana" / "java" / "rachana-core" / "src" / "main" / "java" / "com" / "ash" / "drishtiplatform" / "rachana"
-    lv = set()
-    g = (root / "profile" / "Grammar.java").read_text(encoding="utf-8")
-    lv |= set(re.findall(r'"(1\.\d+)"', g))
-    for f in (root / "model").glob("*.java"):
-        for m in re.finditer(r'\bSINCE\s*=\s*"(1\.\d+)"', f.read_text(encoding="utf-8")):
-            lv.add(m.group(1))
-    return sorted(lv, key=lambda s: tuple(map(int, s.split("."))))
+    """Grammar.LEVELS as it lists them (drill/doors.py grammar_levels: every entry resolved, or no levels at all)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import doors
+    lv, bad = doors.grammar_levels(c.src / "drishti-rachana")
+    return [] if bad else sorted(set(lv), key=lambda s: tuple(map(int, s.split("."))))
 
 
 def sutra_vs_rachana(c: Ctx) -> tuple[str, str]:
@@ -507,6 +504,10 @@ def dmods(c: Ctx) -> tuple[str, str]:
             sys.path.insert(0, str(c.index))
         import check_packages                          # a package of another jar (also of the same commit) is refused by the server
         bad += check_packages.foreign(jar, found)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import doors                                       # a .dmod carries the stamp of the jar it was packed against: packed after the jar that stays
+    _, old = doors.stale_dmods(c.src)
+    bad += [f"{p.relative_to(c.src)}: packed before the server jar" for p in old]
     return ("FAIL", "; ".join(bad[:3])) if bad else ("PASS", f"{len(found)} .dmod checked")
 
 
@@ -604,6 +605,10 @@ def main() -> int:
     ap.add_argument("--only-api-javadoc", action="store_true", help="run only the Javadoc build + api_docs.py check-java (the framework leg on --resume, where the gate that makes the Javadoc is skipped)")
     ap.add_argument("--skip-api-javadoc", action="store_true", help="skip the Javadoc build + api_docs.py check-java")
     a = ap.parse_args()
+    if a.build_apps and (a.skip_build or a.no_maven):
+        print("drill_ready: --build-apps packs the applications after a build of the framework; with --skip-build or --no-maven their .dmod would carry the stamp "
+              "of a jar that is not the one that stays: build (drop --skip-build) or leave --build-apps out", file=sys.stderr)
+        return 2
     if not a.python:
         print("drill_ready: set DRISHTI_PYTHON or --python", file=sys.stderr)
         return 2

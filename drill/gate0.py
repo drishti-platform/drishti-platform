@@ -31,7 +31,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 INDEX = HERE.parent
 sys.path[:0] = [str(HERE), str(INDEX)]
-import cut as cutpy  # noqa: E402
+import cut as cutpy
+import doors  # noqa: E402
 import preflight  # noqa: E402
 
 BUDGET_S = 300
@@ -585,9 +586,29 @@ def module_certificates(c) -> list[tuple[str, bool, str]]:
              f"not on the engine API {m.group(1)}: {'; '.join(bad[:4])} (drishti-modules tools/recertify.py --home <the release's home>)")]
 
 
+def modules_guide(c) -> list[tuple[str, bool, str]]:
+    """The Module Developer's Guide Help shows: drishti pins drishti-modules by commit (tools/docs/product_docs.yaml) and holds the copy at
+    docs/products/modules/<commit12>/. At the release's drishti-modules commit (its tag when cut) the copy equals the guide byte for byte:
+    product_docs.py --check --only modules --ref modules=<that commit>. The clone must be beside drishti (without it --check only counts files)."""
+    name, fw, mods = "modules guide byte-equal", c.root / "drishti", c.root / "drishti-modules"
+    tool = fw / "tools" / "docs" / "product_docs.py"
+    if not tool.is_file():
+        return [(name, False, f"no {tool.relative_to(c.root)} in the drishti checkout: the Help intake is not merged")]
+    sha = git(mods, "rev-parse", "HEAD") if (mods / ".git").exists() else None
+    if not sha:
+        return [(name, False, f"no drishti-modules clone beside drishti in {c.root}: the check would only count files")]
+    tag = git(mods, "describe", "--exact-match", "--tags", "HEAD")
+    py = (c.env or {}).get("DRISHTI_PYTHON") or c.environ.get("DRISHTI_PYTHON") or sys.executable
+    rc, out = run([py, str(tool), "--check", "--only", "modules", "--ref", f"modules={sha}"], cwd=fw)
+    at = f"drishti-modules {tag or sha[:12]}"
+    return [(name, rc == 0, f"the copy in drishti equals the guide at {at}" if rc == 0 else
+             f"{tail(out, 3)} (at {at}: re-pin the commit in tools/docs/product_docs.yaml and run product_docs.py --only modules in drishti before its tag)")]
+
+
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
 DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
-         "release-pages": release_pages, "module-certificates": module_certificates}
+         "release-pages": release_pages, "module-certificates": module_certificates,
+         "modules-guide": modules_guide, "doors": doors.rows}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:

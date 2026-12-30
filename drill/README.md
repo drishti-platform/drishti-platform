@@ -39,8 +39,14 @@ is readable. `parallel.sh` and `chain.sh` show the full `systemd-run` line in th
 | `drill/parallel.sh --release <name> --resume` | only the legs whose key has no green line (below) |
 | `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]` | the legs in `legs/`, one after another, one journal line each |
 
-Legs: `libs`, `framework`, `homes`, `p1b`, `rupaka`, `on`, `app1`, `stores`, `app2`, `ai`, `cluster`, `extras`, and the side legs
-`cleanroom` and `upgrade`. Every leg runs on one JDK: 25, or the one `DRILL_JAVA_HOME` names.
+Legs: `libs`, `framework`, `homes`, `p1b`, `rupaka`, `on`, `app1`, `stores`, `app2`, `ai`, `cluster`, `extras`, `events` (the events
+server, beside the framework leg), `modules` (the catalogue's kit and conformance on the proof home), `containment` (the containment suite in
+three browsers, after `on` and before `app1`), and the side legs `cleanroom` and `upgrade`. Every leg runs on one JDK: 25, or the one
+`DRILL_JAVA_HOME` names.
+
+`DRILL_ROOT/DRILL-CLONES.txt` says that the folder holds the drill clones. A leg holds a shared lock on it while it runs. A release whose
+`sources` setting is that folder (or links into it) says so, refuses to run while a leg runs, and holds the clones until it ends, so no leg
+starts under it. The rolling proof does not move the clones while a leg runs (`drill/clones_lock.py`).
 
 ## Leg keys and resume
 

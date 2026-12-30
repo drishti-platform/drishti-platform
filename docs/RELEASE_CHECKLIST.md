@@ -43,7 +43,7 @@ Rules the plan enforces:
 | Pre-push hook installed (`hooks.py install`): gate 0 on the sources | every push to develop | |
 | Tests of what a change touches, plus the guard tests | every merge | |
 | Rolling proof: the stale legs on develop's heads | whenever the machine is free | |
-| Gate 0 (`gate0.py --release`) | before the drill | |
+| Gate 0 (`gate0.py --release`): with the rows release pages, module certificates, modules guide byte-equal, and the doors (GenUI sample pins, Sutra levels, process words, modules packed after the jar, Rachana venv outside the clone) | before the drill | |
 | The drill (`parallel.sh`; after a fix `--resume`, by leg key) | code complete | evidence file: |
 | Whole suites, release dry run, local-zip check, clean room (nightly rehearsal) | every night | journal line |
 | One full run, browser walk of every page, access test grid, zip check | QA days | |
