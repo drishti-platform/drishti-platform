@@ -7,7 +7,8 @@ python check_release.py --release i11.3 [--zip <local everything zip>] [--no-zip
 
 FAIL (exit 1): the index release is missing, a draft or a prerelease; its title is not "Drishti Platform <r>"; it is the newest release of
 platform.yaml but not GitHub's Latest; the everything zip, the framework zip, SHA256SUMS.txt or RELEASE.yaml is missing; SHA256SUMS.txt lacks an
-asset or differs from GitHub's digest; RELEASE.yaml disagrees with the row; the everything zip (listed by HTTP range requests, nothing downloaded
+asset or differs from GitHub's digest; RELEASE.yaml disagrees with the row; for the newest release, the live organisation page (.github profile/README.md)
+or the index's ROADMAP.md on main names another release as the current one; the everything zip (listed by HTTP range requests, nothing downloaded
 whole; or --zip) lacks a live repository, the index included, RELEASE.yaml or SHA-256SUMS; a link of the body does not resolve; a pinned tag does not exist.
 WARN (exit 0; --strict makes them FAIL): a product tag with no release page, a product page without the standard title or the footer, a pinned
 tag the body does not name, an asset the row does not expect. Standard library plus the `gh` command (GET).
@@ -149,6 +150,10 @@ def check(cfg: dict, release: str, zip_path: Path | None = None, listing: bool =
         latest = gh_get(f"repos/{ORG}/drishti-platform/releases/latest")
         if not latest or latest.get("tag_name") != release:
             r.fail(f"this is the newest release but GitHub's Latest is {latest and latest.get('tag_name')}")
+        import publish_profile as pp
+        for what, live in (("the organisation page (.github profile/README.md)", pp.live_profile_release(gh_get)), ("ROADMAP.md on main", pp.live_roadmap_release(gh_get))):
+            if live != release:
+                r.fail(f"{what} names {live or 'no release'} as the current release, not {release} (publish_profile.py; make_compatibility.py)")
     body = rel.get("body") or ""
     if not body.startswith(f"# Drishti Platform {release}") and f"# Drishti Platform {release}" not in body:
         r.fail("the body has no '# Drishti Platform <release>' heading")

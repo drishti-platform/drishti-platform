@@ -535,8 +535,35 @@ def api_breaks(c) -> list[tuple[str, bool, str]]:
     return [(name, not red, ("not acknowledged (docs/api-breaks-ack.tsv): " + "; ".join(red))[:900] if red else f"{len(rows)} rows, {known} caller(s) acknowledged, none new")]
 
 
+#: renders the organisation page's blocks for the release row as the publication will (the row taken as released): exit 0 when the page names it
+PROFILE_PROBE = """import sys
+sys.path.insert(0, sys.argv[1])
+import make_compatibility as mc, platform_lib as pl
+cfg, rel = pl.load(), sys.argv[2]
+if rel not in cfg["releases"]:
+    sys.exit(f"platform.yaml has no release row {rel}")
+row = dict(cfg["releases"].pop(rel), status="released")
+cfg["releases"] = {rel: row, **cfg["releases"]}
+page = mc.write_profile(cfg, "intro\\n\\n### Current release: x\\n\\ntext\\n\\n### Recent releases\\n\\n| a |\\n|---|\\n\\nnotes\\n")
+sys.exit(0 if f"### Current release: {rel}" in page and f"[{rel}](" in page.split("### Recent releases")[1] and page.endswith("notes\\n") else "the page does not name the release")
+"""
+
+
+def release_pages(c) -> list[tuple[str, bool, str]]:
+    """The pages a release writes from platform.yaml: the index's (make_compatibility.py --check: COMPATIBILITY.md, README.md, ROADMAP.md) are current, and
+    the organisation page's two blocks render for the release row (publish_profile.py writes and pushes them at the publication; check_release.py and
+    after-publish fail while the live page names another release)."""
+    index = c.root / "drishti-platform" if (c.root / "drishti-platform" / "make_compatibility.py").is_file() else INDEX
+    rc, out = run([sys.executable, str(index / "make_compatibility.py"), "--check"], cwd=index)
+    rows = [("index pages current", rc == 0, "COMPATIBILITY.md, README.md and ROADMAP.md as platform.yaml says" if rc == 0 else tail(out) + " (python make_compatibility.py)")]
+    rc, out = run([sys.executable, "-c", PROFILE_PROBE, str(index), c.release], cwd=index)
+    rows.append(("organisation page", rc == 0, f"its current release and Recent releases blocks render for {c.release}" if rc == 0 else tail(out)))
+    return rows
+
+
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
-DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality}
+DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
+         "release-pages": release_pages}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:

@@ -11,7 +11,8 @@ Order (the index release is published LAST, with --latest, so it is never visibl
      found), its body is written, the missing assets are uploaded one by one, every asset is verified by size and SHA-256 against SHA256SUMS.txt,
      then the draft is published with --latest (none is replaced: a wrong or broken asset is named, never overwritten)
   4. the previous index release page gets the generated first line "Superseded by <release>" (body only)
-  5. check_release.py --release <r> must print OK
+  5. the organisation page (.github profile/README.md) names the release as current: publish_profile.py (its own clone in <work>/profile; resumable)
+  6. check_release.py --release <r> must print OK (it fails while the live organisation page or ROADMAP.md names another release)
 Every GitHub write is retried with back-off; a draft just created that GitHub does not list yet is looked for again (LISTING) before it counts as lost. A rerun of the same command RESUMES: done steps are found done, only what is missing is done.
 The page body is generated on every run and ends with the Known limitations block: --known-limitations FILE, else known-limitations.md in a
 folder named release-<release> above --work or --assets; with neither, the block already on the page is kept (a rerun never erases it).
@@ -58,6 +59,10 @@ class GitHub:
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
+
+    def profile(self, cfg: dict, release: str, work: Path, say=print) -> bool:
+        import publish_profile
+        return publish_profile.publish(cfg, release, work / "profile", execute=True, say=say) == 0
 
 
 def refuse_unsafe(argv: list[str]) -> None:
@@ -211,6 +216,8 @@ def plan(cfg: dict, release: str, assets: Path | None, known: Path | None = None
         else:
             add(f"previous index release {older}: body gets the first line {line!r} (body only; title, assets and latest untouched)", ["gh", "release", "edit", older, "-R", INDEX, "--notes-file", "<notes>"],
                 body=new_body, kind="after")
+    add(f"organisation page: .github profile/README.md names {release} as the current release (publish_profile.py; a rerun goes on)",
+        [sys.executable, "publish_profile.py", "--release", release, "--work", "<work>/profile", "--execute"], kind="profile")
     add("check", [sys.executable, "check_release.py", "--release", release], write=False, kind="check")
     return steps
 
@@ -261,6 +268,7 @@ class Outcome:
         self.kl = "-"
         self.others: list[str] = []
         self.after = "-"
+        self.profile = "not reached"
         self.check = "not run"
 
     def ok(self) -> bool:
@@ -365,6 +373,7 @@ def summary(out: Outcome, release: str, expected: int, say=print) -> int:
     if out.others:
         say(f"  other drafts of {release} on GitHub (left as they are): ids {', '.join(out.others)}")
     say(f"  previous release page: {out.after}")
+    say(f"  organisation page: {out.profile}")
     say(f"  check_release: {out.check}")
     if out.ok():
         say(f"RESULT: {release} published, every asset verified")
@@ -392,9 +401,19 @@ def execute(steps: list[dict], cfg: dict, release: str, assets: Path, work: Path
         if s.get("kind") == "index":
             publish_index(gh, s, release, files, work, out, may_publish=not out.failed, delays=delays, say=say)
             continue
-        if s.get("kind") in ("after", "check") and not out.state.startswith("published"):
+        if s.get("kind") in ("after", "profile", "check") and not out.state.startswith("published"):
             if s["kind"] == "after":
                 out.after = "not written: the index release is not published"
+            if s["kind"] == "profile":
+                out.profile = "not written: the index release is not published"
+            continue
+        if s.get("kind") == "profile":
+            say("+ " + s["what"])
+            if gh.profile(cfg, release, work, say=say):
+                out.profile, out.done = f"the live page names {release}", out.done + 1
+            else:
+                out.profile = "FAILED (rerun the same command: it goes on)"
+                out.failed.append("the organisation page does not name the release (publish_profile.py)")
             continue
         argv = list(s["argv"])
         if s["body"] is not None:
