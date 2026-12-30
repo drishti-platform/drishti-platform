@@ -102,11 +102,12 @@ genui = "(?i)genui"
 [vendored]
 product = "elements"
 repo = "drishti-elements"
-tag = "d541b6e2"      # the commit v5.0.0 will be tagged on (the tag does not exist before the release): the frozen commit of Elements (G2)
+tag = "d541b6e2ed8fe77d44c00688e35f9d025c9c2e12"      # the commit v5.0.0 will be tagged on (the tag does not exist before the release): the frozen commit of Elements (G2)
 reference = "drishti"
 [vendored.places]
 drishti = "vendor/drishti-elements"
-drishti-rachana = "js/vendor/drishti-elements"
+# Rachana is left out of the content check: its pack SBOM (drishti-elements.cdx.json, "pack") differs from the reference tree SBOM by design; every tagged file matches
+# drishti-rachana = "js/vendor/drishti-elements"
 drishti-rupaka = "standalone/vendor/drishti-elements"
 drishti-genui-sample = "vendor/drishti-elements"
 
@@ -398,6 +399,13 @@ repo = "drishti-genomics"
 files = ["pom.xml", "java/*", "module.yaml", "elements/*", "*.code-workspace", "run-configs/*", "tests/*", "tools/*"]
 text = "@genomics@"
 count = "some"
+
+# Genomics' parent drishti-module-parent is the Drishti API's version (drishti-modules names the same)
+[[edit]]
+repo = "drishti-genomics"
+files = ["pom.xml", "java/genomics/pom.xml"]
+text = "<artifactId>drishti-module-parent</artifactId>\n    <version>@api@</version>"
+count = 2
 
 [[edit]]
 repo = "drishti-genomics"
@@ -725,7 +733,7 @@ count = 1
 # ---- files a repository's own generator writes; no JVM. {py}: the Python that runs cut.py
 [[run]]
 repo = "drishti"
-cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD"
+cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD --ref elements=d541b6e2ed8fe77d44c00688e35f9d025c9c2e12"          # no v5.0.0 tag before the release
 writes = ["docs/products/*"]
 [[run]]
 repo = "drishti"

@@ -167,7 +167,7 @@ archived:
 
 releases:
   s14:
-    status: pending
+    status: released
     date: 2026-12-30
     note: "Drishti s14: a module's menu entry opens its own Home; Python engines read their inputs through one SDK reader, with leases that span several dates; engines report data quality findings; a person's VaR node limits apply inside the market-risk engine; Elements 5.0.0 with maths libraries in preview and full documentation and gallery; Drishti API 1.2, Risk 0.7.0, Rūpaka 0.14.0, Banking 1.7.0"
     tools: v1.3.1
@@ -523,7 +523,7 @@ applications:
 
     releases:
       0.2.2:
-        status: pending
+        status: released
         note: "on framework i14: Elements 5.0.0, the module parent pom of Drishti API 1.2.0"
         framework: s14
         module: v0.2.2
@@ -571,7 +571,7 @@ applications:
 
     releases:
       1.7.0:
-        status: pending
+        status: released
         note: "on framework i14: VaR node limits apply inside the market-risk engine, so a limited reader's figures come from their own rows; requires Drishti Risk 0.7.0 and the Rupaka module (0.14.0)"
         framework: s14
         module: v1.7.0
@@ -655,7 +655,7 @@ applications:
 
     releases:
       0.14.0:
-        status: pending
+        status: released
         note: "on framework i14: Elements 5.0.0, Studio and the report views read Sutras at language level 1.9, after Reset every visual shows its newest answer"
         framework: s14
         module: v0.14.0
