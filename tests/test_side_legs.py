@@ -233,6 +233,10 @@ def test_the_evidence_file_masks_what_looks_like_a_secret():
     assert "| framework | 0123abcd |" in text and "DRISHTI_TOKEN_SECRET=***" in text
 
 
+def test_the_disk_a_drill_needs_counts_the_side_legs_beside_the_waves():
+    assert run_id.need_gb([*run_id.LEGS, *run_id.SIDE_LEGS]) == run_id.need_gb(list(run_id.LEGS)) + 40 == 190
+
+
 def site_env(tmp_path, root):
     site = put(tmp_path / "site.env", f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
                                       f"DRILL_APP1_HOME={root}/drishti-banking\nDRILL_APP2_HOME={root}/drishti-genomics\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n")

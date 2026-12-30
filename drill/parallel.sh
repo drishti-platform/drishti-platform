@@ -7,7 +7,8 @@
 #   after a fix only the legs whose key moved run, in the usual waves (and a producer whose artefact a leg to run lacks). In the same log folder the preflight accepts the engine
 #   images and hot files this run wrote itself (after a fix chain.sh refuses those of before it); a new folder starts a new run. rc 0 = every leg green for its current key.
 # From minute 0, beside every wave: the clean room, then the upgrade proof (drill/legs/cleanroom.sh, upgrade.sh).
-# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 alone (its load guard refuses above the core count) -> stores alone.
+# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: stores | app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (after on, the proof legs
+# and app2; its load guard waits while the load is above the core count). stores needs the framework leg alone (its checkout and jar, ports 18900 up): it starts with wave 2 (R7).
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""; RESUME="";
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; --resume) RESUME=1;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -84,6 +85,7 @@ pj=""; [ -z "$RESUME" ] || todo framework || jar_gate
 if todo framework; then grp spine "" --only framework >> "$BASE/spine.out" 2>&1; jar_gate; grp spine "" --only homes >> "$BASE/spine.out" 2>&1
 elif todo homes; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
 green_here spine homes || { echo "== homes red: no home copies, wave 2 not run"; finish; }
+pst=""; ! todo stores || { ( grp stores 1 --only stores ) > "$BASE/stores.out" 2>&1 & pst=$!; }   # the whole stack on every store (a server and containers of its own)
 pa2=""; ! todo app2 || { ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!; }
 ! todo rupaka || grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 pon=""; ! todo on || { ( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!; }
@@ -94,7 +96,7 @@ proof_legs() { local all=${DRILL_KILL_MIN_proof:-30} l left own v end; end=$(( $
     [ "$own" != 0 ] && [ "$own" -lt "$left" ] || own=$left
     export "DRILL_KILL_MIN_$l=$own"; grp proof 1 --only "$l"; done; }
 ( proof_legs ) > "$BASE/proof.out" 2>&1 & ppr=$!
-wait $pon "$ppr" $pa2   # app1 runs alone: Banking's leg must not start under another heavy leg
+wait $pon "$ppr" $pa2   # app1 after the legs of the Rupaka and proof homes and app2; beside stores, its load guard holds it while the machine is loaded
 ! todo app1 || grp apps "" --only app1 >> "$BASE/apps.out" 2>&1
-! todo stores || grp apps "" --only stores >> "$BASE/apps.out" 2>&1   # the whole stack on every store: after Banking, alone (it starts a server and containers)
+[ -z "$pst" ] || wait "$pst"
 finish

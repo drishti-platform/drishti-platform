@@ -17,7 +17,7 @@ esac
 while IFS= read -r f; do logs+=("$f"); done < <({ echo "$DRILL_LOG_DIR/leg-$leg.log"
   find "$DRILL_LOG_DIR/proof-legs" -maxdepth 1 \( -name '*.log' -o -name '*.txt' \) -newer "$mark" 2>/dev/null
   case "$leg" in framework) find "$DRILL_ROOT/drishti/data/drill" -maxdepth 1 \( -name '*.log' -o -name 'console-*.txt' \) -newer "$mark" 2>/dev/null;;
-    app1) find "$DRILL_APP1_STATE/out" -maxdepth 1 \( -name '*.log' -o -name '*.txt' \) -newer "$mark" 2>/dev/null;; esac; } | sort -u)
+    app1) find "$DRILL_APP1_STATE/out" "$DRILL_APP1_STATE/out/ui" -maxdepth 1 \( -name '*.log' -o -name '*.txt' \) -newer "$mark" 2>/dev/null;; esac; } | sort -u)
 python3 "$IDX/quick.py" skips "${logs[@]}" --repo "$repo" > "$DRILL_LOG_DIR/skips-$leg.txt" 2>&1; src=$?
 if [ "$src" != 0 ]; then echo "== leg $leg skips ($mode): $(grep -c . "$DRILL_LOG_DIR/skips-$leg.txt") line(s) in $DRILL_LOG_DIR/skips-$leg.txt"; head -8 "$DRILL_LOG_DIR/skips-$leg.txt"; [ "$mode" = strict ] && exit 1; fi
 exit 0

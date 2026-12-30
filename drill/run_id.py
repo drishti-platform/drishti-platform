@@ -21,9 +21,9 @@ from pathlib import Path
 LEGS = ("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1", "stores")
 #: run from minute 0 beside the waves (release process R1), each by itself (chain.sh --only): the clean room, then the upgrade proof on its build
 SIDE_LEGS = ("cleanroom", "upgrade")
-#: GB a green leg leaves until the end of the run (i11 and the i12 smoke), and what app1 and stores take while they run alone, one after the other
+#: GB a green leg leaves until the end of the run (i11 and the i12 smoke), and what app1 and stores take while they run (both at once since R7: the peaks add up)
 LEAVES = {"libs": 5, "extras": 3, "framework": 15, "homes": 15, "rupaka": 3, "app2": 5, "on": 2, "p1b": 1, "ai": 1, "cluster": 5}
-PEAK = {"app1": 20, "stores": 35}
+PEAK = {"app1": 20, "stores": 35, "cleanroom": 30, "upgrade": 10}      # the side legs run beside them
 FLOOR_GB, LEAST_GB = 40, 100       # chain.sh stops a leg under the first; no heavy job starts under the second (heavy.sh)
 BEAT_S = 10                       # run.alive is touched every 5 s: a file written just after the last touch is the run's own
 #: what a server keeps for its next start (engine images, hot files): it carries no name of the build that made it
@@ -47,7 +47,7 @@ def todo(logs: Path) -> list[str]:
 
 
 def need_gb(left: list[str]) -> int:
-    return max(LEAST_GB, FLOOR_GB + sum(LEAVES.get(x, 0) for x in left) + max([PEAK.get(x, 0) for x in left] or [0]))
+    return max(LEAST_GB, FLOOR_GB + sum(LEAVES.get(x, 0) for x in left) + sum(PEAK.get(x, 0) for x in left))
 
 
 #: a test's own fixture, committed in its source and copied by its build: no server keeps it; and an application's integration-test output (the servers of

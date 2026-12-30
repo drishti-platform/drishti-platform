@@ -231,7 +231,7 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     assert r.returncode == 0 and "failed=0" in r.stdout and "RED or not run" not in r.stdout, r.stdout + r.stderr
     rows = [l.split("\t") for l in (base / "chain.journal.tsv").read_text().splitlines()]
     assert sorted(x[1] for x in rows) == sorted(legs) and {x[3] for x in rows} == {"0"}
-    assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "on", "proof", "app2", "extras"))
+    assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "stores", "on", "proof", "app2", "extras"))
     shutil.rmtree(tmp_path / "b")
     # p1b, ai and cluster share one kill time: each gets its own limit, never more than what is left; with none left the rest is not run
     for leg in ("p1b", "ai", "cluster"):

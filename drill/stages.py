@@ -151,6 +151,8 @@ APP1_TEST = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest"
 APP1_KNOWN = (f"{APP1_TEST}.theShippedLimitLetsTheSameBuildEndAndItIsMadeOnce", "names its nodes by their own value (ids: leaf)")
 #: where app1's run keeps its evidence: the parts' journal and the integration tests' log in its state folder (drill.env DRILL_APP1_STATE), the reports in Banking's clone
 APP1_JOURNAL, APP1_IT_LOG, APP1_IT_REPORTS = "out/journal.jsonl", "out/it.log", "drishti-banking/tests/it/target/surefire-reports"
+#: the lake, console and browser side runs beside the Java side in its own out folder (legs/app1.sh, release process R7): its journal counts with the first
+APP1_UI_JOURNAL = "out/ui/journal.jsonl"
 
 
 def reports(folder: Path, names: str = "TEST-*.xml") -> dict[str, tuple[str, str]]:
@@ -172,7 +174,8 @@ def app1_open(root: Path, state: Path | None) -> tuple[list[str], list[str], lis
     log, folder = (state / APP1_IT_LOG if state else None), root / APP1_IT_REPORTS
     if not journal or not journal.is_file() or not log.is_file() or not folder.is_dir():
         return [], [], [f"its parts' journal or its integration tests' reports are not there (DRILL_APP1_STATE {state}, {folder})"]
-    lines = [json.loads(x) for x in journal.read_text(encoding="utf-8").splitlines() if x.strip()]
+    ui = state / APP1_UI_JOURNAL
+    lines = [json.loads(x) for f in (journal, ui) if f.is_file() for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
     builds = [x["key"] for x in lines if x["part"] == "build"]
     if not builds:
         return [], [], ["its parts' journal holds no build"]

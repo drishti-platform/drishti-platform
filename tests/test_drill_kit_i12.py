@@ -611,16 +611,17 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     import signal
     import time
     until = time.monotonic() + 90
-    while not (ran.exists() and "app1" in ran.read_text()) and time.monotonic() < until:
+    stores = base / "stores" / "chain.journal.tsv"                                             # stores runs in wave 2, beside the legs before app1 (R7)
+    while not (ran.exists() and "app1" in ran.read_text() and stores.is_file() and "\tstores\t" in stores.read_text()) and time.monotonic() < until:
         time.sleep(0.2)
     second = again("--resume")
     assert second.returncode == 3 and "still alive" in second.stderr                            # never two at once
     run.send_signal(signal.SIGTERM)                                                             # this one PID
     out = run.communicate(timeout=60)[0]
-    assert run.returncode == 130 and "need 130" in out and "go on with --resume" in out, out
+    assert run.returncode == 130 and "need 150" in out and "go on with --resume" in out, out
     assert subprocess.run(["pgrep", "-fx", f"sleep {nap}"], capture_output=True).returncode != 0  # its leg ended with it
     first = ran.read_text().split()
-    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1"))
+    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "stores", "app1"))
     r = again()
     assert r.returncode == 4 and "holds a run already" in r.stderr                              # a new start over it
     # a file of another run: in the shared lakes, or in the drill's folder but not from the time the run was alive
@@ -637,20 +638,20 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     late.unlink()
     (tmp_path / "go").write_text("")
     r = again("--resume")
-    assert "still to run: app1 stores" in r.stdout and "need 100" in r.stdout and "1 file(s) of this run's own" in r.stdout, r.stdout + r.stderr
-    assert ran.read_text().split() == [*first, "app1", "stores"] and "failed=0" in r.stdout and "RED or not run" not in r.stdout
+    assert "still to run: app1\n" in r.stdout and "need 100" in r.stdout and "1 file(s) of this run's own" in r.stdout, r.stdout + r.stderr
+    assert ran.read_text().split() == [*first, "app1"] and "failed=0" in r.stdout and "RED or not run" not in r.stdout
     # after a fix the run goes on: the legs whose key moved run (all that read the framework clone; not libs, not extras), but never over the hot files of before the fix
     (clone / "fix.txt").write_text("fix")
     git(clone, "add", "-A")
     git(clone, "commit", "-q", "-m", "fix")
     r = again("--resume")
     assert r.returncode == 4 and "NOT STARTED (--resume)" in r.stdout and "own.kept" in r.stdout, r.stdout + r.stderr
-    assert ran.read_text().split() == [*first, "app1", "stores"]
+    assert ran.read_text().split() == [*first, "app1"]
     (tmp_path / "b" / "drill-t1-state" / "r" / "own.kept").unlink()
     r = again("--resume")
     assert "goes on after a fix in drishti" in r.stdout, r.stdout
-    again_ran = ran.read_text().split()[len(first) + 2:]
-    assert r.returncode == 0 and sorted(again_ran) == sorted(set(first) - {"libs", "extras"} | {"stores"}), r.stdout + r.stderr
+    again_ran = ran.read_text().split()[len(first) + 1:]
+    assert r.returncode == 0 and sorted(again_ran) == sorted(set(first) - {"libs", "extras"}), r.stdout + r.stderr
 
 
 def test_a_library_without_one_test_report_is_red(tmp_path):

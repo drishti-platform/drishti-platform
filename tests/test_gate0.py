@@ -138,7 +138,7 @@ def test_the_version_row_follows_the_cut(tmp_path, monkeypatch):
     done = False
     assert gate0.versions(ctx(tmp_path, release="s14"))[0][1] and "flip" in seen[-1] and "--dry-run" in seen[-1]
     done = True
-    assert gate0.versions(ctx(tmp_path, release="s14r"))[0][1] and "check" in seen[-1]
+    assert gate0.versions(ctx(tmp_path, release="s14r"))[0][1] and "check" in seen[-2] and "dates" in seen[-1]     # once cut: the literals, then the dates
     assert not gate0.versions(ctx(tmp_path, release="s99"))[0][1]
 
 

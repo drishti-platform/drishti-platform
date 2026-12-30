@@ -413,21 +413,36 @@ def cut_list(c) -> list[tuple[str, bool, str]]:
 
 
 def versions(c) -> list[tuple[str, bool, str]]:
-    """drill/cut.py on the release's table: after the cut no old version literal is left (check); before it every place of the table is where it says (flip --dry-run)."""
+    """drill/cut.py on the release's table: after the cut no old version literal is left (check); before it every place of the table is where it says (flip --dry-run).
+    A table that says cut_at_start (release process R4) wants the cut on develop from the sprint's first day: a repository without it is red. Once cut, every dated
+    line is in one state (cut.py dates): all `unreleased` until the publish day, then all that day; a mix is red."""
     table = INDEX / "drill" / f"cut-{c.release.rstrip('r')}.toml"
     if not table.is_file():
         return [("version literals", False, f"{table} does not exist: the release has no cut table")]
     t = tomllib.loads(table.read_text(encoding="utf-8"))
 
+    def checkout(r: dict) -> Path | None:
+        return next((c.root / d for d in r["dirs"] if (c.root / d / ".git").exists()), None)
+
     def cut_done(r: dict) -> bool:
-        repo = next((c.root / d for d in r["dirs"] if (c.root / d / ".git").exists()), None)
+        repo = checkout(r)
         return repo is not None and bool(git(repo, "log", "--fixed-strings", f"--grep={t['release']} cut", "-1", "--format=%h"))
 
     done = any(cut_done(r) for r in t["repos"].values())        # one repository holds the cut's commit: the cut is made, and check finds one that was passed over
     cmd = [sys.executable, str(HERE / "cut.py"), "check" if done else "flip", "--table", str(table), "--parent", str(c.root), *([] if done else ["--dry-run"])]
     rc, out = run(cmd)
     bad = [x for x in out.splitlines() if x.startswith("STOP") or ": " in x and not x.startswith(("+", "-", "@", " "))]
-    return [("version literals", rc == 0, f"cut.py {'check' if done else 'flip --dry-run'} passes" if rc == 0 else " | ".join(bad[-6:])[:600] or tail(out))]
+    rows = [("version literals", rc == 0, f"cut.py {'check' if done else 'flip --dry-run'} passes" if rc == 0 else " | ".join(bad[-6:])[:600] or tail(out))]
+    if t.get("cut_at_start"):
+        early = set(t.get("early", []))
+        left = [n for n, r in t["repos"].items() if n not in early and not cut_done(r)]
+        rows.append(("cut at sprint start", not left, f"develop carries the {t['release']} cut in {len(t['repos']) - len(early)} repositories" if not left else
+                     f"no {t['release']} cut commit in {', '.join(left[:6])}{' ...' if len(left) > 6 else ''}: cut.py flip --commit on develop (drill/cut.py, R4)"))
+    if done:
+        rc, out = run([sys.executable, str(HERE / "cut.py"), "dates", "--table", str(table), "--parent", str(c.root)])
+        last = [x for x in out.splitlines() if x.startswith(("dates: PASS", "dates: FAIL", "STOP"))]
+        rows.append(("release date", rc == 0, (last[-1] if last else tail(out)).removeprefix("dates: ")))
+    return rows
 
 
 def confidentiality(c) -> list[tuple[str, bool, str]]:
