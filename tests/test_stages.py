@@ -308,6 +308,6 @@ def test_a_known_red_record_of_another_run_is_never_read(lab, capsys):
     (old / "app1-known-red.tsv").write_text("old.Test.x\twords of another run\n")
     (old / "on-known-red.tsv").write_text("old.test_y\twords of another run\n")
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    assert judge(root, logs) == 0                                      # the keys and the store of this run (ENV), as every judging
     out = capsys.readouterr().out
     assert "another run" not in out and stages.RED_HEADING not in out and stages.ON_HEADING not in out

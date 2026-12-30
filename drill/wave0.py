@@ -168,6 +168,7 @@ def build(env: dict, root: Path, m2: Path) -> None:
             errors = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("[ERROR]")]
             raise Stop(f"{name} does not build (rc {r.returncode}, {log}): {errors[0][:300] if errors else 'no [ERROR] line'}")
     try:
+        legkeys.reset()                          # the key of what was just built, never one this process computed before the build
         key = legkeys.key_of("wave0", env)[0]
     except legkeys.KeyError_ as e:
         raise Stop(f"wave 0's key cannot be computed: {e}") from e

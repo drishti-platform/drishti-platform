@@ -101,7 +101,7 @@ def test_an_unresolved_kit_reference_is_named(tmp_path, monkeypatch):
 
 
 def test_no_orchestration_file_decides_a_verdict():
-    """Fable 1: the verdict after a leg is leg_verdict.sh, keyed. stages.py is the judge: it reads the known-red files the legs wrote, at every judging, on the current keys."""
+    """Review 1: the verdict after a leg is leg_verdict.sh, keyed. stages.py is the judge: it reads the known-red files the legs wrote, at every judging, on the current keys."""
     for f in sorted(L.ORCHESTRATION - {"drill/stages.py"}):
         text = (ROOT / f).read_text(encoding="utf-8")
         for word in ("quick.py\" skips", "quick.py skips", "_reds.py", "skips-known", "known-checks", "lib-skips-known", "app1_reds", "on_reds"):
@@ -228,7 +228,7 @@ def test_green_is_the_latest_line_of_this_host_and_a_red_after_a_green_is_unstab
 
 
 def test_a_stale_producer_joins_the_plan_and_wave0_is_named_when_its_repository_is_not_of_its_key(world):
-    """Fable 3: a Tools change moves wave0's key; libs must not run on the old jars."""
+    """Review 3: a Tools change moves wave0's key; libs must not run on the old jars."""
     root, env = world
     k = keys(env)
     m2 = Path(env["DRILL_WAVE0_M2"])
@@ -249,7 +249,7 @@ def test_a_stale_producer_joins_the_plan_and_wave0_is_named_when_its_repository_
 
 
 def test_a_producer_killed_half_way_and_then_reverted_proves_nothing(world):
-    """Fable 4: begin removes the producer's stamp; with no green end it stays unstamped, so the old green line does not bring back half-new artefacts."""
+    """Review 4: begin removes the producer's stamp; with no green end it stays unstamped, so the old green line does not bring back half-new artefacts."""
     root, env = world
     k = keys(env)
     m2 = Path(env["DRILL_WAVE0_M2"])
@@ -269,7 +269,7 @@ def test_a_producer_killed_half_way_and_then_reverted_proves_nothing(world):
 
 
 def test_a_state_folder_of_other_inputs_starts_empty_and_a_resume_on_the_same_inputs_keeps_it(world):
-    """Fable 5: app1's own journal and copied Maven repository, the framework's own drill state."""
+    """Review 5: app1's own journal and copied Maven repository, the framework's own drill state."""
     root, env = world
     st, m2c = Path(env["DRILL_APP1_STATE"]), Path(env["DRILL_APP1_M2"])
     k = keys(env, "app1")["app1"][0]

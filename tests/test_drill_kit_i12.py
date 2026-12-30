@@ -96,7 +96,7 @@ def test_preflight_names_each_missing_thing_in_its_own_line(tmp_path):
     minio.write_text("#!/bin/sh\n")
     minio.chmod(0o755)
     root = tree(tmp_path / "src")
-    env, why = preflight.load_env("t1", site(tmp_path, DRISHTI_MINIO_BIN=minio))
+    env, why = preflight.load_env("t1", site(tmp_path, DRISHTI_MINIO_BIN=minio, DRILL_OWNER_DIR="none"))
     assert env, why
 
     def bad():
@@ -575,11 +575,14 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
     (d / "drill" / "gate0.py").write_text(             # a stand-in for the gate: the one row of the preflight that a run that goes on depends on
         "import os, sys\nfrom pathlib import Path\nimport preflight as p, run_id\nif '--only' in sys.argv: sys.exit(0)\nrun = Path(sys.argv[sys.argv.index('--run') + 1]) if '--run' in sys.argv else None\n"
         "row = p.kept_row(p.load_env('t1')[0], run)\nprint('need', run_id.need_gb(run_id.todo(run) if run else list(run_id.LEGS)))\nprint(row)\nsys.exit(0 if row[1] else 1)\n")
+    (d / "drill" / "side.sh").write_text(              # a stand-in for the side parts: the one the verdict asks for counts
+        '#!/usr/bin/env bash\necho "== side counted: lake-containers (stand-in)"\n', encoding="utf-8")
     ran = tmp_path / "ran"
     nap = 90000 + os.getpid() % 9000                 # a marker of this test run alone: two checkouts testing at once never match each other's leg
     for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "cleanroom", "upgrade"):
         more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
-                "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep {nap}\n'}.get(leg, "")
+                "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep {nap}\n',
+                "cleanroom": '# makes: DRILL_ROOM_DIR\nmkdir -p "$DRILL_ROOM_DIR"\n', "upgrade": ': "${DRILL_ROOM_DIR:-}"\n'}.get(leg, "")   # as the real legs: the upgrade proof uses the clean room's build
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f'#!/usr/bin/env bash\necho {leg} >> "{ran}"\n{more}', encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
     clone.mkdir(parents=True)
@@ -587,7 +590,8 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
     git(clone, "commit", "-q", "--allow-empty", "-m", "x")
     site = tmp_path / "site.env"
     site.write_text(f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
-                    "DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n")
+                    "DRILL_APP1_HOME=/x/a1\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n"
+                    f"DRILL_ROOM_DIR={tmp_path}/room\n")
     home.mkdir()
     env = {**{k: v for k, v in os.environ.items() if not k.startswith(("DRILL_", "DRISHTI_"))}, "DRILL_SITE_ENV": str(site), "TMPDIR": str(tmp_path), "HOME": str(home),
            "DRILL_NO_INDEXER_MASK": "1", "DRILL_STOP_FREE_GB": "0", "DRILL_CLEAN": "0", **{f"DRILL_LEG_FREE_GB_{x}": "0" for x in ("framework", "homes", "app1", "stores")}}
@@ -641,7 +645,7 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     (tmp_path / "go").write_text("")
     r = again("--resume")
     assert "still to run: app1\n" in r.stdout and "need 100" in r.stdout and "1 file(s) of this run's own" in r.stdout, r.stdout + r.stderr
-    assert ran.read_text().split() == [*first, "app1"] and "failed=0" in r.stdout and "RED or not run" not in r.stdout
+    assert ran.read_text().split() == [*first, "app1"] and "failed=0" in r.stdout and "RED or not run" not in r.stdout, r.stdout + r.stderr + ran.read_text()
     # after a fix the run goes on: the legs whose key moved run (all that read the framework clone; not libs, not extras), but never over the hot files of before the fix
     (clone / "fix.txt").write_text("fix")
     git(clone, "add", "-A")
