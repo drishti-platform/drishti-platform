@@ -289,7 +289,7 @@ def pinned(cfg: dict, release: str) -> list[dict]:
     for k, spec in cfg.get("extras", {}).items():
         if k in row:
             out.append({"key": k, "repo": spec["repo"], "ref": row[k], "kind": spec["kind"], "title": spec.get("title", spec["repo"]), "what": spec.get("what", ""), "app": spec.get("app")})
-    gone = [r for r in missing_live(cfg, {p["repo"] for p in out}) if r != index_repo(cfg)]          # the index carries the row itself: its ref is the release's own name
+    gone = [r for r in missing_live(cfg, {p["repo"] for p in out}) if r != index_repo(cfg) and r not in later_than(cfg, release)]  # the index carries the row itself
     if gone:
         raise PlatformError(f"release '{release}' pins no ref for the live repositories: {', '.join(gone)} (add them to the row in platform.yaml)")
     return out
@@ -298,6 +298,18 @@ def pinned(cfg: dict, release: str) -> list[dict]:
 def index_repo(cfg: dict) -> str:
     """The index repository's name: the first mirror: entry."""
     return next(iter(cfg.get("mirror") or {"drishti-platform": ""}))
+
+
+def later_than(cfg: dict, release: str) -> set[str]:
+    """The repositories whose first release (since:) comes after ``release``: a release with no row in platform.yaml yet, or whose oldest row is above it
+    (rows run newest first; since: i10 is the rows i10a ... i10b.2). An older row names no ref for them."""
+    order = list(cfg["releases"])
+    at = order.index(release) if release in order else len(order)
+
+    def first(since: str) -> int | None:            # the oldest row of that release (i10 is i10a ... i10b.2), None before any
+        rows = [i for i, k in enumerate(order) if k == since or k.startswith(since) and not k[len(since)].isdigit()]
+        return max(rows) if rows else None
+    return {s["repo"] for s in cfg["repos"].values() if "since" in s and ((f := first(str(s["since"]).split("#")[0].strip())) is None or f < at)}
 
 
 def missing_live(cfg: dict, have: set[str]) -> list[str]:

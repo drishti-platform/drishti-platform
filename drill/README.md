@@ -61,12 +61,21 @@ console and tools tests. Its contract, for the drishti test runs that call it be
 | `TMPDIR` | `TMPDIR`, else `<bench>/tmp` (`--bench`, default `DRILL_BENCH_ROOT`, else `~/drishti-bench-scratch`) | never: a `TMPDIR` under `/tmp` is replaced by `<bench>/tmp` |
 | `DRISHTI_ENGINES_HOME` | the variable, else `drishti-platform-engines` (or `drishti-engines`) beside the checkout or beside its main checkout | no folder with `python/worker/src` |
 | `DRISHTI_API_HOME` | the variable, else `drishti-api` beside the checkout or its main checkout (`tools/test_api_docs.py`, `tools/test_sdkbuild_folder.py`) | no folder with `java/drishti-api` |
-| server jar | `lib/drishti-server-*-exec.jar` in the checkout (`tools/test_schemapack.py`, the console tests) | absent. `--fix --jar FILE` copies one; `--fix` alone builds it with `tools/drishti.py build jar --offline --maven-repo <bench>/<lane>-m2` under `~/.cache/drishti-lanes/heavy.sh` (`--heavy` names another script, `''` none) |
+| `DRISHTI_RACHANA_HOME` | the variable, else `drishti-rachana` beside the checkout (`tools/realdata/tests/test_pipeline.py`) | no `spec/1/rachana.lang.json` |
+| `DRISHTI_TOOLS_HOME` | the variable, else `drishti-tools` beside the checkout (`tools/settings_catalogue.py`: the shared tls.* and proxy.* settings) | no `java/tools-net` |
+| `DRISHTI_LOCAL_MAVEN_REPO` | the variable, else `<bench>/<lane>-m2` (`--lane`, default the checkout's folder name) | under `~/.m2`, or no `drishti-kernel-api` at the `drishti.api.version` the checkout's pom pins |
+| drishti-api built | `<DRISHTI_API_HOME>/java/drishti-kernel-api/target/drishti-kernel-api-<drishti.api.version>.jar`: the SDK test copies the kernel API from this build | absent (Maven then "cannot access drishti-kernel-api") |
+| server jar | `lib/drishti-server-*-exec.jar` in the checkout (`tools/test_schemapack.py`, the console tests) | absent. `--fix --jar FILE` copies one; `--fix` alone builds it with `tools/drishti.py build jar --offline --maven-repo <DRISHTI_LOCAL_MAVEN_REPO>` under `~/.cache/drishti-lanes/heavy.sh` (`--heavy` names another script, `''` none). A jar older than the checkout's HEAD commit is a `lane-env: WARNING` line |
+| platform engines built | `engine-capacity`, `engine-indicators` (`java/*/target`) and `engines-python` (`python/engine/target`) at the pom's `drishti.engines.version`, in `DRISHTI_ENGINES_HOME` (`--engines-home` names it) | one is absent |
+| module packages | `modules/<id>-*.dmod` for every `modules/*/module.yaml` (sutra design, `tools/test_schemapack.py` WithJar) | one is absent. `--fix` builds them after the jar with `tools/drishti.py build modules` (needs the engines built) |
+
+`--fix` refuses to build in the host folder (`--host`, default `DRILL_PLATFORM_ROOT`; with neither, `--fix` is refused) or to use an
+engines build there: name a checkout and an engines build of your own.
 
 `--print-env` writes `export NAME=value` lines for every item it found (`eval "$(python -m release lane-env --repo DIR --print-env)"`).
 Every missing item is one line on standard error, `lane-env: MISSING <item>: <why and what to do>`. Exit 0 = all there, 1 = an item
 missing, 2 = not a drishti checkout. gate0's `test-env` row runs the same check on the drill's drishti clone, without the jar (the
-framework leg builds it).
+framework leg builds it, and likewise the API build, the engines build and the packages).
 
 ## Leg keys and resume
 

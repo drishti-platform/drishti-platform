@@ -101,7 +101,7 @@ def test_newest_row_of_the_real_platform_pins_every_live_repository():
     cfg = pl.load()
     newest = pl.resolve_release(cfg, "latest")
     items = pl.pinned(cfg, newest)
-    live = [r for r in cfg["mirror"] if r != pl.index_repo(cfg) and r not in cfg["archived"]]
+    live = [r for r in cfg["mirror"] if r != pl.index_repo(cfg) and r not in cfg["archived"] and r not in pl.later_than(cfg, newest)]   # a product first released after it (since:)
     assert set(live) == {p["repo"] for p in items} and "drishti-risk" in live
     assert pl.index_repo(cfg) == "drishti-platform" and set(cfg["archived"]) <= set(cfg["mirror"]) | {"drishti-rachana-libraries"}
     assert len(items) == len({p["repo"] for p in items}) >= 16

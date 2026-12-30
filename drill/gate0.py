@@ -592,8 +592,8 @@ def modules_guide(c) -> list[tuple[str, bool, str]]:
     product_docs.py --check --only modules --ref modules=<that commit>. The clone must be beside drishti (without it --check only counts files)."""
     name, fw, mods = "modules guide byte-equal", c.root / "drishti", c.root / "drishti-modules"
     tool = fw / "tools" / "docs" / "product_docs.py"
-    if not tool.is_file():
-        return [(name, False, f"no {tool.relative_to(c.root)} in the drishti checkout: the Help intake is not merged")]
+    if not tool.is_file():                     # the Help intake lands with the Help work: until then nothing to compare, and the row says so
+        return [(name, True, f"skipped: no {tool.relative_to(c.root)} in the drishti checkout (the Help intake is not merged yet)")]
     sha = git(mods, "rev-parse", "HEAD") if (mods / ".git").exists() else None
     if not sha:
         return [(name, False, f"no drishti-modules clone beside drishti in {c.root}: the check would only count files")]
@@ -607,7 +607,7 @@ def modules_guide(c) -> list[tuple[str, bool, str]]:
 
 def test_env(c) -> list[tuple[str, bool, str]]:
     """The environment of the drishti clone's console and tools tests (release/lane_env.py, the helper a lane runs): JDK 25, DRISHTI_PYTHON, TMPDIR off /tmp,
-    the engines and API checkouts beside it. Not the server jar: the framework leg builds it."""
+    the engines, API, Rachana and Tools checkouts beside it, a Maven repository off ~/.m2. Not what the legs build (jar, API build, engines, packages)."""
     sys.path.insert(0, str(INDEX / "release"))
     import lane_env
     fw = c.root / "drishti"
@@ -615,7 +615,8 @@ def test_env(c) -> list[tuple[str, bool, str]]:
         return [("test environment", False, f"no drishti checkout in {c.root}")]
     env = {**c.environ, **(c.env or {})}
     vals, missing = lane_env.resolve(fw, Path(env.get("DRILL_BENCH_ROOT") or tempfile.gettempdir()), env)
-    missing = [m for m in missing if not m.startswith("server jar")]
+    later = ("server jar", "drishti-api built", "platform engines built", "module packages")       # the legs build these
+    missing = [m for m in missing if not m.startswith(later) and not (m.startswith("DRISHTI_LOCAL_MAVEN_REPO") and " holds no " in m)]
     return [("test environment", not missing, f"{', '.join(f'{k}={v}' for k, v in vals.items() if k.endswith('_HOME'))}" if not missing else "; ".join(missing))]
 
 

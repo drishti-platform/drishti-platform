@@ -636,7 +636,7 @@ def test_the_module_developers_guide_copy_in_drishti_equals_the_guide_at_the_mod
     root.mkdir()
     fw = root / "drishti"
     (fw / "tools" / "docs").mkdir(parents=True)
-    assert "the Help intake is not merged" in gate0.modules_guide(c)[0][2]
+    assert gate0.modules_guide(c)[0][1] and gate0.modules_guide(c)[0][2].startswith("skipped: no drishti/tools/docs/product_docs.py")   # red once it exists
     (fw / "tools" / "docs" / "product_docs.py").write_text(STAND_IN_INTAKE)
     assert "no drishti-modules clone" in gate0.modules_guide(c)[0][2]
     mods = root / "drishti-modules"
@@ -662,19 +662,35 @@ def test_the_module_developers_guide_copy_in_drishti_equals_the_guide_at_the_mod
 
 # ----------------------------------------------------------------------------------------------------------- K20: the environment of a drishti checkout's tests
 def checkout_world(tmp_path: Path) -> tuple[Path, dict]:
-    """A drishti checkout with a stand-in jar build, the engines and API checkouts beside it, a fake JDK 25 and an interpreter."""
+    """A drishti checkout (pins api 1.2.0, engines 0.7.0; one module) with stand-in jar and module builds, every checkout it needs beside it, built,
+    a Maven repository with the kernel API, a fake JDK 25 and an interpreter."""
     fw = tmp_path / "parent" / "drishti"
     (fw / "tools").mkdir(parents=True)
-    (fw / "tools" / "drishti.py").write_text("import pathlib, sys\nassert sys.argv[1:4] == ['build', 'jar', '--offline'] and sys.argv[4] == '--maven-repo', sys.argv\n"
-                                             "pathlib.Path('lib').mkdir(exist_ok=True); pathlib.Path('lib/drishti-server-s15-exec.jar').write_text('built')\n")
-    (tmp_path / "parent" / "drishti-platform-engines" / "python" / "worker" / "src").mkdir(parents=True)
-    (tmp_path / "parent" / "drishti-api" / "java" / "drishti-api").mkdir(parents=True)
+    (fw / "pom.xml").write_text("<project><properties><drishti.api.version>1.2.0</drishti.api.version><drishti.engines.version>0.7.0</drishti.engines.version>"
+                                "</properties></project>\n")
+    (fw / "modules" / "market_data").mkdir(parents=True)
+    (fw / "modules" / "market_data" / "module.yaml").write_text("id: market_data\nversion: 1.0.0\n")
+    (fw / "tools" / "drishti.py").write_text(
+        "import pathlib, sys\nif sys.argv[1:3] == ['build', 'modules']:\n    pathlib.Path('modules/market_data-1.0.0.dmod').write_text('packed'); sys.exit(0)\n"
+        "assert sys.argv[1:4] == ['build', 'jar', '--offline'] and sys.argv[4] == '--maven-repo', sys.argv\n"
+        "pathlib.Path('lib').mkdir(exist_ok=True); pathlib.Path('lib/drishti-server-s15-exec.jar').write_text('built')\n")
+    p = tmp_path / "parent"
+    for d in ("drishti-platform-engines/python/worker/src", "drishti-api/java/drishti-api/x", "drishti-tools/java/tools-net", "drishti-rachana/spec/1",
+              "drishti-platform-engines/java/engine-capacity/target", "drishti-platform-engines/java/engine-indicators/target",
+              "drishti-platform-engines/python/engine/target", "drishti-api/java/drishti-kernel-api/target"):
+        (p / d).mkdir(parents=True, exist_ok=True)
+    (p / "drishti-rachana" / "spec" / "1" / "rachana.lang.json").write_text("{}")
+    (p / "drishti-api" / "java" / "drishti-kernel-api" / "target" / "drishti-kernel-api-1.2.0.jar").write_text("x")
+    for j in ("java/engine-capacity/target/engine-capacity-0.7.0.jar", "java/engine-indicators/target/engine-indicators-0.7.0.jar",
+              "python/engine/target/engines-python-0.7.0.jar"):
+        (p / "drishti-platform-engines" / j).write_text("x")
+    (tmp_path / "bench" / "drishti-m2" / "com" / "ash" / "drishtiplatform" / "api" / "drishti-kernel-api" / "1.2.0").mkdir(parents=True)
     jdk = tmp_path / "jdk25" / "bin"
     jdk.mkdir(parents=True)
     (jdk / "java").write_text('#!/bin/sh\necho \'openjdk version "25.0.1" 2025-10-21\' >&2\n')
     (jdk / "java").chmod(0o755)
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "JAVA_HOME": str(tmp_path / "jdk25"), "DRISHTI_PYTHON": sys.executable,
-           "TMPDIR": "/tmp", "DRILL_BENCH_ROOT": str(tmp_path / "bench")}
+           "TMPDIR": "/tmp", "DRILL_BENCH_ROOT": str(tmp_path / "bench"), "DRILL_PLATFORM_ROOT": str(tmp_path / "host")}
     return fw, env
 
 
@@ -685,14 +701,17 @@ def lane_env_run(env: dict, *a: str) -> subprocess.CompletedProcess:
 def test_k20_the_helper_prints_the_environment_and_names_each_missing_item_on_one_line(tmp_path):
     fw, env = checkout_world(tmp_path)
     r = lane_env_run(env, "--repo", str(fw), "--print-env", "--heavy", "")
-    assert r.returncode == 1 and r.stderr.strip().splitlines() == [f"lane-env: MISSING server jar: no lib/drishti-server-*-exec.jar in {fw} (--fix --jar FILE, or --fix to build it)"]
+    assert r.returncode == 1 and r.stderr.strip().splitlines() == [f"lane-env: MISSING server jar: no lib/drishti-server-*-exec.jar in {fw} (--fix --jar FILE, or --fix to build it)",
+                                                                   "lane-env: MISSING module packages: no modules/<id>-*.dmod for market_data (--fix builds them: tools/drishti.py build modules)"]
     exports = dict(x.removeprefix("export ").split("=", 1) for x in r.stdout.splitlines())
     assert exports["TMPDIR"] == str(tmp_path / "bench" / "tmp") and (tmp_path / "bench" / "tmp").is_dir()          # never /tmp
     assert exports["DRISHTI_ENGINES_HOME"] == str(tmp_path / "parent" / "drishti-platform-engines") and exports["JAVA_HOME"] == str(tmp_path / "jdk25")
-    assert exports["DRISHTI_API_HOME"] == str(tmp_path / "parent" / "drishti-api")
+    assert exports["DRISHTI_API_HOME"] == str(tmp_path / "parent" / "drishti-api") and exports["DRISHTI_RACHANA_HOME"] == str(tmp_path / "parent" / "drishti-rachana")
+    assert exports["DRISHTI_TOOLS_HOME"] == str(tmp_path / "parent" / "drishti-tools") and exports["DRISHTI_LOCAL_MAVEN_REPO"] == str(tmp_path / "bench" / "drishti-m2")
     # the jar built offline on the checkout's own Maven repository, then all there
     r = lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "")
     assert r.returncode == 0 and r.stderr == "" and (fw / "lib" / "drishti-server-s15-exec.jar").read_text() == "built", r.stderr
+    assert (fw / "modules" / "market_data-1.0.0.dmod").read_text() == "packed"                # then the packages, stamped for that jar
     # every missing item on its own line
     import shutil
     shutil.rmtree(tmp_path / "parent" / "drishti-api")
@@ -717,3 +736,68 @@ def test_k20_a_named_jar_is_copied_and_gate0_checks_the_clones_test_environment(
     c.env = {**env, "DRISHTI_ENGINES_HOME": str(tmp_path / "nowhere")}
     (name, ok, why), = gate0.test_env(c)
     assert name == "test environment" and not ok and why.startswith("DRISHTI_ENGINES_HOME: the drishti-platform-engines checkout not found") and "test-env" in gate0.DRILL
+
+
+def test_k20_the_maven_repository_the_api_and_engines_builds_a_stale_jar_and_never_the_host_folder(tmp_path):
+    fw, env = checkout_world(tmp_path)
+    assert lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "").returncode == 0
+    os.utime(fw / "lib" / "drishti-server-s15-exec.jar", (1, 1))                  # older than any commit
+    sh("git", "-C", str(fw), "init", "-q")
+    sh(*G, "-C", str(fw), "commit", "-q", "--allow-empty", "-m", "x")
+    r = lane_env_run(env, "--repo", str(fw), "--check")
+    assert r.returncode == 0 and "lane-env: WARNING server jar: drishti-server-s15-exec.jar is older than the checkout's HEAD commit" in r.stderr, r.stderr
+    import shutil
+    shutil.rmtree(tmp_path / "bench" / "drishti-m2" / "com")
+    (tmp_path / "parent" / "drishti-api" / "java" / "drishti-kernel-api" / "target" / "drishti-kernel-api-1.2.0.jar").unlink()
+    (tmp_path / "parent" / "drishti-platform-engines" / "python" / "engine" / "target" / "engines-python-0.7.0.jar").unlink()
+    shutil.rmtree(tmp_path / "parent" / "drishti-rachana")
+    shutil.rmtree(tmp_path / "parent" / "drishti-tools")
+    r = lane_env_run(env, "--repo", str(fw), "--check")
+    got = [x.removeprefix("lane-env: MISSING ").split(":")[0] for x in r.stderr.splitlines() if "MISSING" in x]
+    assert r.returncode == 1 and got == ["DRISHTI_RACHANA_HOME", "DRISHTI_TOOLS_HOME", "DRISHTI_LOCAL_MAVEN_REPO", "drishti-api built", "platform engines built"], r.stderr
+    assert "holds no drishti-kernel-api 1.2.0" in r.stderr and "no engines-python-0.7.0.jar" in r.stderr
+    r = lane_env_run({**env, "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / ".m2" / "repository")}, "--repo", str(fw), "--check")
+    assert "is under ~/.m2" in r.stderr
+    # --fix never builds in the host folder, nor from an engines build there
+    r = lane_env_run({**env, "DRILL_PLATFORM_ROOT": str(tmp_path / "parent")}, "--repo", str(fw), "--fix", "--heavy", "")
+    assert r.returncode == 1 and r.stderr.count("REFUSED --fix") == 2 and "is in the host folder" in r.stderr, r.stderr
+    r = lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "", "--engines-home", str(tmp_path / "host" / "drishti-platform-engines"))
+    assert r.returncode == 1 and "REFUSED --fix: the engines build" in r.stderr
+
+
+def test_drishti_events_is_a_product_of_the_train_and_its_leg_is_red_without_its_clone(tmp_path):
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(tmp_path / "t"), "DRILL_BENCH_ROOT": str(tmp_path / "b"), "DRILL_ROOT": str(tmp_path / "root"),
+           "DRILL_LOG_DIR": str(tmp_path / "logs"), "DRILL_STATE": str(tmp_path / "state"), "DRILL_SMOKE": "0"}
+    (tmp_path / "root").mkdir()
+    r = subprocess.run(["bash", str(ROOT / "drill" / "legs" / "events.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 1 and "no drishti-events clone" in r.stdout, r.stdout + r.stderr          # never a skip
+    (tmp_path / "root" / "drishti-events").mkdir()
+    r = subprocess.run(["bash", str(ROOT / "drill" / "legs" / "events.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 1 and "has no java/pom.xml" in r.stdout
+    import clone_all
+    import platform_lib as pl
+    sys.path.insert(0, str(ROOT / "drill"))
+    import preflight
+    cfg = pl.load(ROOT / "platform.yaml")
+    ev = cfg["repos"]["events"]
+    assert (ev["repo"], ev["title"], ev["build_dir"], ev["install"], ev["since"], ev["develop_branch"]) == ("drishti-events", "Drishti Events", "java", True, "s15", "develop")
+    assert "drishti-events" in cfg["mirror"] and "drishti-events" not in (cfg.get("archived") or {}) and "drishti-events" in preflight.CHECKOUTS
+    # --mirror: main for a released repository, the develop branch for one no release row pins yet (it has no main)
+    assert clone_all.mirror_ref(cfg, "drishti-events") == "develop" and clone_all.mirror_ref(cfg, "drishti-math") == "main" and clone_all.mirror_ref(cfg, "drishti") == "main"
+    cfg["releases"]["s15"] = {"status": "pending", "events": "v0.1.0"}
+    assert clone_all.mirror_ref(cfg, "drishti-events") == "main"
+
+
+def test_k20_fix_needs_the_host_folder_named(tmp_path):
+    fw, env = checkout_world(tmp_path)
+    env.pop("DRILL_PLATFORM_ROOT")
+    r = lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "")
+    assert r.returncode == 1 and "name the host folder" in r.stderr and not (fw / "lib").exists()
+
+
+def test_a_release_row_older_than_a_products_first_release_names_no_ref_for_it():
+    import platform_lib as pl
+    cfg = pl.load(ROOT / "platform.yaml")
+    assert pl.later_than(cfg, "s14") == {"drishti-events"}                              # since: s15 has no row yet
+    assert pl.later_than(cfg, "i10a") == {"drishti-math", "drishti-events"}             # since: i10 is i10a ... i10b.2; math came in i11
+    assert "drishti-events" not in {p["repo"] for p in pl.pinned(cfg, "s14")}           # and the newest row is still complete

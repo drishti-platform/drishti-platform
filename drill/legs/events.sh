@@ -2,10 +2,12 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
 # leg events: Drishti Events, the standalone events server and its client (drishti-events/java), clean verify WITH tests on the drill's Maven repository
-# (offline; what it needs of the libraries is there after leg libs). Beside the framework leg, after libs. No checkout in the drill root: red, never a skip.
+# (offline; what it needs of the libraries is there after leg libs). Beside the framework leg, after libs. A product of the release train since s15
+# (platform.yaml, preflight.CHECKOUTS): no clone in the drill root is red, never a skip.
 LEG=events; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 EV=$DRILL_ROOT/drishti-events
-[ -f "$EV/java/pom.xml" ] || { say FAIL "no drishti-events checkout with java/pom.xml in $DRILL_ROOT (the drill's clone list names it)"; exit 1; }
+[ -d "$EV" ] || { say FAIL "no drishti-events clone in $DRILL_ROOT (the drill's clone list names every checkout of preflight.CHECKOUTS)"; exit 1; }
+[ -f "$EV/java/pom.xml" ] || { say FAIL "the drishti-events clone in $DRILL_ROOT has no java/pom.xml"; exit 1; }
 say INFO "drishti-events $(git -C "$EV" rev-parse --short HEAD)"
 if smoke; then
   T=$(first_java_test "$EV/java"); [ -n "$T" ] || { say FAIL "smoke: no test class in $EV/java"; exit 1; }

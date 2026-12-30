@@ -16,7 +16,17 @@ The items:
   TMPDIR                <bench>/tmp (created); a TMPDIR under /tmp is refused (RAM)
   DRISHTI_ENGINES_HOME  the drishti-platform-engines checkout (python/worker/src): the variable, else beside the checkout (or its main checkout)
   DRISHTI_API_HOME      the drishti-api checkout (java/drishti-api): read by tools/test_api_docs.py and tools/test_sdkbuild_folder.py (tools/api_home.py)
-  server jar            lib/drishti-server-*-exec.jar in the checkout: tools/test_schemapack.py and the console tests start it
+  DRISHTI_RACHANA_HOME  the drishti-rachana checkout (spec/1/rachana.lang.json): tools/realdata/tests/test_pipeline.py
+  DRISHTI_TOOLS_HOME    the drishti-tools checkout (java/tools-net): tools/settings_catalogue.py reads the shared tls.* and proxy.* settings there
+  DRISHTI_LOCAL_MAVEN_REPO  the variable, else <bench>/<lane>-m2, never ~/.m2; it holds drishti-kernel-api at drishti.api.version of the checkout's pom
+  drishti-api built     <api>/java/drishti-kernel-api/target/drishti-kernel-api-<drishti.api.version>.jar: the SDK test (tools/test_sdkbuild_folder.py) copies the
+                        kernel API from that build (lenient: a missing jar leaves a pom without its jar, and Maven then "cannot access drishti-kernel-api")
+  server jar            lib/drishti-server-*-exec.jar in the checkout: tools/test_schemapack.py and the console tests start it (a jar older than the
+                        checkout's HEAD commit is a WARNING line, not a missing item)
+  platform engines built  engine-capacity, engine-indicators (java/*/target) and engines-python (python/engine/target) at drishti.engines.version
+  module packages       modules/<id>-*.dmod for every modules/*/module.yaml (sutra design, tools/test_schemapack.py WithJar)
+--fix builds the jar first, then the module packages (tools/drishti.py build modules, which needs the engines built). It never builds in the host
+folder (--host, default DRILL_PLATFORM_ROOT; --fix without either is refused): name a checkout and an engines build of your own (--engines-home).
 Exit 0 = every item there; 1 = an item missing (one line each); 2 = wrong arguments."""
 from __future__ import annotations
 
@@ -31,7 +41,30 @@ from pathlib import Path
 
 JDK = "/usr/lib/jvm/java-25-openjdk-amd64"
 SIBLINGS = {"DRISHTI_ENGINES_HOME": (("drishti-platform-engines", "drishti-engines"), Path("python/worker/src"), "the drishti-platform-engines checkout"),
-            "DRISHTI_API_HOME": (("drishti-api",), Path("java/drishti-api"), "the drishti-api checkout")}
+            "DRISHTI_API_HOME": (("drishti-api",), Path("java/drishti-api"), "the drishti-api checkout"),
+            "DRISHTI_RACHANA_HOME": (("drishti-rachana",), Path("spec/1/rachana.lang.json"), "the drishti-rachana checkout"),
+            "DRISHTI_TOOLS_HOME": (("drishti-tools",), Path("java/tools-net"), "the drishti-tools checkout")}
+KERNEL_API = ("com", "ash", "drishtiplatform", "api", "drishti-kernel-api")
+
+
+def pom_pin(repo: Path, prop: str) -> str:
+    """A version the checkout's root pom pins (<drishti.api.version>, <drishti.engines.version>); '' when it names none."""
+    pom = repo / "pom.xml"
+    m = re.search(rf"<{re.escape(prop)}>\s*([^<\s]+)\s*<", pom.read_text(encoding="utf-8")) if pom.is_file() else None
+    return m.group(1) if m else ""
+
+
+def engine_jars(engines: Path, v: str) -> list[Path]:
+    return [engines / "java" / "engine-capacity" / "target" / f"engine-capacity-{v}.jar", engines / "java" / "engine-indicators" / "target" / f"engine-indicators-{v}.jar",
+            engines / "python" / "engine" / "target" / f"engines-python-{v}.jar"]
+
+
+def missing_packages(repo: Path) -> list[str]:
+    ids = []
+    for y in sorted((repo / "modules").glob("*/module.yaml")):
+        m = re.search(r"^id:\s*(\S+)", y.read_text(encoding="utf-8"), re.M)
+        ids.append(m.group(1) if m else y.parent.name)
+    return [i for i in ids if not list((repo / "modules").glob(f"{i}-*.dmod"))]
 JAR = "drishti-server-*-exec.jar"
 
 
@@ -55,8 +88,8 @@ def homes(repo: Path) -> list[Path]:
     return out
 
 
-def resolve(repo: Path, bench: Path, env: dict) -> tuple[dict, list[str]]:
-    """(values, missing): the settings and one line per missing item."""
+def resolve(repo: Path, bench: Path, env: dict, lane: str | None = None, warnings: list | None = None) -> tuple[dict, list[str]]:
+    """(values, missing): the settings and one line per missing item. warnings (when given) gets the lines that do not fail the check."""
     vals, missing = {}, []
     java = next((h for h in (env.get("JAVA_HOME"), env.get("DRILL_JAVA_HOME"), JDK) if h and java_major(h) == "25"), None)
     if java:
@@ -75,15 +108,59 @@ def resolve(repo: Path, bench: Path, env: dict) -> tuple[dict, list[str]]:
     for var, (names, inside, what) in SIBLINGS.items():
         given = env.get(var, "").strip()
         cands = [Path(given).expanduser()] if given else [h / n for h in homes(repo) for n in names]
-        hit = next((p for p in cands if (p / inside).is_dir()), None)
+        hit = next((p for p in cands if (p / inside).exists()), None)
         if hit:
             vals[var] = str(hit)
         else:
             missing.append(f"{var}: {what} not found ({', '.join(str(p) for p in cands)}; it must hold {inside}): clone it beside {repo.name} or set {var}")
+    m2 = Path(env.get("DRISHTI_LOCAL_MAVEN_REPO") or bench / f"{lane or repo.name}-m2").expanduser()
+    if m2.resolve().is_relative_to((Path(env.get("HOME") or Path.home()) / ".m2").resolve()):
+        missing.append(f"DRISHTI_LOCAL_MAVEN_REPO: {m2} is under ~/.m2 (never read or written): name the checkout's own, {bench / (lane or repo.name)}-m2")
+    else:
+        vals["DRISHTI_LOCAL_MAVEN_REPO"] = str(m2)
+        api_v = pom_pin(repo, "drishti.api.version")
+        if api_v and not m2.joinpath(*KERNEL_API, api_v).is_dir():
+            missing.append(f"DRISHTI_LOCAL_MAVEN_REPO: {m2} holds no drishti-kernel-api {api_v} (the version pom.xml pins): install drishti-api {api_v} there "
+                           f"(cd <drishti-api>/java; ./mvnw -o install -DskipTests -Dmaven.repo.local={m2})")
+    api_v = pom_pin(repo, "drishti.api.version")
+    if "DRISHTI_API_HOME" in vals and api_v:
+        built = Path(vals["DRISHTI_API_HOME"]) / "java" / "drishti-kernel-api" / "target" / f"drishti-kernel-api-{api_v}.jar"
+        if not built.is_file():
+            missing.append(f"drishti-api built: no {built} (the SDK test copies the kernel API from that build): build drishti-api {api_v} (./mvnw -o package -DskipTests)")
     jars = sorted((repo / "lib").glob(JAR))
     if not jars:
         missing.append(f"server jar: no lib/{JAR} in {repo} (--fix --jar FILE, or --fix to build it)")
+    elif warnings is not None:
+        head = subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%ct"], capture_output=True, text=True).stdout.strip()
+        if head.isdigit() and jars[-1].stat().st_mtime < int(head):
+            warnings.append(f"server jar: {jars[-1].name} is older than the checkout's HEAD commit (a stale jar): --fix after removing it, or build it again")
+    eng_v = pom_pin(repo, "drishti.engines.version")
+    if "DRISHTI_ENGINES_HOME" in vals and eng_v:
+        absent = [p for p in engine_jars(Path(vals["DRISHTI_ENGINES_HOME"]), eng_v) if not p.is_file()]
+        if absent:
+            missing.append(f"platform engines built: {eng_v} is not built at {vals['DRISHTI_ENGINES_HOME']} (no {', '.join(p.name for p in absent)}): build an engines "
+                           f"checkout of your own at {eng_v} (cd java; ./mvnw package -DskipTests) and name it (--engines-home or DRISHTI_ENGINES_HOME)")
+    gone = missing_packages(repo)
+    if gone:
+        missing.append(f"module packages: no modules/<id>-*.dmod for {', '.join(gone)} (--fix builds them: tools/drishti.py build modules)")
     return vals, missing
+
+
+def slot(cmd: list[str], heavy: str | None) -> list[str]:
+    heavy = heavy if heavy is not None else str(Path.home() / ".cache" / "drishti-lanes" / "heavy.sh")
+    return ["bash", heavy, *cmd] if heavy and Path(heavy).is_file() else cmd
+
+
+def fix_modules(repo: Path, vals: dict, missing: list[str], heavy: str | None) -> str | None:
+    """The module packages, stamped for the jar in lib/: tools/drishti.py build modules, once the jar and the engines build are there."""
+    if not missing_packages(repo):
+        return None
+    if any(x.startswith(("server jar", "platform engines built", "DRISHTI_ENGINES_HOME", "DRISHTI_LOCAL_MAVEN_REPO")) for x in missing):
+        return "module packages: not built (the server jar, the engines build and the Maven repository first)"
+    r = subprocess.run(slot([vals["DRISHTI_PYTHON"], "tools/drishti.py", "build", "modules"], heavy), cwd=repo, env={**os.environ, **vals}, capture_output=True, text=True)
+    if r.returncode or missing_packages(repo):
+        return f"module packages: the build failed (rc {r.returncode}): {((r.stdout + r.stderr).strip().splitlines() or ['no output'])[-1]}"
+    return None
 
 
 def fix(repo: Path, bench: Path, lane: str, vals: dict, jar: str | None, heavy: str | None) -> str | None:
@@ -99,10 +176,7 @@ def fix(repo: Path, bench: Path, lane: str, vals: dict, jar: str | None, heavy: 
         return None
     if "DRISHTI_PYTHON" not in vals or "JAVA_HOME" not in vals:
         return "server jar: not built (DRISHTI_PYTHON and a JDK 25 first)"
-    cmd = [vals["DRISHTI_PYTHON"], "tools/drishti.py", "build", "jar", "--offline", "--maven-repo", str(bench / f"{lane}-m2")]
-    heavy = heavy if heavy is not None else str(Path.home() / ".cache" / "drishti-lanes" / "heavy.sh")
-    if heavy and Path(heavy).is_file():
-        cmd = ["bash", heavy, *cmd]
+    cmd = slot([vals["DRISHTI_PYTHON"], "tools/drishti.py", "build", "jar", "--offline", "--maven-repo", vals.get("DRISHTI_LOCAL_MAVEN_REPO") or str(bench / f"{lane}-m2")], heavy)
     r = subprocess.run(cmd, cwd=repo, env={**os.environ, **vals}, capture_output=True, text=True)
     if r.returncode or not sorted((repo / "lib").glob(JAR)):
         return f"server jar: the build failed (rc {r.returncode}): {(r.stdout + r.stderr).strip().splitlines()[-1:] or ['no output']}"
@@ -120,22 +194,41 @@ def main(argv=None) -> int:
     mode.add_argument("--fix", action="store_true")
     ap.add_argument("--jar", help="--fix: copy this server jar into lib/ instead of building one")
     ap.add_argument("--heavy", help="--fix: the slot script the build runs under ('' for none)")
+    ap.add_argument("--engines-home", help="the built drishti-platform-engines checkout (sets DRISHTI_ENGINES_HOME)")
+    ap.add_argument("--host", default=os.environ.get("DRILL_PLATFORM_ROOT"),
+                    help="the host folder --fix never builds in or reads an engines build from")
     a = ap.parse_args(argv)
     repo, bench = Path(a.repo).expanduser().resolve(), Path(a.bench).expanduser()
     if not (repo / "tools" / "drishti.py").is_file():
         print(f"lane-env: {repo} is not a drishti checkout (no tools/drishti.py)", file=sys.stderr)
         return 2
-    vals, missing = resolve(repo, bench, dict(os.environ))
+    env = {**os.environ, **({"DRISHTI_ENGINES_HOME": a.engines_home} if a.engines_home else {})}
+    lane, warnings = a.lane or repo.name, []
+    vals, missing = resolve(repo, bench, env, lane)
     Path(vals["TMPDIR"]).mkdir(parents=True, exist_ok=True)
+    if a.fix and not a.host:
+        print("lane-env: REFUSED --fix: name the host folder it must never build in (--host or DRILL_PLATFORM_ROOT)", file=sys.stderr)
+        return 1
     if a.fix:
-        problem = fix(repo, bench, a.lane or repo.name, vals, a.jar, a.heavy)
-        vals, missing = resolve(repo, bench, dict(os.environ))
-        missing += [problem] if problem and not any(x.startswith("server jar") for x in missing) else []
+        host = Path(a.host).expanduser().resolve()
+        inside = [f"{k} {v}" for k, v in (("the checkout", str(repo)), ("the engines build", env.get("DRISHTI_ENGINES_HOME") or vals.get("DRISHTI_ENGINES_HOME", ""))) if v and Path(v).resolve().is_relative_to(host)]
+        if inside:
+            for x in inside:
+                print(f"lane-env: REFUSED --fix: {x} is in the host folder {host}: name a checkout and an engines build of your own (--engines-home)", file=sys.stderr)
+            return 1
+        problem = fix(repo, bench, lane, vals, a.jar, a.heavy)
+        vals, missing = resolve(repo, bench, env, lane)
+        problem = problem or fix_modules(repo, vals, missing, a.heavy)
+        vals, missing = resolve(repo, bench, env, lane)
+        missing += [problem] if problem and not any(x.split(":")[0] == problem.split(":")[0] for x in missing) else []
+    resolve(repo, bench, env, lane, warnings)
     if a.print_env:
         for k, v in vals.items():
             print(f"export {k}={shlex.quote(v)}")
     for line in missing:
         print(f"lane-env: MISSING {line}", file=sys.stderr)
+    for line in warnings:
+        print(f"lane-env: WARNING {line}", file=sys.stderr)
     return 1 if missing else 0
 
 

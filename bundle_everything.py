@@ -75,7 +75,7 @@ def build(cfg: dict, release: str, parent: Path, out_dir: Path, profile: Path | 
                 if m.isfile() and keep_member(m.name):
                     files[f"{repo}/{m.name}"] = (tar.extractfile(m).read(), m.mode)
     folders = {n.split("/", 1)[0] for n in files}
-    gone = sorted({r for r in [name_ix, *(p["repo"] for p in items)] if r not in folders} | set(pl.missing_live(cfg, folders)))
+    gone = sorted({r for r in [name_ix, *(p["repo"] for p in items)] if r not in folders} | (set(pl.missing_live(cfg, folders)) - pl.later_than(cfg, release)))      # a product first released after this release is not in it
     if gone:
         raise pl.PlatformError(f"the everything zip would lack the live repositories: {', '.join(gone)}; nothing written")
     for f in TOP_FILES:                                                             # where the build and the guides look for them: the same commit's, never a second version

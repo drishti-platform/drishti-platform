@@ -359,7 +359,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
             d.mkdir(parents=True, exist_ok=True)
             (d / "mvnw").write_text("")
             (d / "mvnw.cmd").write_text("")
-    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "math", "engine", "api", "ai", "engines", "risk", "drishti", "genui"]
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "math", "engine", "api", "ai", "engines", "risk", "drishti", "events", "genui"]
     names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]
@@ -581,7 +581,7 @@ def test_platform_yaml_installs_math_before_the_framework():
 def test_batch_set_takes_math_from_develop(tmp_path):
     import quick_batch
     cfg_index = Path(__file__).resolve().parent.parent
-    assert quick_batch.branch_overrides(cfg_index) == {"drishti-math": ["origin/develop", "develop"]}
+    assert quick_batch.branch_overrides(cfg_index) == {"drishti-math": ["origin/develop", "develop"], "drishti-events": ["origin/develop", "develop"]}
     assert "drishti-math" in quick_batch.repo_folders(cfg_index)
 
 

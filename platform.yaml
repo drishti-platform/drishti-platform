@@ -91,6 +91,15 @@ repos:
     what: "the framework: server, console and stock modules"
     build_dir: ""
     install: false
+  # events: the standalone events server and its Java client (Elements applications); not yet released, so --mirror clones its develop_branch
+  events:
+    repo: drishti-events
+    title: Drishti Events
+    what: "the events server and its Java client"
+    build_dir: java
+    install: true
+    since: s15
+    develop_branch: develop
   genui:
     repo: drishti-genui-sample
     title: GenUI sample
@@ -152,6 +161,7 @@ mirror:
   drishti-genui-sample: the GenUI sample application
   drishti-rupaka: Drishti Rupaka (BI and GenBI, the rupaka module)
   drishti-modules: the business module catalogue
+  drishti-events: the events server and its Java client (first release s15)
   drishti-math: high-performance maths (first pinned release 0.2.0 in i11; the framework's drishti-compute uses it from i11)
   drishti-publication: decks, articles and posts (sources and built files); not a product, never built
 
