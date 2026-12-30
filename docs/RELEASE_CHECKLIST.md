@@ -4,7 +4,7 @@
 
 Copy this file for each release (sprint or patch), fill the tables, and keep the copy with the release's working papers. It is written on
 **day 1** and reviewed once; nothing is added on release day without a decision recorded in section 1. Every input is checked **by reading**
-(`python -m release plan`) before any long run. Commands: [release/README.md](../release/README.md).
+(`python -m release plan`) before any long run. Commands: [release/README.md](../release/README.md), and for the gates and the drill [drill/README.md](../drill/README.md).
 
 Release: `<name>` · kind: sprint / patch · planned date: `<date>` · written by: `<name>` · reviewed by: `<name>`
 
@@ -40,10 +40,17 @@ Rules the plan enforces:
 
 | Stage | When | Result |
 |---|---|---|
+| Pre-push hook installed (`hooks.py install`): gate 0 on the sources | every push to develop | |
 | Tests of what a change touches, plus the guard tests | every merge | |
+| Rolling proof: the stale legs on develop's heads | whenever the machine is free | |
+| Gate 0 (`gate0.py --release`) | before the drill | |
+| The drill (`parallel.sh`; after a fix `--resume`, by leg key) | code complete | evidence file: |
 | Whole suites, release dry run, local-zip check, clean room (nightly rehearsal) | every night | journal line |
 | One full run, browser walk of every page, access test grid, zip check | QA days | |
 | Acceptance on a running installation against the short list | UAT day | |
+
+- [ ] Every leg is green for its current key (`legkeys.py --load <name> verdict`); the evidence file is written from the run, not typed.
+- [ ] Every change that breaks a caller (a removed option, a property that became read-only, changed behaviour) is listed, and the screen tests of every consumer are green before the cut.
 
 ## 4. Documents final (before any tag)
 
@@ -60,7 +67,7 @@ Rules the plan enforces:
 
 - [ ] `plan` clean on exactly the commits to be tagged.
 - [ ] `dry-run` green (index tests on the flipped index, scratch tags, documents, zips, checksums, evidence check).
-- [ ] `after-publish` checks green on the local zips; clean room green: new user home, empty Maven folder with third-party files only, no mirror that holds our jars, server started from the guide's commands.
+- [ ] `after-publish` checks green on the local zips; clean room green (leg `cleanroom`) and upgrade proof green (leg `upgrade`): new user home, empty Maven folder with third-party files only, no mirror that holds our jars, server started from the guide's commands.
 - [ ] Independent review of the diff and of the dry run's output: gate passed `<date>`.
 
 ## 6. The tag pass (one pass, nothing tagged early)

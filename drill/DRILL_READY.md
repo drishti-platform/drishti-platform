@@ -51,17 +51,6 @@ Build: `build_all.py --develop --skip-tests` over `--src` (about 5 min), which l
 Known gaps: the Banking generators that need `data/testdata` (packgen var/ccr/sensitivity, testdata) are not runnable in a bare checkout; Banking docs rot needs
 a packed Banking module; no browser tests, no census, no Rachana/Rupaka JUnit beyond ApiSurface (those are the lanes, not a pre-check).
 
-## The drill's site file, homes and reruns
+## The drill itself
 
-- **Gate 0.** `python3 drill/gate0.py --release <name>` runs every gate check before the first heavy leg (`parallel.sh` runs it itself); `--tree` judges the sources alone. `python3 drill/hooks.py install --parent <folder of the repositories> --bench <scratch folder>` makes every push to develop run it (run from a lasting develop checkout of this repository); `hooks.py lane-done --m2 <folder> --parent <repositories>` removes a finished lane's Maven repository at its close. What needs the server jar is judged after the framework leg (the jar gate). Of the numbers that are no product version only those of `drill/contract-literals.tsv` are judged.
-- **Shards (R7).** `stores` starts with wave 2 (it needs only the framework leg: its checkout, jar and ports 18900 up), beside app2, the Rupaka homes and the proof legs, and may overlap app1 (app1's load guard stays). app1 runs its Java side (`start,goldens,it`, in `<state>/out`) beside the lake, console and browser (in `<state>/out/ui`) once the package is installed, the UI side with its own application home (the package installed again), settings folder and lake cache; then Banking's `timing` part alone (the tests tagged timing, left out of `it`). The judge and the skip check read both folders. A load that stays at or above the core count for 30 minutes reds app1 with its reason; it never starts anyway. The framework's N-java is two parts, `N-java-1` and `N-java-2` (drishti `tools/drillkit/drill_parts.py`); `--parts=N-java` selects both.
-- **Site file.** Written by `python3 drill/gate0.py --release <name> --write-site <file> ...`, never by hand (template: `drill/site.example.env`). It names
-  `DRISHTI_MODULES_HOME` among the homes the preflight checks (`modules/sa_ccr_py/module.yaml` must be there).
-- **Homes.** `drill/legs/homes.sh` copies each checkout to its home and gives the home a git folder at the same commit (objects borrowed from
-  the checkout, nothing copied), so every check that asks git works in the home. The application's lake cache is removed with its home.
-- **Refused files.** The stores leg writes `<log folder>/files-run`: the build logs of the files the stores refused.
-- **The on leg.** When the framework's jar is newer than the application's packed module, the leg packs the module again before it runs. A red
-  test file is run again alone, once (`drill/on_reds.py again`); a test green on that rerun is FLAKY, logged in `<leg folder>/on-again/flakes.log`,
-  and does not fail the leg. A test red twice does.
-- **The judge** reads each leg's known reds and refused files only from that leg's own run folder, never an older run's.
-- **The index tests** never read the owner's own folders: they run with `DRISHTI_OWNER_ENVS` pointing at an empty test folder.
+Gate 0, the site file, leg keys and resume, the evidence file, shards and slots, homes and reruns: [README.md](README.md).
