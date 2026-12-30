@@ -3,9 +3,10 @@
 # Drishti platform. Proprietary: see LICENSE.
 # The drill chain in waves: drill/chain.sh run per group, each group with its own log folder and journal (DRILL_LOG_DIR/<group>). Run it as the ONE unit drishti-drill.
 #   drill/parallel.sh --release i12 [--smoke | --resume]
-# --resume: the SAME run goes on after a stop (the same log folder, the same commits in every clone): a leg with a green line is not repeated, the preflight accepts the engine images
-#   and hot files this run wrote itself and asks for the disk of the legs still to run. After a fix in a repository it refuses: the affected legs run with chain.sh --only.
-# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 alone (its load guard refuses above the core count) -> stores alone. rc 0 = every leg green on ONE sha set.
+# --resume: only the legs of drill/legkeys.py plan run: a leg whose key (a hash of exactly what it reads) has a green line in the evidence store, from any run, is not repeated;
+#   after a fix only the legs whose key moved run, in the usual waves (and a producer whose artefact a leg to run lacks). In the same log folder the preflight accepts the engine
+#   images and hot files this run wrote itself (after a fix chain.sh refuses those of before it); a new folder starts a new run. rc 0 = every leg green for its current key.
+# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 alone (its load guard refuses above the core count) -> stores alone.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""; RESUME="";
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; --resume) RESUME=1;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -20,15 +21,16 @@ grp() { local g=$1 nomask=$2; shift 2      # grp GROUP NOMASK(""|1) chain-argume
   DRILL_LOG_DIR="$BASE/$g" DRILL_NO_INDEXER_MASK=${nomask:-${DRILL_NO_INDEXER_MASK:-}} bash "$HERE/chain.sh" --release "$REL" --keep-going $SMOKE "$@" 8>&- & wait $!; }      # in the background: a signal to this script is served at once, not after the leg
 # a leg of a run that goes on runs only without a green line; homes also when a leg still to run lacks its home copy
 todo() { [ -z "$RESUME" ] || [[ " $TODO " == *" $1 "* ]]; }
-homes_there() { ( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; for l in $TODO; do case "$l" in p1b|ai|cluster) h=$DRILL_FW_HOME_PROOF;; rupaka|on) h=$DRILL_FW_HOME_RUPAKA;; app1) h=$DRILL_FW_HOME_APP1;; app2) h=$DRILL_FW_HOME_APP2;; *) continue;; esac; [ -d "$h" ] || exit 1; done ); }
 TODO=""; tree() { local c; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do tree "$c"; done; }
 # parents first: a chain.sh that is told to stop ends its own leg; told after its leg it would take the dead leg for a red one and start the next
 exec 8>&1      # this script's own output: the trap may run inside a call whose output goes to a file
 trap 'trap - INT TERM; echo "== parallel: stopped: ending its legs; go on with --resume" >&8; for p in $(tree $$ | tail -n +2); do kill -TERM "$p" 2>/dev/null; done; wait; exit 130' INT TERM
 last_rc() { awk -F'\t' -v l="$2" '$2==l {rc=$4} END {print rc}' "$BASE/$1$SUB/chain.journal.tsv" 2>/dev/null; }
+green_here() { { [ -n "$RESUME" ] && [[ " $TODO " != *" $2 "* ]]; } || [ "$(last_rc "$1" "$2")" = 0 ]; }      # GROUP LEG: green in this run, or not to run (green for its key)
 finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE"/*"$SUB"/chain.journal.tsv 2>/dev/null | sort > "$out"
-  awk -F'\t' '{rc[$2]=$4; d[$3]=1} END {n=0; for (k in d) n++; bad=(n!=1); m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
-    for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; print "== sha sets on the journal: " n; exit bad}' "$out"; local rc=$?
+  if [ -n "$SMOKE" ]; then awk -F'\t' '{rc[$2]=$4} END {m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
+    for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; exit bad}' "$out"
+  else python3 "$HERE/legkeys.py" --load "$REL" verdict; fi; local rc=$?      # every leg green for its CURRENT key (the store, any run of this host)
   # the one side part a leg used to hold: without a green run that counts the drill is not green
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
@@ -38,29 +40,36 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
 OWNER="$HOME/IdeaProjects/drishti-platform"
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
 # what every leg needs, one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
-ROOT_OF=$( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; echo "$DRILL_ROOT" ); LOCK="$BASE/run.lock"
+ROOT_OF=$( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; echo "$DRILL_ROOT" ); LOCK="$BASE/run.lock"; GOON=""
+# the folders where a server keeps engine images and hot files (chain.sh's own check names the same): after a fix none of before it may be left
+KEPT_IN=$( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; echo "$DRILL_ROOT $DRILL_STATE ${DRILL_FW_HOME_RUPAKA:-} ${DRILL_FW_HOME_APP1:-} ${DRILL_FW_HOME_APP2:-} ${DRILL_FW_HOME_PROOF:-}" )
+# a run with stand-in legs (DRILL_PREFLIGHT=0, tests of this script) never writes the machine's evidence store
+[ "${DRILL_PREFLIGHT:-1}" != 0 ] || { DRILL_EVIDENCE=$BASE/evidence-unchecked.tsv; export DRILL_EVIDENCE; }
 if [ -z "$SMOKE" ]; then
   exec 9> "$LOCK"; flock -n 9 || { echo "parallel: a process of this run is still alive (it holds $LOCK): $(fuser "$LOCK" 2>/dev/null)" >&2; exit 3; }
-  if [ -n "$RESUME" ]; then python3 "$HERE/run_id.py" restart "$BASE" "$ROOT_OF" "$REL" || { echo "== parallel: NOT STARTED (--resume)"; exit 4; }; TODO=$(python3 "$HERE/run_id.py" todo "$BASE"); echo "== parallel: still to run: ${TODO:-nothing}"
-  elif [ -f "$BASE/run.json" ] || compgen -G "$BASE/*/chain.journal.tsv" >/dev/null; then echo "parallel: $BASE holds a run already: --resume, or move the folder away" >&2; exit 4; fi
+  if [ -n "$RESUME" ] && [ -f "$BASE/run.json" ]; then python3 "$HERE/run_id.py" restart "$BASE" "$ROOT_OF" "$REL" $KEPT_IN || { echo "== parallel: NOT STARTED (--resume)"; exit 4; }; GOON=1
+  elif [ -z "$RESUME" ] && { [ -f "$BASE/run.json" ] || compgen -G "$BASE/*/chain.journal.tsv" >/dev/null; }; then echo "parallel: $BASE holds a run already: --resume, or move the folder away" >&2; exit 4; fi
+  # one tool fingerprint for every group of this run; the legs to run on a resume: those whose key has no green line
+  DRILL_TOOLS_PRINT=$(python3 "$HERE/legkeys.py" --load "$REL" tools) || { echo "== parallel: NOT STARTED (no tool fingerprint)"; exit 4; }; export DRILL_TOOLS_PRINT
+  if [ -n "$RESUME" ]; then TODO=$(python3 "$HERE/legkeys.py" --load "$REL" plan) || { echo "== parallel: NOT STARTED (--resume: no plan, drill/legkeys.py plan)"; exit 4; }; echo "== parallel: still to run: ${TODO:-nothing}"; fi
 fi
-[ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${RESUME:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
+[ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${GOON:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
 # the start's free space was judged by the preflight; what the drill itself uses must not refuse its own later legs: from here each leg is judged by its need (chain.sh need_gb)
 export DRILL_START_MIN_FREE_GB=${DRILL_LATER_MIN_FREE_GB:-50}
 if [ -z "$SMOKE" ]; then
-  if [ -n "$RESUME" ]; then python3 "$HERE/run_id.py" go-on "$BASE"; else python3 "$HERE/run_id.py" start "$BASE" "$ROOT_OF" "$REL" || exit 4; fi
+  if [ -n "$GOON" ]; then python3 "$HERE/run_id.py" go-on "$BASE"; else python3 "$HERE/run_id.py" start "$BASE" "$ROOT_OF" "$REL" || exit 4; fi
   touch "$BASE/run.alive"; ( exec 8>&- 9>&-; while kill -0 $$ 2>/dev/null; do touch "$BASE/run.alive"; sleep 5; done ) >/dev/null 2>&1 &
   beat=$!
 fi
-[ -n "$RESUME" ] || : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
+[ -n "$GOON" ] || : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
 px=""; ! todo extras || { ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!; }
 ! todo libs || grp spine "" --only libs > "$BASE/spine.out" 2>&1
-[ "$(last_rc spine libs)" = 0 ] || { echo "== libs red: nothing later runs"; finish; }
+green_here spine libs || { echo "== libs red: nothing later runs"; finish; }
 [ -z "$px" ] || wait "$px"   # extras ends before the framework starts: its GenUI suite holds a heavy slot and the framework preflight refuses a sibling heavy job
 if todo framework; then grp spine "" --from framework --to homes >> "$BASE/spine.out" 2>&1
-elif todo homes || ! homes_there; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
-[ "$(last_rc spine homes)" = 0 ] || { echo "== homes red: no home copies, wave 2 not run"; finish; }
+elif todo homes; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
+green_here spine homes || { echo "== homes red: no home copies, wave 2 not run"; finish; }
 pa2=""; ! todo app2 || { ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!; }
 ! todo rupaka || grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 pon=""; ! todo on || { ( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!; }

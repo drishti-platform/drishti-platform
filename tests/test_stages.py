@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
-"""drill/stages.py: a leg counts for the final commits only when nothing it reads has changed since it ran."""
+"""drill/stages.py: a leg counts for the final commits only when the evidence store holds a green line for its key at those commits (drill/legkeys.py)."""
 import json
 import os
 import subprocess
@@ -11,9 +11,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "drill"))
+import legkeys  # noqa: E402
 import stages  # noqa: E402
 
-REPOS = sorted({r for leg in stages.READS for r in stages.reads(leg)})
+REPOS = sorted({r for leg in stages.READS for r in stages.READS[leg]})
 
 
 def git(d, *a):
@@ -37,6 +38,24 @@ def own_drill(root, parts, tests):
     (d / "journal.jsonl").write_text("".join(json.dumps({"id": i, "outcome": o, "commit": sha}) + "\n" for i, o in tests))
 
 
+ENV: dict = {}
+
+
+def run_leg(root, logs, leg, rc=0):
+    """One leg as chain.sh runs it: its key, begin, end, its line in the store."""
+    legkeys.reset()
+    key = legkeys.key_of(leg, ENV)[0]
+    assert stages.begin(logs, root, leg, key) == 0
+    if leg == "stores":
+        (logs / "stores.tsv").write_text("".join(f"{time.strftime('%F %T')}\t{x}\t0\t1\n" for x in (*stages.BLOCKING, *stages.KNOWN)))
+    assert stages.end(logs, root, leg, rc) == 0
+    legkeys.record(leg, key, str(rc), "1", "log", "t1", ENV)
+
+
+def judge(root, logs, docs_ok=False, counted=None, final=None):
+    return stages.judge(logs.parent, root, final or stages.commits(root), docs_ok, counted, ENV)
+
+
 @pytest.fixture
 def lab(tmp_path):
     root, logs = tmp_path / "root", tmp_path / "base" / "spine"
@@ -44,26 +63,27 @@ def lab(tmp_path):
     for r in REPOS:
         (root / r).mkdir(parents=True)
         git(root / r, "init", "-q")
+        (root / r / ".gitignore").write_text("target/\n")                 # as every repository: build output is ignored
         commit(root / r, "f.txt")
     own_drill(root, {}, [])
+    ENV.clear()
+    ENV.update({"PATH": os.environ["PATH"], "DRILL_ROOT": str(root), "DRILL_RELEASE": "t1", "DRILL_BENCH_ROOT": str(tmp_path / "b"),
+                "DRILL_EVIDENCE": str(tmp_path / "b" / "evidence" / "legs.tsv"), "DRILL_TOOLS_PRINT": "tool java 25"})
     for leg in stages.LEGS:
-        assert stages.begin(logs, root, leg) == 0
-        if leg == "stores":
-            (logs / "stores.tsv").write_text("".join(f"{time.strftime('%F %T')}\t{x}\t0\t1\n" for x in (*stages.BLOCKING, *stages.KNOWN)))
-        assert stages.end(logs, root, leg, 0) == 0
+        run_leg(root, logs, leg)
     return root, logs
 
 
 def verdict(lab, capsys, *, docs_ok=False):
     root, logs = lab
     capsys.readouterr()
-    rc = stages.judge(logs.parent, root, stages.commits(root), docs_ok)
+    rc = judge(root, logs, docs_ok)
     out = capsys.readouterr().out.splitlines()
     return rc, {x.split()[1].rstrip(":").split("/")[0] for x in out if x.startswith("RED")}
 
 
 def test_every_leg_says_what_it_reads():
-    assert set(stages.READS) == set(stages.LEGS)
+    assert set(stages.READS) == set(stages.LEGS) | {"wave0"}
     assert all((ROOT / p).is_file() for leg in stages.LEGS for p in stages.reads(leg)["drishti-platform"])
 
 
@@ -72,16 +92,14 @@ def test_green_on_the_final_commits(lab, capsys):
 
 
 @pytest.mark.parametrize("repo, name, red", [
-    ("drishti-banking", "modules/banking/java/A.java", {"rupaka", "app1"}),
-    ("drishti-banking", "testdata/market-risk/x.gz", {"libs", "rupaka", "app1"}),
+    ("drishti-banking", "modules/banking/java/A.java", {"rupaka", "app1", "on"}),          # on reads Rupaka's .dmod, which Banking's checkout went into
+    ("drishti-banking", "testdata/market-risk/x.gz", set(stages.LEGS) - {"extras"}),       # every leg after libs reads its jars
     ("drishti-rupaka", "tools/app.py", {"rupaka", "on", "app1"}),
     ("drishti-rupaka", "console-plugin/rupaka/routes/a.py", set(stages.LEGS) - {"libs", "extras"}),
     ("drishti-genui-sample", "a.py", {"extras"}),
     ("drishti", "kernel/A.java", set(stages.LEGS) - {"libs", "extras"}),
     ("drishti-rachana", "a.java", set(stages.LEGS)),
-    ("drishti-platform", "drill/legs/app1.sh", {"app1"}),
-    ("drishti-platform", "drill/app1_reds.py", {"app1"}),
-    ("drishti-platform", "README.md", set()),
+    ("drishti-genomics", "README.md", {"app2"}),
 ])
 def test_a_change_after_the_run_makes_the_legs_red_that_read_it(lab, capsys, repo, name, red):
     commit(lab[0] / repo, name)
@@ -91,20 +109,32 @@ def test_a_change_after_the_run_makes_the_legs_red_that_read_it(lab, capsys, rep
 def test_documents_alone_count_only_when_allowed(lab, capsys):
     commit(lab[0] / "drishti-genomics", "docs/a.md")
     assert verdict(lab, capsys) == (1, {"app2"})
-    assert verdict(lab, capsys, docs_ok=True) == (0, set())
+    capsys.readouterr()
+    assert judge(*lab, docs_ok=True) == 0 and stages.DOCS_HEADING in capsys.readouterr().out
+    commit(lab[0] / "drishti-genomics", "a.java")
+    assert verdict(lab, capsys, docs_ok=True) == (1, {"app2"})
 
 
-def test_a_red_or_missing_leg_and_a_clone_off_the_final_commit_are_red(lab, capsys):
+def test_a_red_or_missing_leg_an_unstable_one_and_a_clone_off_the_final_commit_are_red(lab, capsys):
     root, logs = lab
-    f = logs / "legs-shas.jsonl"
-    f.write_text("\n".join(x for x in f.read_text().splitlines() if json.loads(x)["leg"] != "ai") + "\n")
-    stages.begin(logs, root, "on")
-    assert stages.end(logs, root, "on", 7) == 0
+    f = legkeys.store(ENV)
+    f.write_text("".join(x + "\n" for x in f.read_text().splitlines() if x.split("\t")[2] != "ai"))
+    run_leg(root, logs, "on", 7)
     assert verdict(lab, capsys) == (1, {"ai", "on"})
+    capsys.readouterr()
+    judge(root, logs)
+    assert "UNSTABLE" in capsys.readouterr().out                        # on was green on the same inputs before
     final = {**stages.commits(root), "drishti-risk": "0" * 40}
     with pytest.raises(SystemExit):
-        stages.judge(logs.parent, root, final, False)
+        judge(root, logs, final=final)
     assert "RED  drishti-risk" in capsys.readouterr().out
+
+
+def test_a_key_that_cannot_be_computed_is_red_never_skipped(lab, capsys):
+    root, logs = lab
+    (root / "drishti" / "stray.txt").write_text("x")
+    rc, red = verdict(lab, capsys)
+    assert rc == 1 and {"framework", "app1", "stores"} <= red and "libs" not in red
 
 
 def test_a_clone_that_moves_under_its_leg_is_red_and_one_it_does_not_read_may_move(lab, capsys):
@@ -126,7 +156,7 @@ def test_postgres_and_aerospike_do_not_block_and_are_never_green_the_other_store
     f = logs / "stores.tsv"
     f.write_text("".join(x.replace(f"{store}\t0", f"{store}\t{rc}") + "\n" for x in f.read_text().splitlines() if rc or f"\t{store}\t" not in x))
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == int(bool(red))
+    assert judge(root, logs) == int(bool(red))
     out = capsys.readouterr().out
     green, known = out.split(stages.HEADING)
     said = f"stores/{store}: {'rc 1' if rc else 'not run'}"
@@ -150,7 +180,7 @@ def test_the_refused_lake_on_plain_files_stands_under_its_own_heading(lab, capsy
     root, logs = lab
     files_red(logs, REFUSED + "  worldlake/oecd/series: failed /x/lakes/world.yaml: format files: delta, iceberg, postgres or aerospike\n  oecd/series in worldlake: 9 rows over 1 day (failed)\n")
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    assert judge(root, logs) == 0
     strict, known = capsys.readouterr().out.split(stages.FILES_HEADING)
     assert "stores/files" not in strict and "stores/files: RED rc 1" in known and "one of 2 tables refused" in known
 
@@ -168,9 +198,10 @@ def test_any_other_red_of_the_files_store_or_of_another_store_stops(lab, capsys,
     if what == "the code moved":
         commit(root / "drishti-lake", "java/x")
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 1
+    assert judge(root, logs) == 1
     out = capsys.readouterr().out
-    assert stages.FILES_HEADING not in out and f"RED  stores/{'iceberg' if what == 'iceberg refused' else 'files'}: rc 1" in out
+    said = "not run on its key" if what == "the code moved" else "rc 1"
+    assert stages.FILES_HEADING not in out and f"RED  stores/{'iceberg' if what == 'iceberg refused' else 'files'}: {said}" in out
 
 
 def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
@@ -180,7 +211,7 @@ def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
                        ("lake-containers\t" + "0" * 40 + "\t0\tx.log\n", "     lake-containers: not run")):
         counted.write_text(line)
         capsys.readouterr()
-        assert stages.judge(logs.parent, root, stages.commits(root), False, counted) == 0 and word in capsys.readouterr().out
+        assert judge(root, logs, counted=counted) == 0 and word in capsys.readouterr().out
 
 
 def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):
@@ -188,7 +219,7 @@ def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):
     (logs / "proof-legs").mkdir(exist_ok=True)
     (logs / "proof-legs/app1-known-red.tsv").write_text("a.BTest.c\texpected: 1\n")
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    assert judge(root, logs) == 0
     green, red = capsys.readouterr().out.split(stages.RED_HEADING)
     assert "a.BTest.c" not in green and "app1: RED a.BTest.c | expected: 1" in red
 
@@ -206,8 +237,7 @@ def junit(folder, cls, tests):
     ("the goldens' older reports beside it", 0), ("it failed without a red test", 1)])
 def test_a_red_app1_stands_only_with_the_known_red_read_from_its_own_run(lab, capsys, monkeypatch, what, rc):
     root, logs = lab
-    stages.begin(logs, root, "app1")
-    stages.end(logs, root, "app1", 1)
+    run_leg(root, logs, "app1", 1)
     state, folder = logs.parent / "app1-state", root / stages.APP1_IT_REPORTS
     (state / "out").mkdir(parents=True)
     if what == "the goldens' older reports beside it":
@@ -230,11 +260,9 @@ def test_a_red_app1_stands_only_with_the_known_red_read_from_its_own_run(lab, ca
     if what != "no evidence":
         (state / stages.APP1_JOURNAL).write_text("".join(json.dumps(r) + "\n" for r in rows))
     if what != "no state named":
-        monkeypatch.setenv("DRILL_APP1_STATE", str(state))
-    else:
-        monkeypatch.delenv("DRILL_APP1_STATE", raising=False)
+        ENV["DRILL_APP1_STATE"] = str(state)
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
+    assert judge(root, logs) == rc
     out = capsys.readouterr().out
     assert (f"app1: RED {stages.APP1_KNOWN[0]}" in out) == (rc == 0)
     assert (stages.APP1_HEADING in out) == (rc == 0) and "OK   app1" not in out and (rc == 0 or "RED  app1" in out)
@@ -249,7 +277,7 @@ def test_what_the_frameworks_own_drill_left_red_needs_a_repeat_or_a_name(lab, ca
     if rows:
         (logs.parent / "fw-repeats.tsv").write_text(rows)
     capsys.readouterr()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == rc
+    assert judge(root, logs) == rc
     out = capsys.readouterr().out
     assert "t::a" not in out and "t::c" not in out and "N-java" not in out
     if rc == 0:
@@ -261,41 +289,13 @@ def test_what_the_frameworks_own_drill_left_red_needs_a_repeat_or_a_name(lab, ca
 def test_without_the_state_of_its_own_drill_the_framework_is_red(lab, capsys):
     root, logs = lab
     (root / "drishti/data/drill/lanes-state.json").unlink()
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 1
-
-
-@pytest.mark.parametrize("what", ["exact", "a file more", "a file less", "another commit after", "its own leg red", "a document after it", "code after it", "a named file after it"])
-def test_a_decided_move_needs_the_one_leg_again_and_exactly_its_files(lab, tmp_path, monkeypatch, capsys, what):
-    root, logs = lab
-    repo, names = root / "drishti", ["drishti-console/config/application.yaml", "drishti-console/tests/test_a.py"]
-    was = git(repo, "rev-parse", "HEAD")
-    for n in names + (["kernel/A.java"] if what == "a file more" else []):
-        commit(repo, n)
-    now = git(repo, "rev-parse", "HEAD")
-    own_drill(root, {}, [])
-    (tmp_path / "moves.tsv").write_text("# why\n" + "".join(f"drishti\t{was}\t{was if what == 'another commit after' else now}\ton\t{n}\n" for n in names + (["tools/x.py"] if what == "a file less" else [])))
-    monkeypatch.setattr(stages, "MOVES", tmp_path / "moves.tsv")
-    assert "on" in verdict(lab, capsys)[1]                              # the leg of the decision has to run on the commit after
-    time.sleep(1.1)
-    assert stages.begin(logs, root, "on") == 0 and stages.end(logs, root, "on", int(what == "its own leg red")) == 0
-    for n in {"a document after it": ["docs/guide.md"], "code after it": ["kernel/A.java"], "a named file after it": names[:1]}.get(what, []):      # the final commit is beyond the decided one
-        commit(repo, n)
-    rc, red = verdict(lab, capsys)
-    if what == "a document after it":
-        assert stages.judge(logs.parent, root, stages.commits(root), True) == 0 and stages.MOVED_HEADING in capsys.readouterr().out
-    elif what == "exact":
-        assert (rc, red) == (0, set())
-        assert stages.judge(logs.parent, root, stages.commits(root), False) == 0 and stages.MOVED_HEADING in capsys.readouterr().out
-    elif what == "its own leg red":
-        assert (rc, red) == (1, {"on"})
-    else:
-        assert rc == 1 and {"framework", "homes", "stores", "app1"} <= red and ("on" in red) == what.endswith("after it")
+    assert judge(root, logs) == 1
 
 
 def test_the_known_red_of_on_stands_under_its_own_heading(lab, capsys):
     root, logs = lab
     (logs / "proof-legs").mkdir()
     (logs / "proof-legs/on-known-red.tsv").write_text("t.test_x\tRCH-2008\n")
-    assert stages.judge(logs.parent, root, stages.commits(root), False) == 0
+    assert judge(root, logs) == 0
     out = capsys.readouterr().out
     assert out.index(stages.ON_HEADING) < out.index("on: RED t.test_x | RCH-2008")

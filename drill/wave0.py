@@ -21,7 +21,11 @@
 --compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
 repository then holds our libraries already, which step 2 refuses in the real one). The Maven builds are heavy: run the command in a slot of drill/heavy.sh.
 
-A clone that is there at its commit and clean is kept, so the same command goes on after a stop. Anything else in the way stops it: nothing is deleted here."""
+A clone that is there at its commit and clean is kept, so the same command goes on after a stop. Anything else in the way stops it: nothing is deleted here.
+
+Wave 0 is the producer of Tools and Rachana in the drill's Maven repository (DRILL_WAVE0_M2, the same folder as DRISHTI_LOCAL_MAVEN_REPO): its key (drill/legkeys.py) goes
+into the keys of libs and extras, and step 4 removes the repository's stamp leg-keys/wave0.key before it builds and writes it after both builds are green."""
+# makes: DRILL_WAVE0_M2
 from __future__ import annotations
 
 import argparse
@@ -34,6 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import jar_stamp  # noqa: E402
+import legkeys  # noqa: E402
 import preflight as pf  # noqa: E402
 
 ENGINES, LINK = "drishti-engines", pf.ENGINES_LINK
@@ -149,6 +154,7 @@ def build(env: dict, root: Path, m2: Path) -> None:
     """Tools and Rachana of the cut in the drill's Maven repository. The versions of an earlier try are replaced, never kept beside the cut's."""
     logs = Path(env["DRILL_LOG_DIR"]) / "wave0"
     logs.mkdir(parents=True, exist_ok=True)
+    legkeys.unstamp("wave0", env)                 # a build stopped half way leaves no key
     for name, group, more in BUILDS:
         version, log = pf.pom_version(root / name / "java" / "pom.xml"), logs / f"{name}.log"
         old = sorted({d.name for d in (m2 / OURS / group).glob("*/*") if d.is_dir()} - {version}) if (m2 / OURS / group).is_dir() else []
@@ -161,6 +167,12 @@ def build(env: dict, root: Path, m2: Path) -> None:
         if r.returncode:
             errors = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("[ERROR]")]
             raise Stop(f"{name} does not build (rc {r.returncode}, {log}): {errors[0][:300] if errors else 'no [ERROR] line'}")
+    try:
+        key = legkeys.key_of("wave0", env)[0]
+    except legkeys.KeyError_ as e:
+        raise Stop(f"wave 0's key cannot be computed: {e}") from e
+    legkeys.write_stamp(m2, "wave0", key)
+    print(f"wave 0 key {key}: stamped {legkeys.stamp_file(m2, 'wave0')}")
 
 
 def compile_libs(env: dict) -> int:
@@ -193,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         env, why = pf.load_env(a.release)
         if not env:
             raise Stop(why)
-        root, m2 = Path(env["DRILL_ROOT"]), Path(env["DRISHTI_LOCAL_MAVEN_REPO"])
+        root, m2 = Path(env["DRILL_ROOT"]), Path(env["DRILL_WAVE0_M2"])
         shas = read_shas(a.shas)
         clones = plan_clones(shas, a.source.resolve(), root)
         check_seed(a.m2_seed, m2)

@@ -3,7 +3,10 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg libs: the libraries math (from i11: the checkout is in the drill root) -> lake -> api -> engines -> risk -> ai, clean install WITH tests into the drill Maven repository (chain.sh stops on a red here: every later leg builds on these). The Lake's containers part is counted or owed, never run here.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=libs; RED=0
-# Tools and Rachana, which every library reads, are in the drill's Maven repository already: drill/wave0.py builds them from the drill's clones (preflight.py checks it).
+# makes: DRISHTI_LOCAL_MAVEN_REPO
+# Tools and Rachana, which every library reads, are in the drill's Maven repository already: drill/wave0.py builds them from the drill's clones (preflight.py checks it; the
+# repository carries wave0's key, chain.sh checks it before this leg: drill/legkeys.py ready)
+: "${DRILL_WAVE0_M2:?DRILL_WAVE0_M2 is not set: the Maven repository wave0 filled with Tools and Rachana}"
 LIBS="drishti-lake drishti-api drishti-engines drishti-risk drishti-ai"; [ -d "$DRILL_ROOT/drishti-math/java" ] && LIBS="drishti-math $LIBS"   # the framework's compute module builds against the math jars
 # DRILL_LIBS_COMPILE=1 (wave0.py --compile-libs, never chain.sh): every library compiled with its tests and installed, no test run, no container: a proof of the set-up, not a leg result
 NT=""; [ "${DRILL_LIBS_COMPILE:-0}" = 1 ] && NT="-DskipTests -DskipITs"

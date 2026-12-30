@@ -228,7 +228,7 @@ def test_parallel_runs_every_leg_in_waves_one_journal_per_group_and_a_red_leg_fa
     base = tmp_path / "b" / "logs" / "t1" / "drill"
     stubs(None)
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **chain_env(tmp_path)})
-    assert r.returncode == 0 and "failed=0" in r.stdout and "sha sets on the journal: 1" in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 0 and "failed=0" in r.stdout and "RED or not run" not in r.stdout, r.stdout + r.stderr
     rows = [l.split("\t") for l in (base / "chain.journal.tsv").read_text().splitlines()]
     assert sorted(x[1] for x in rows) == sorted(legs) and {x[3] for x in rows} == {"0"}
     assert all((base / g / "chain.journal.tsv").exists() for g in ("spine", "apps", "on", "proof", "app2", "extras"))
@@ -277,7 +277,13 @@ def test_a_leg_refuses_to_start_without_the_framework_maven_repository_and_the_e
     lib = ROOT / "drill" / "legs" / "lib.sh"
     base = {"PATH": os.environ["PATH"], "DRILL_BENCH_ROOT": str(tmp_path), "DRILL_ROOT": str(tmp_path), "DRILL_LOG_DIR": str(tmp_path / "l"), "DRILL_STATE": str(tmp_path / "s"), "TMPDIR": str(tmp_path)}
     r = subprocess.run(["bash", "-c", f". {lib}; echo reached"], capture_output=True, text=True, env=base)
-    assert r.returncode != 0 and "DRILL_FW_M2 is not set" in r.stderr and "reached" not in r.stdout     # cp -a "$EMPTY/." copies the root folder: it must never run
+    assert r.returncode == 0 and "reached" in r.stdout                  # lib.sh no longer names it: only the legs that copy it (their files decide what they build on: legkeys.py)
+    for leg in ("rupaka", "app1", "app2"):                               # cp -a "$EMPTY/." copies the root folder: it must never run
+        text = (ROOT / "drill" / "legs" / f"{leg}.sh").read_text(encoding="utf-8")
+        guard = text.index(': "${DRILL_FW_M2:?DRILL_FW_M2 is not set')
+        assert guard < text.index('cp -a "$DRILL_FW_M2'), leg
+        r = subprocess.run(["bash", "-c", f". {lib}; {text[guard:].splitlines()[0]}; echo reached"], capture_output=True, text=True, env=base)
+        assert r.returncode != 0 and "DRILL_FW_M2 is not set" in r.stderr and "reached" not in r.stdout
     env_file = (ROOT / "drill" / "drill.env").read_text(encoding="utf-8")
     assert ': "${DRILL_FW_M2:=$DRISHTI_LOCAL_MAVEN_REPO}"' in env_file
 

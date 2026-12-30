@@ -5,7 +5,7 @@
 # the hosted rupaka .dmod (packed against THIS exec jar by leg 3) joins modules/ with a first-party list that covers it, the rupaka console part is the plugin folder (APP_TEST_RUPAKA).
 LEG=on; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 H=$DRILL_FW_HOME_RUPAKA; R=$DRILL_RUPAKA_HOME; cd "$H" || exit 2
-DM=$(ls "$R"/target/dmod/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod in $R/target/dmod (leg 3 pack)"; exit 1; }
+DM=$(ls "$DRILL_RUPAKA_DMOD"/rupaka-*.dmod 2>/dev/null | head -1); [ -f "$DM" ] || { say FAIL "no rupaka .dmod in $DRILL_RUPAKA_DMOD (leg rupaka's pack)"; exit 1; }
 # the home is a COPY of the framework made by leg homes (rsync --delete): what the ON group reads must be in it, never assumed (i10b attempt 4: no config/tables/bi, a stale
 # read-only servers state, 21 reds that were the home's, not the product's)
 for need in config/tables/bi/region-economics.model.yaml config/tables/bi/world-economics.model.yaml vendor/drishti-elements drishti-console/tests/conftest.py pytest.ini; do

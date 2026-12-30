@@ -3,6 +3,8 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg app2: the second application (Genomics): build, install, start test, integration tests, Python tests. Every step runs; the leg's rc is red when any failed.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=app2; RED=0
+# state: DRILL_APP2_STATE DRILL_APP2_M2
+: "${DRILL_FW_M2:?DRILL_FW_M2 is not set: this leg copies it, and cp -a of an empty name copies the root folder}"
 cd "$DRILL_APP2_HOME" || exit 2
 export DRISHTI_FRAMEWORK=$DRILL_FW_HOME_APP2 DRISHTI_HOME=$DRILL_FW_HOME_APP2 DRISHTI_LOCAL_MAVEN_REPO=$DRILL_APP2_M2; unset JAVA_TOOL_OPTIONS
 GV=-Ddrishti.framework.version=$(basename "$(ls "$DRILL_FW_HOME_APP2"/lib/drishti-server-*-exec.jar | head -1)" | sed -n 's/^drishti-server-\(.*\)-exec\.jar$/\1/p')     # the copied m2's module-parent placeholder is "unset-run-the-sdk-build" without it

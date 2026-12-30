@@ -69,8 +69,8 @@ def lab(tmp_path, monkeypatch):
         (tmp_path / "seed" / f).write_text(f)
     (tmp_path / "shas.txt").write_text("\n".join(lines) + "\n")
     stamp(src / "drishti", lines[1 + wave0.pf.CHECKOUTS.index("drishti")].split()[3])
-    env = {"DRILL_ROOT": str(tmp_path / "drill"), "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "logs"),
-           "DRISHTI_PYTHON": "/the/test/python", "PATH": "/usr/bin:/bin"}
+    env = {"DRILL_ROOT": str(tmp_path / "drill"), "DRISHTI_LOCAL_MAVEN_REPO": str(tmp_path / "m2"), "DRILL_WAVE0_M2": str(tmp_path / "m2"),
+           "DRILL_LOG_DIR": str(tmp_path / "logs"), "DRISHTI_PYTHON": "/the/test/python", "PATH": "/usr/bin:/bin", "DRILL_TOOLS_PRINT": "tool java 25"}
     monkeypatch.setattr(wave0.pf, "load_env", lambda release, environ=None: (env, ""))
     monkeypatch.setattr(wave0.pf, "main", lambda argv=None: 0)
     monkeypatch.setattr(wave0, "static_gate", lambda env, jar: 0)                                  # its own tests: test_static_gate.py
@@ -94,6 +94,9 @@ def test_wave0_makes_the_clones_the_link_the_seed_and_the_wheels_and_goes_on_aft
     calls = (lab / "m2/calls.txt").read_text().splitlines()
     assert [c.split()[0] for c in calls] == ["tools", "rachana"] and all(" -o " in c and "-DskipTests" in c for c in calls) and "-Dpython3=/the/test/python" in calls[1]
     assert (root / "drishti/lib/wheels/drishti_lake-1.0.0-py3-none-any.whl").read_bytes() == b"lake"
+    import legkeys
+    legkeys.reset()
+    assert (lab / "m2/leg-keys/wave0.key").read_text().strip() == legkeys.key_of("wave0", wave0.pf.load_env("t1")[0])[0]      # wave 0 is a keyed producer
     capsys.readouterr()
     assert run(lab) == 0 and capsys.readouterr().out.count("is there") == len(wave0.pf.CHECKOUTS)
 
