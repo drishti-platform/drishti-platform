@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -30,7 +31,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 INDEX = HERE.parent
 sys.path[:0] = [str(HERE), str(INDEX)]
-import cut as cutpy  # noqa: E402
+import cut as cutpy
+import doors  # noqa: E402
 import preflight  # noqa: E402
 
 BUDGET_S = 300
@@ -535,8 +537,93 @@ def api_breaks(c) -> list[tuple[str, bool, str]]:
     return [(name, not red, ("not acknowledged (docs/api-breaks-ack.tsv): " + "; ".join(red))[:900] if red else f"{len(rows)} rows, {known} caller(s) acknowledged, none new")]
 
 
+#: renders the organisation page's blocks for the release row as the publication will (the row taken as released): exit 0 when the page names it
+PROFILE_PROBE = """import sys
+sys.path.insert(0, sys.argv[1])
+import make_compatibility as mc, platform_lib as pl
+cfg, rel = pl.load(), sys.argv[2]
+if rel not in cfg["releases"]:
+    sys.exit(f"platform.yaml has no release row {rel}")
+row = dict(cfg["releases"].pop(rel), status="released")
+cfg["releases"] = {rel: row, **cfg["releases"]}
+page = mc.write_profile(cfg, "intro\\n\\n### Current release: x\\n\\ntext\\n\\n### Recent releases\\n\\n| a |\\n|---|\\n\\nnotes\\n")
+sys.exit(0 if f"### Current release: {rel}" in page and f"[{rel}](" in page.split("### Recent releases")[1] and page.endswith("notes\\n") else "the page does not name the release")
+"""
+
+
+def release_pages(c) -> list[tuple[str, bool, str]]:
+    """The pages a release writes from platform.yaml: the index's (make_compatibility.py --check: COMPATIBILITY.md, README.md, ROADMAP.md) are current, and
+    the organisation page's two blocks render for the release row (publish_profile.py writes and pushes them at the publication; check_release.py and
+    after-publish fail while the live page names another release)."""
+    index = c.root / "drishti-platform" if (c.root / "drishti-platform" / "make_compatibility.py").is_file() else INDEX
+    rc, out = run([sys.executable, str(index / "make_compatibility.py"), "--check"], cwd=index)
+    rows = [("index pages current", rc == 0, "COMPATIBILITY.md, README.md and ROADMAP.md as platform.yaml says" if rc == 0 else tail(out) + " (python make_compatibility.py)")]
+    rc, out = run([sys.executable, "-c", PROFILE_PROBE, str(index), c.release], cwd=index)
+    rows.append(("organisation page", rc == 0, f"its current release and Recent releases blocks render for {c.release}" if rc == 0 else tail(out)))
+    return rows
+
+
+def module_certificates(c) -> list[tuple[str, bool, str]]:
+    """Every kit certificate the catalogue ships (drishti-modules modules/*/engines/*.certificate.json) names the host's engine API: its "api" is the engine
+    API contract of the drishti-api checkout (java/pom.xml engine.api.contract.version). A certificate of another contract is refused when the module loads."""
+    name, mods, pom = "module certificates", c.root / "drishti-modules", c.root / "drishti-api" / "java" / "pom.xml"
+    if not (mods / "catalogue.yaml").is_file() or not pom.is_file():
+        return [(name, False, f"no drishti-modules or drishti-api checkout in {c.root}")]
+    m = re.search(r"<engine\.api\.contract\.version>\s*([^<\s]+)\s*<", pom.read_text(encoding="utf-8"))
+    if not m:
+        return [(name, False, f"{pom} names no engine.api.contract.version")]
+    certs, bad = sorted(mods.glob("modules/*/engines/*.certificate.json")), []
+    for f in certs:
+        try:
+            api = json.loads(f.read_text(encoding="utf-8")).get("api")
+        except ValueError as e:
+            api = f"unreadable ({e})"
+        if api != m.group(1):
+            bad.append(f"{f.parent.parent.name}/{f.name}: {api}")
+    if not certs:
+        return [(name, False, "the catalogue ships no certificate (modules/*/engines/*.certificate.json): the layout moved?")]
+    return [(name, not bad, f"{len(certs)} certificate(s) on the engine API {m.group(1)}" if not bad else
+             f"not on the engine API {m.group(1)}: {'; '.join(bad[:4])} (drishti-modules tools/recertify.py --home <the release's home>)")]
+
+
+def modules_guide(c) -> list[tuple[str, bool, str]]:
+    """The Module Developer's Guide Help shows: drishti pins drishti-modules by commit (tools/docs/product_docs.yaml) and holds the copy at
+    docs/products/modules/<commit12>/. At the release's drishti-modules commit (its tag when cut) the copy equals the guide byte for byte:
+    product_docs.py --check --only modules --ref modules=<that commit>. The clone must be beside drishti (without it --check only counts files)."""
+    name, fw, mods = "modules guide byte-equal", c.root / "drishti", c.root / "drishti-modules"
+    tool = fw / "tools" / "docs" / "product_docs.py"
+    if not tool.is_file():                     # the Help intake lands with the Help work: until then nothing to compare, and the row says so
+        return [(name, True, f"skipped: no {tool.relative_to(c.root)} in the drishti checkout (the Help intake is not merged yet)")]
+    sha = git(mods, "rev-parse", "HEAD") if (mods / ".git").exists() else None
+    if not sha:
+        return [(name, False, f"no drishti-modules clone beside drishti in {c.root}: the check would only count files")]
+    tag = git(mods, "describe", "--exact-match", "--tags", "HEAD")
+    py = (c.env or {}).get("DRISHTI_PYTHON") or c.environ.get("DRISHTI_PYTHON") or sys.executable
+    rc, out = run([py, str(tool), "--check", "--only", "modules", "--ref", f"modules={sha}"], cwd=fw)
+    at = f"drishti-modules {tag or sha[:12]}"
+    return [(name, rc == 0, f"the copy in drishti equals the guide at {at}" if rc == 0 else
+             f"{tail(out, 3)} (at {at}: re-pin the commit in tools/docs/product_docs.yaml and run product_docs.py --only modules in drishti before its tag)")]
+
+
+def test_env(c) -> list[tuple[str, bool, str]]:
+    """The environment of the drishti clone's console and tools tests (release/lane_env.py, the helper a lane runs): JDK 25, DRISHTI_PYTHON, TMPDIR off /tmp,
+    the engines, API, Rachana and Tools checkouts beside it, a Maven repository off ~/.m2. Not what the legs build (jar, API build, engines, packages)."""
+    sys.path.insert(0, str(INDEX / "release"))
+    import lane_env
+    fw = c.root / "drishti"
+    if not (fw / "tools" / "drishti.py").is_file():
+        return [("test environment", False, f"no drishti checkout in {c.root}")]
+    env = {**c.environ, **(c.env or {})}
+    vals, missing = lane_env.resolve(fw, Path(env.get("DRILL_BENCH_ROOT") or tempfile.gettempdir()), env)
+    later = ("server jar", "drishti-api built", "platform engines built", "module packages")       # the legs build these
+    missing = [m for m in missing if not m.startswith(later) and not (m.startswith("DRISHTI_LOCAL_MAVEN_REPO") and " holds no " in m)]
+    return [("test environment", not missing, f"{', '.join(f'{k}={v}' for k, v in vals.items() if k.endswith('_HOME'))}" if not missing else "; ".join(missing))]
+
+
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
-DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality}
+DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
+         "release-pages": release_pages, "module-certificates": module_certificates,
+         "modules-guide": modules_guide, "doors": doors.rows, "test-env": test_env}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:

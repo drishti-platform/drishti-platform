@@ -31,7 +31,7 @@ OWNER_PORTS = (18480, 18791, 18792, 17480)
 # the fixed ports of the legs: p1b and ai, cluster, the framework's cluster tests, the stores leg, MinIO of the S3 tests
 DRILL_PORTS = (18940, 17940, 18950, 18951, 18952, 17950, 18783, 18784, 18785, *range(18900, 18910), *range(18750, 18760))
 CHECKOUTS = ("drishti", "drishti-tools", "drishti-math", "drishti-api", "drishti-rachana", "drishti-lake", "drishti-ai", "drishti-engines", "drishti-risk", "drishti-elements",
-             "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample")
+             "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample", "drishti-events")
 # every image that a test or a build of the drill starts from: the stores of leg stores and the Lake's containers, the framework's and the engines' container tests (Testcontainers' own helper
 # ryuk included), the base images of the container smoke
 IMAGES = ("postgres:17-alpine", "postgres:18-alpine", "postgres:16", "aerospike/aerospike-server:8.1.2.5", "redis:8.2", "mongo:7", "apache/activemq-classic:6.1.7", "apache/kafka:3.9.1",

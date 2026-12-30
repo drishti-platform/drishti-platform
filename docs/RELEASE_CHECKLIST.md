@@ -43,7 +43,7 @@ Rules the plan enforces:
 | Pre-push hook installed (`hooks.py install`): gate 0 on the sources | every push to develop | |
 | Tests of what a change touches, plus the guard tests | every merge | |
 | Rolling proof: the stale legs on develop's heads | whenever the machine is free | |
-| Gate 0 (`gate0.py --release`) | before the drill | |
+| Gate 0 (`gate0.py --release`): with the rows release pages, module certificates, modules guide byte-equal, and the doors (GenUI sample pins, Sutra levels, process words, modules packed after the jar, Rachana venv outside the clone) | before the drill | |
 | The drill (`parallel.sh`; after a fix `--resume`, by leg key) | code complete | evidence file: |
 | Whole suites, release dry run, local-zip check, clean room (nightly rehearsal) | every night | journal line |
 | One full run, browser walk of every page, access test grid, zip check | QA days | |
@@ -57,7 +57,7 @@ Rules the plan enforces:
 - [ ] Root README of every changed repository; known limitations current (removed ones removed, new ones named).
 - [ ] Guides carry every workaround for Linux, Windows and the IDE; PDFs regenerated where a guide has one; document checks clean.
 - [ ] Changelog and release notes per product, in customer voice, no internal names, no paths of any machine.
-- [ ] `COMPATIBILITY.md`, the START_HERE pages and the index README regenerated from `platform.yaml` (`--check` clean).
+- [ ] `COMPATIBILITY.md`, `ROADMAP.md`'s current-release line, the START_HERE pages and the index README regenerated from `platform.yaml` (`--check` clean; gate0 row `release-pages`).
 - [ ] Every application row of `platform.yaml`, pending ones too, names a release key as its framework (`cut.py check`, `release plan`).
 - [ ] Every dated line of the release has the publish day, and no `unreleased` is left (`cut.py redate --date DAY --commit`, then `cut.py dates --final`), before any tag.
 - [ ] Decks, posts and help pages that quote a version or a figure are updated.
@@ -77,6 +77,7 @@ Rules the plan enforces:
 - [ ] Known limitations written to `release-<release>/known-limitations.md` (beside the work folder) BEFORE `publish`: the page body is generated with it on every run, so a rerun never erases it.
 - [ ] `publish` ended with `RESULT: <release> published, every asset verified`. On `INCOMPLETE`, rerun the same command: it finds the release (a draft too), uploads only the missing assets, verifies each by size and SHA-256 and publishes; it never replaces or deletes an asset (a wrong or broken one is named for removal by hand).
 - [ ] Known limitations block on the release page; the previous page says "Superseded by".
+- [ ] The organisation page names the release as current: `publish` writes it (`publish_profile.py`: its current-release section and the Recent releases table, committed and pushed; a rerun goes on). A rerun after the index was tagged goes on from the release's own index commit.
 
 ## 7. Zip content rule
 
@@ -88,10 +89,10 @@ The everything zip holds **every live repository whole**, hidden files included,
 ## 8. After publication
 
 - [ ] Release page: title, latest, assets, links resolve (`check_release.py --strict`).
-- [ ] Organisation front page: release row and current product versions.
+- [ ] Organisation front page and `ROADMAP.md` on main name the release as current (`check_release.py` and `after-publish` fail otherwise).
 - [ ] Installation upgrade: the reference installation is upgraded to the tags, all modules on, acceptance figures equal to the recorded ones.
 - [ ] Jira workbook pushed to the index repository with the release (items Done, tags, dates).
-- [ ] Working copies, scratch folders and caches of the release removed.
+- [ ] Working copies, scratch folders and caches of the release removed (read-only folders made writable first: `platform_lib.remove_tree`, `drill/clean.py`; `after-publish` removes its own once green).
 
 ## 9. After the release
 

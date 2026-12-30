@@ -24,7 +24,8 @@
       <parent>/drishti-api/         Drishti API 4th (the extension API: module API, plugin SPI, engine API and kit; needs tools, Rachana and Lake)
       <parent>/drishti-ai/          Drishti AI 5th (providers, guards, MCP client; the server compiles against its API)
       <parent>/drishti-platform-engines/  the platform engines 6th (Drishti's build copies their JARs into lib/engines)
-      <parent>/drishti/             Drishti    last (needs all six; vendors Elements' bundles, which have no Java build)
+      <parent>/drishti/             Drishti    7th (needs all six; vendors Elements' bundles, which have no Java build)
+      <parent>/drishti-events/      Drishti Events 8th (from s15; the standalone events server and its Java client)
 
   In the parent folder:
       mvn                                    the default: clean install, every product in order (installs into your ~/.m2)
@@ -165,6 +166,16 @@
                             <workingDirectory>${project.basedir}/drishti</workingDirectory>
                             <executable>${project.basedir}/drishti/${mvnw}</executable>
                             <commandlineArgs>-B ${platform.trust} ${platform.python} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>8-events</id>
+                        <phase>validate</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <workingDirectory>${project.basedir}/drishti-events/java</workingDirectory>
+                            <executable>${project.basedir}/drishti-events/java/${mvnw}</executable>
+                            <commandlineArgs>-B ${platform.trust} -Dspotless.check.skip=true -DskipTests=${skipTests} -DskipITs=${skipTests} ${goals}</commandlineArgs>
                         </configuration>
                     </execution>
                 </executions>

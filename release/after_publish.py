@@ -6,8 +6,11 @@ page) and on a rehearsal (the local zips of a dry run; `local=True`: no GitHub p
   1 assets     the release assets are there (count) and every SHA256SUMS.txt line matches its file
   2 check      check_release.py --strict on the published release (published only)
   3 zip        every repository folder of the everything zip equals the repository at its tag (published) or commit (local), file by file
-  4 pages      the release is GitHub's latest, the previous page says "Superseded by <release>", the application pages exist, Known limitations is on the page (published only)
+  4 pages      the release is GitHub's latest, the previous page says "Superseded by <release>", the application pages exist, Known limitations is on the page,
+               the live organisation page and ROADMAP.md on main name the release as the current one (published only)
   5 clean room the zip built and started on a new user home with an empty Maven folder: drill/fresh_start.py (see rehearse.py)
+After a green check of a published release its work folders go (the tag clones, the clean room: platform_lib.remove_tree, read-only parts made writable
+first); the logs stay. A red check keeps them for reading.
 Each step prints "ok" or one reason; the result is the number of failed steps."""
 from __future__ import annotations
 
@@ -114,7 +117,18 @@ def page_problems(org: str, release: str, previous: str | None, app_pages: list[
         body = gh("release", "view", release, "-R", f"{org}/drishti-platform", "--json", "body", "-q", ".body").stdout
         if not re.search(r"(?m)^## Known limitations", body):
             out.append(f"pages: no Known limitations on the {release} page")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import publish_profile as pp
+    for what, live in (("the organisation page", pp.live_profile_release(gh_get)), ("ROADMAP.md on main", pp.live_roadmap_release(gh_get))):
+        if live != release:
+            out.append(f"pages: {what} names {live or 'no release'} as the current release, not {release}")
     return out
+
+
+def gh_get(path: str):
+    """One GET of the GitHub API (the organisation page, ROADMAP.md): its JSON, or None."""
+    r = gh("api", path)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
 
 
 def run(s: Settings, release: str, assets: Path, local: bool = False, sources: Path | None = None, clean_room: bool = True,
@@ -177,4 +191,14 @@ def run(s: Settings, release: str, assets: Path, local: bool = False, sources: P
     if clean_room:
         from .rehearse import clean_room as cr
         step("clean room", cr(s, zips[0], assets, release, patch_banking, say))
+    if not local and not failed:
+        clean_up(s, release, say)
     return failed
+
+
+def clean_up(s: Settings, release: str, say=print) -> None:
+    """The after-publish clean-up: the tag clones and the clean room of the release (sealed engine caches inside: made writable first)."""
+    for d in (s.work_dir / f"after-{release}-tags", s.work_dir / f"clean-room-{release}"):
+        if d.exists():
+            pl.remove_tree(d)
+            say(f"  removed {d}")

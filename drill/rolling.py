@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -31,6 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import clean  # noqa: E402
+import clones_lock  # noqa: E402
 import legkeys  # noqa: E402
 import run_id  # noqa: E402
 
@@ -137,8 +137,20 @@ def guard(env: dict) -> None:
 def update(env: dict) -> str:
     """Every clone to its branch's head on origin, detached. Returns the lines of heads.txt (folder repository branch commit)."""
     wanted = dict(b.split("=", 1) for b in env.get("ROLL_BRANCHES", "").split())
-    lines = []
-    for d in clones(Path(env["DRILL_ROOT"])):
+    lines, root = [], Path(env["DRILL_ROOT"])
+    try:
+        held = clones_lock.hold(root, "the rolling proof") if (root / clones_lock.NAME).is_file() else None      # never under a running leg
+    except clones_lock.Busy as e:
+        raise Stop(str(e)) from None
+    try:
+        return _update(root, wanted, lines)
+    finally:
+        if held:
+            held.close()
+
+
+def _update(root: Path, wanted: dict, lines: list) -> str:
+    for d in clones(root):
         r = git(d, "fetch", "-q", "--prune", "origin")
         if r.returncode:
             raise Stop(f"{d.name}: fetch failed: {r.stderr.strip()[-160:]}")
@@ -198,7 +210,7 @@ def wave0(env: dict, raw: dict, release: str, heads: Path) -> None:
     m2, bench = Path(env["DRISHTI_LOCAL_MAVEN_REPO"]), Path(env["DRILL_BENCH_ROOT"])
     if bench.resolve() not in m2.resolve().parents:
         raise Stop(f"the Maven repository {m2} is not inside {bench}: not removed")
-    shutil.rmtree(m2, ignore_errors=True)        # wave0 refuses a repository that holds our libraries already
+    clean.remove_tree(m2)                           # wave0 refuses a repository that holds our libraries already
     cmd = [str(heavy_home(env) / "heavy.sh"), env["DRISHTI_PYTHON"], str(HERE / "wave0.py"), "--release", release, "--shas", str(heads),
            "--from", env["DRILL_ROOT"], "--m2-seed", seed, "--gate-later", *(["--wheels", env["ROLL_WHEELS"]] if env.get("ROLL_WHEELS") else [])]
     if subprocess.run(cmd, env={**own_slot(raw), "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": "40m"}).returncode:

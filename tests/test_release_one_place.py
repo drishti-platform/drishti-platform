@@ -101,7 +101,7 @@ def test_newest_row_of_the_real_platform_pins_every_live_repository():
     cfg = pl.load()
     newest = pl.resolve_release(cfg, "latest")
     items = pl.pinned(cfg, newest)
-    live = [r for r in cfg["mirror"] if r != pl.index_repo(cfg) and r not in cfg["archived"]]
+    live = [r for r in cfg["mirror"] if r != pl.index_repo(cfg) and r not in cfg["archived"] and r not in pl.later_than(cfg, newest)]   # a product first released after it (since:)
     assert set(live) == {p["repo"] for p in items} and "drishti-risk" in live
     assert pl.index_repo(cfg) == "drishti-platform" and set(cfg["archived"]) <= set(cfg["mirror"]) | {"drishti-rachana-libraries"}
     assert len(items) == len({p["repo"] for p in items}) >= 16
@@ -292,9 +292,10 @@ def test_one_compatibility_table_holds_frameworks_and_applications_and_the_profi
     assert "| 2.0.0 (`v2.0.0`) | n/a | 1.0.0 (`v1.0.0`) | `r2` |" in r2 and "| n/a | n/a | n/a |" in r1
     prof = tmp_path / "profile.md"
     prof.write_text("hello\n" + mc.BEGIN.format("profile") + "\nx\n" + mc.END.format("profile") + "\nbye\n", encoding="utf-8")
-    assert mc.profile(cfg).startswith("**Latest platform release: [r2]") and "| [Demo App](https://github.com/drishti-platform/r-app) | 1.0.0 | an app |" in mc.profile(cfg)
+    assert mc.profile(cfg).startswith("### Current release: r2 (2026-01-02)") and "drishti-everything-r2-source.zip" in mc.profile(cfg)
+    assert "| Release | Core | Demo App |" in mc.recent(cfg) and "| **[r2](https://github.com/drishti-platform/drishti-platform/releases/tag/r2)** (2026-01-02) | 2.0.0 | 1.0.0 |" in mc.recent(cfg)
     new = mc.splice(prof.read_text(encoding="utf-8"), "profile", mc.profile(cfg))
-    assert new.startswith("hello\n") and new.endswith("bye\n") and "Demo App" in new
+    assert new.startswith("hello\n") and new.endswith("bye\n") and "### Current release: r2" in new
 
 
 def test_the_previous_release_page_gets_one_generated_superseded_line(world, monkeypatch, capsys):

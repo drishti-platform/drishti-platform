@@ -16,7 +16,7 @@ import run_id  # noqa: E402
 import stages  # noqa: E402
 from test_testkit3 import chain_env  # noqa: E402
 
-LEGS = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras")
+LEGS = ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "events", "modules", "containment")
 
 
 def wait_for(path: Path, what: str) -> str:

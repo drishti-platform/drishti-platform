@@ -8,6 +8,7 @@
   python -m release publish --release R --shas FILE [--cut FILE] --gate GATE_OK --gate OWNER_OK ... [--known-limitations FILE]
   python -m release after-publish --release R [--assets DIR]        download the published assets and check them (page, sums, zip against the tags, clean room)
   python -m release rehearse --release R --shas FILE [--cut FILE]   plan + dry run + local zip check + clean room (what the nightly timer runs)
+  python -m release lane-env --repo DIR [--print-env|--check|--fix]  the environment a drishti checkout's tests need (release/lane_env.py)
 Run from the index repository folder. Settings (see release.example.ini): --settings FILE, DRISHTI_RELEASE_<NAME>, or release/release.ini; every path is an argument or a setting. Exit 0 = green."""
 from __future__ import annotations
 
@@ -18,7 +19,28 @@ from pathlib import Path
 from . import settings as st
 
 
+def guard_sources(s, command: str):
+    """The sources setting may be the drill clones (DRILL-CLONES.txt in DRILL_ROOT, or links into it): the command says so, refuses to run while a drill leg
+    runs, and holds them to its end (drill/clones_lock.py). Returns the held lock, or None for clones of the release's own."""
+    if not s.sources:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drill"))
+    import clones_lock
+    root = clones_lock.drill_root_of(Path(s.sources))
+    if root is None:
+        return None
+    print(f"sources: {s.sources} are the drill clones in {root} ({root / clones_lock.NAME})")
+    try:
+        return clones_lock.hold(root, f"release {command}")
+    except clones_lock.Busy as e:
+        raise st.ReleaseError(str(e)) from None
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["lane-env"]:                 # the environment of a drishti checkout's tests (release/lane_env.py): no release, no settings
+        from . import lane_env
+        return lane_env.main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["lists", "plan", "dry-run", "publish", "after-publish", "rehearse"])
     ap.add_argument("--release", required=True, help="the index release name, for example s13")
@@ -42,6 +64,7 @@ def main(argv=None) -> int:
         for k in ("sources", "work", "m2_seed", "py313", "journal", "index"):
             if getattr(s, k):
                 setattr(s, k, str(Path(getattr(s, k)).expanduser()))
+        held = guard_sources(s, a.command)      # kept open to the end of the command: no drill leg starts on the clones it reads or moves  # noqa: F841
         from . import steps
         if a.command == "lists":
             shas, cut = steps.make_lists(s, a.release, dict(b.split("=", 1) for b in a.branch), a.default_branch, a.index_branch)

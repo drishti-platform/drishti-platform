@@ -59,6 +59,9 @@ READS = {
     "rupaka": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
     "on": {**_FW, "drishti-rupaka": ALL},
     "app1": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
+    "events": {"drishti-events": ALL},                                    # the events server alone: it builds on no library of ours
+    "modules": {**_FW, "drishti-modules": ALL},                            # the catalogue against the framework of the release (the proof home)
+    "containment": _FW,                                                    # the suite is in Elements, the sandbox behind the framework's server
 }
 
 #: the side legs (run_id.SIDE_LEGS): the clean room builds every repository from the zips; the upgrade proof reads that build (its upstream) and no tree of its own

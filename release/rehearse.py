@@ -9,12 +9,12 @@ ours and no mirror that holds them is anywhere. A failure is the first FAIL line
 rehearse: plan, then dry run, then after-publish on the dry run's local zip (against the dry run's own clones), then the clean room. One journal line. This is what the nightly timer runs."""
 from __future__ import annotations
 
-import shutil
 import time
 import subprocess
 import sys
 from pathlib import Path
 
+import platform_lib as pl  # noqa: E402
 from .settings import ReleaseError, Settings
 
 
@@ -25,7 +25,7 @@ def clean_room(s: Settings, zip_path: Path, assets: Path, release: str, patch_ba
         return [f"no wheels zip (*wheels-linux-x64*.zip) in {assets}"]
     work = s.work_dir / f"clean-room-{release}"
     if work.exists():
-        shutil.rmtree(work)
+        pl.remove_tree(work)
     work.mkdir(parents=True)
     cmd = [s.python, str(Path(s.index) / "drill" / "fresh_start.py"), "--zip", str(zip_path), "--wheels", str(wheels[0]), "--work", str(work),
            "--m2-seed", str(Path(s.m2_seed).expanduser()), "--python", str(Path(s.py313).expanduser()), "--java-home", s.java_home]
@@ -51,7 +51,7 @@ def dry_sources(dry: Path) -> Path:
     tag's commit, so the local after-publish compares the zips with them (the sources setting holds the clones before the flip). Links in <dry>/sources."""
     out = dry / "sources"
     if out.exists():
-        shutil.rmtree(out)
+        pl.remove_tree(out)
     out.mkdir(parents=True)
     for c in sorted((dry / "parent").iterdir()) if (dry / "parent").is_dir() else []:
         if c.is_dir():

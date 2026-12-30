@@ -1,10 +1,12 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""Writes the release table of COMPATIBILITY.md and the "current release" block of README.md from platform.yaml, the one home of the versions.
+"""Writes the release table of COMPATIBILITY.md, the "current release" block of README.md and of ROADMAP.md from platform.yaml, the one home of the versions.
 
-python make_compatibility.py            rewrites the generated parts of COMPATIBILITY.md and README.md
+python make_compatibility.py            rewrites the generated parts of COMPATIBILITY.md, README.md and ROADMAP.md
 python make_compatibility.py --check    changes nothing; exit 1 naming each file that differs
-python make_compatibility.py --profile <.github checkout>/profile/README.md   also writes the "platform:profile" block of the organisation profile
+python make_compatibility.py --profile <.github checkout>/profile/README.md   also writes the organisation page's two blocks: "platform:profile" (the current
+        release) and "platform:profile-releases" (Recent releases: the last RECENT released rows, one row per release, a dash where a row pins nothing).
+        A page without the markers gets them around its "### Current release" and "### Recent releases" sections (adopt); publish_profile.py publishes it.
 One COMPATIBILITY table: every framework repository, then every application, the module catalogue and the publication, per release row.
 Standard library only.
 """
@@ -54,17 +56,92 @@ def table(cfg: dict) -> str:
     return "\n".join(rows)
 
 
+RECENT = 8                    # rows of the organisation page's Recent releases table
+#: the organisation page's short column headings (platform.yaml titles are the long names)
+SHORT = {"tools": "Tools", "rachana": "Rachana", "lake": "Lake", "elements": "Elements", "math": "Math", "engine": "Engine", "api": "API", "ai": "AI",
+         "engines": "Platform engines", "risk": "Risk", "drishti": "Drishti", "banking": "Banking", "genomics": "Genomics", "rupaka": "Rūpaka", "genui": "GenUI sample"}
+DASH = "—"
+
+
+def released(cfg: dict) -> list[str]:
+    """The released rows, newest first (platform.yaml keeps them in that order)."""
+    return [r for r, rel in cfg["releases"].items() if rel.get("status") == "released"]
+
+
+def page_link(cfg: dict, rname: str) -> str:
+    return f"{cfg['url_base']}/drishti-platform/releases/tag/{rname}"
+
+
 def profile(cfg: dict) -> str:
-    """The organisation profile's release block: the newest release and every product it pins."""
-    rname = pl.resolve_release(cfg, "latest")
+    """The organisation page's current-release section: the newest released row, its page and its one zip."""
+    rname = released(cfg)[0]
+    rel, base = cfg["releases"][rname], cfg["url_base"]
+    zipname = f"drishti-everything-{rname}-source.zip"
+    return "\n".join([f"### Current release: {rname}" + (f" ({rel['date']})" if rel.get("date") else ""), "",
+                      f"The [{rname} release page]({page_link(cfg, rname)}) has every product, document and",
+                      f"publication, and [`{zipname}`]({base}/drishti-platform/releases/download/{rname}/{zipname})",
+                      "is one download with every repository at the release's pins and all documents. The versions are in the first row of the table below."])
+
+
+def recent(cfg: dict, n: int = RECENT) -> str:
+    """The organisation page's Recent releases table: the last n released rows, one row per release; the framework libraries, then the applications,
+    then the GenUI sample (the catalogue and the publication carry the release's own name: no column). A column no shown row pins is left out; a dash
+    marks a row that pins nothing there."""
+    rows = released(cfg)[:n]
+    apps = [k for k, spec in cfg.get("extras", {}).items() if spec.get("kind") == "application"]
+    keys = [k for k in cfg["repos"] if k != "genui"] + apps + (["genui"] if "genui" in cfg["repos"] else [])
+    keys = [k for k in keys if any(k in cfg["releases"][r] for r in rows)]
+    head = "| Release | " + " | ".join(SHORT.get(k) or (cfg["repos"].get(k) or cfg["extras"][k]).get("title", k) for k in keys) + " |"
+    out = ["### Recent releases", "", head, "|---|" + "---|" * len(keys)]
+    for i, r in enumerate(rows):
+        rel = cfg["releases"][r]
+        name = f"[{r}]({page_link(cfg, r)})"
+        cells = [DASH if k not in rel else f"`{rel[k]}`" if k == "drishti" else version(rel[k]) for k in keys]
+        out.append(f"| {f'**{name}**' if i == 0 else name}" + (f" ({rel['date']})" if rel.get("date") else "") + " | " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def roadmap(cfg: dict) -> str:
+    """ROADMAP.md's current-release line: which sprint is out, so the roadmap never reads as if an older one were the latest."""
+    rname = released(cfg)[0]
     rel = cfg["releases"][rname]
-    lines = [f"**Latest platform release: [{rname}]({cfg['url_base']}/drishti-platform/releases/tag/{rname})**" + (f" ({rel['date']})" if rel.get("date") else ""), "",
-             "| Product | Version | What it is |", "|---|---|---|"]
-    for k, _ in columns(cfg):
-        if k in rel:
-            spec = cfg["repos"].get(k) or cfg["extras"][k]
-            lines.append(f"| [{spec.get('title', spec['repo'])}]({cfg['url_base']}/{spec['repo']}) | {rel[k].lstrip('v') if k == 'drishti' else version(rel[k])} | {spec.get('what', '')} |")
-    return "\n".join(lines)
+    return (f"**Current release: [{rname}]({page_link(cfg, rname)})**" + (f" ({rel['date']})" if rel.get("date") else "") +
+            ". The versions of every release are in [COMPATIBILITY.md](COMPATIBILITY.md).")
+
+
+#: the sections of a page written by hand before the markers: heading -> the block that replaces it (adopt)
+ADOPT = {"profile": "### Current release", "profile-releases": "### Recent releases"}
+
+
+def adopt(text: str) -> str:
+    """A page without the markers: each ADOPT section (from its heading to the next '### ' heading, or for the table to its last row) is wrapped in its
+    markers, so the next splice writes it. A page that has its markers is returned as it is."""
+    for key, heading in ADOPT.items():
+        if BEGIN.format(key) in text:
+            continue
+        lines = text.split("\n")
+        start = next((i for i, x in enumerate(lines) if x.startswith(heading)), None)
+        if start is None:
+            raise pl.PlatformError(f"the page has neither the markers of '{key}' nor a section '{heading}'")
+        end = start + 1
+        if key == "profile-releases":                  # the heading, a blank line, the table: the notes under it stay the page's own
+            while end < len(lines) and not lines[end].startswith("|"):
+                end += 1
+            while end < len(lines) and lines[end].startswith("|"):
+                end += 1
+        else:
+            while end < len(lines) and not lines[end].startswith("### "):
+                end += 1
+            while end > start + 1 and not lines[end - 1].strip():
+                end -= 1
+        lines[start:end] = [BEGIN.format(key), *lines[start:end], END.format(key)]
+        text = "\n".join(lines)
+    return text
+
+
+def write_profile(cfg: dict, text: str) -> str:
+    """The organisation page with both of its blocks written (adopted first when it has no markers)."""
+    return splice(splice(adopt(text), "profile", profile(cfg)), "profile-releases", recent(cfg))
 
 
 def current(cfg: dict) -> str:
@@ -107,19 +184,20 @@ def splice(text: str, key: str, body: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true")
-    p.add_argument("--profile", type=Path, help="the organisation profile README (.github/profile/README.md) whose platform:profile block is written")
+    p.add_argument("--profile", type=Path, help="the organisation profile README (.github/profile/README.md) whose platform:profile and platform:profile-releases blocks are written")
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
-        wanted = {"COMPATIBILITY.md": [("table", table(cfg)), ("applications", applications(cfg))], "README.md": [("current", current(cfg))]}
+        wanted = {"COMPATIBILITY.md": [("table", table(cfg)), ("applications", applications(cfg))], "README.md": [("current", current(cfg))],
+                  "ROADMAP.md": [("roadmap", roadmap(cfg))]}
         if a.profile:
-            wanted[str(a.profile.resolve())] = [("profile", profile(cfg))]
+            wanted[str(a.profile.resolve())] = None
         stale = []
         for name, parts in wanted.items():
             f = pl.HERE / name
             old = f.read_text(encoding="utf-8")
-            new = old
-            for key, body in parts:
+            new = write_profile(cfg, old) if parts is None else old
+            for key, body in parts or ():
                 new = splice(new, key, body)
             if new != old:
                 stale.append(name)

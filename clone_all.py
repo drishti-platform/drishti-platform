@@ -48,6 +48,16 @@ def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool, rep
     return folder
 
 
+def mirror_ref(cfg: dict, repo: str) -> str:
+    """main (= the latest release), except for a product no release row pins yet: its develop_branch (it has no main before its first release)."""
+    spec = next((s for s in cfg["repos"].values() if s.get("repo") == repo), None)
+    if spec is None or "since" not in spec:
+        return "main"
+    key = next(k for k, s in cfg["repos"].items() if s is spec)
+    released = any(key in row for row in (cfg.get("releases") or {}).values() if isinstance(row, dict))
+    return "main" if released else str(spec.get("develop_branch") or "develop")
+
+
 def place_pom(parent: Path, dry_run: bool) -> None:
     """The platform pom.xml and its IntelliJ launchers (run-configs/platform-clean-install*) beside the repositories: `mvn` in the
     parent folder builds tools, Rachana, Lake, Engine and Drishti in order."""
@@ -83,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
                 a.parent.mkdir(parents=True, exist_ok=True)
             base = cfg["url_base"].rstrip("/")
             for repo in (cfg.get("mirror") or {}):
-                clone_or_update(cfg, repo, "main", a.parent, a.dry_run, repo=repo, url=f"{base}/{repo}.git")
+                clone_or_update(cfg, repo, mirror_ref(cfg, repo), a.parent, a.dry_run, repo=repo, url=f"{base}/{repo}.git")
             place_pom(a.parent, a.dry_run)
             print("done")
             return 0

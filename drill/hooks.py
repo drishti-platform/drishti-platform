@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import gate0  # noqa: E402
+from clean import remove_tree  # noqa: E402
 
 OURS = "# hook of drill/hooks.py"
 ZERO = "0" * 40
@@ -94,7 +95,7 @@ def pre_push(repo: Path, refs: list[str], siblings: Path | None = None) -> int:
         finally:
             if work:
                 subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(work / "tree")], capture_output=True)
-                shutil.rmtree(work, ignore_errors=True)
+                remove_tree(work)
         if red:
             print(f"hooks: {ref} is NOT pushed")
             rc = 1
@@ -150,7 +151,7 @@ def lane_done(m2: Path, parent: Path, branch: str | None = None, into: str = "de
         return stays(f"in use: {'; '.join(held[:3])}")
     print(f"hooks: {'would delete' if dry else 'deleting'} {m2} ({found} branch(es) of the lane are in {into})")
     if not dry:
-        shutil.rmtree(m2)
+        remove_tree(m2)
     return 0
 
 

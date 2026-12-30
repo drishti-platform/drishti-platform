@@ -45,6 +45,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+
 TAKEN = {18480, 18791, 18792, 17480, 8765}                      # ports of the owner's stack and its neighbours: never used, even in a network of its own
 UNPACKED = "IdeaProjects/drishti-platform"
 GUIDE, SECTION = "START_HERE_LINUX.md", "## Without an IDE"
@@ -136,6 +137,24 @@ def company_mirror(seed: Path, home: Path) -> None:
     a Maven folder that starts empty, so every part of ours must come from the SDK."""
     seed_maven(seed, home / "company-mirror")
     (home / "company.xml").write_text(f"<settings><mirrors><mirror><id>company</id><mirrorOf>external:*</mirrorOf><url>file://{Path.home()}/company-mirror</url></mirror></mirrors></settings>\n", encoding="utf-8")
+
+
+def remove_tree(path: Path) -> None:
+    """drill/clean.py remove_tree, copied: this file runs alone inside its sandbox (a copy in the sandbox's home, no index beside it). A module's engine code
+    cache may be sealed (folders 555, files 444): every folder is made writable first, then the tree goes; a link is removed, never followed."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+        return
+    if not path.exists():
+        return
+    for dp, dn, _ in os.walk(path, followlinks=False):
+        for d in (dp, *(os.path.join(dp, n) for n in dn)):
+            if not os.path.islink(d):
+                try:
+                    os.chmod(d, os.stat(d).st_mode | 0o700)
+                except OSError:
+                    pass
+    shutil.rmtree(path)
 
 
 def prepare(a) -> Path:
@@ -566,7 +585,7 @@ class Run:
             need = re.search(rf"\{{id: {m},[^}}\n]*\brequires: \[([^\]]*)\]", text)
             ids += [r.strip() for r in (need[1].split(",") if need else []) if r.strip() and r.strip() not in ids]
         out = mods / "dist-together"
-        shutil.rmtree(out, ignore_errors=True)
+        remove_tree(out)
         for m in ids:
             self.step(f"pymods-pack-{m}", ["java", "-jar", jar, "module", "pack", f"modules/{m}", "--out", out], mods, env)
         into = self.fw / "modules"
@@ -592,9 +611,9 @@ class Run:
         finally:
             for f in into.glob("*"):
                 if f.name not in before:
-                    shutil.rmtree(f) if f.is_dir() else f.unlink()
+                    remove_tree(f)
             for f in made:                                               # the module lakes leave with the modules
-                shutil.rmtree(f, ignore_errors=True)
+                remove_tree(f)
 
     def banking(self, cluster: bool = True) -> None:
         top, app_home, envs = self.top, self.home / "banking-app", self.settings("banking")

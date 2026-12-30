@@ -579,7 +579,7 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
         '#!/usr/bin/env bash\necho "== side counted: lake-containers (stand-in)"\n', encoding="utf-8")
     ran = tmp_path / "ran"
     nap = 90000 + os.getpid() % 9000                 # a marker of this test run alone: two checkouts testing at once never match each other's leg
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "cleanroom", "upgrade"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "events", "modules", "containment", "cleanroom", "upgrade"):
         more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
                 "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep {nap}\n',
                 "cleanroom": '# makes: DRILL_ROOM_DIR\nmkdir -p "$DRILL_ROOM_DIR"\n', "upgrade": ': "${DRILL_ROOM_DIR:-}"\n'}.get(leg, "")   # as the real legs: the upgrade proof uses the clean room's build
@@ -627,7 +627,7 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     assert run.returncode == 130 and "need 155" in out and "go on with --resume" in out, out
     assert subprocess.run(["pgrep", "-fx", f"sleep {nap}"], capture_output=True).returncode != 0  # its leg ended with it
     first = ran.read_text().split()
-    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "stores", "app1", "cleanroom", "upgrade"))
+    assert sorted(first) == sorted(("libs", "extras", "events", "framework", "homes", "rupaka", "app2", "modules", "on", "p1b", "ai", "cluster", "containment", "stores", "app1", "cleanroom", "upgrade"))
     r = again()
     assert r.returncode == 4 and "holds a run already" in r.stderr                              # a new start over it
     # a file of another run: in the shared lakes, or in the drill's folder but not from the time the run was alive
@@ -646,7 +646,7 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     r = again("--resume")
     assert "still to run: app1\n" in r.stdout and "need 100" in r.stdout and "1 file(s) of this run's own" in r.stdout, r.stdout + r.stderr
     assert ran.read_text().split() == [*first, "app1"] and "failed=0" in r.stdout and "RED or not run" not in r.stdout, r.stdout + r.stderr + ran.read_text()
-    # after a fix the run goes on: the legs whose key moved run (all that read the framework clone; not libs, not extras), but never over the hot files of before the fix
+    # after a fix the run goes on: the legs whose key moved run (all that read the framework clone; not libs, extras or events), but never over the hot files of before the fix
     (clone / "fix.txt").write_text("fix")
     git(clone, "add", "-A")
     git(clone, "commit", "-q", "-m", "fix")
@@ -657,7 +657,7 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     r = again("--resume")
     assert "goes on after a fix in drishti" in r.stdout, r.stdout
     again_ran = ran.read_text().split()[len(first) + 1:]
-    assert r.returncode == 0 and sorted(again_ran) == sorted(set(first) - {"libs", "extras"}), r.stdout + r.stderr
+    assert r.returncode == 0 and sorted(again_ran) == sorted(set(first) - {"libs", "extras", "events"}), r.stdout + r.stderr
 
 
 def test_a_library_without_one_test_report_is_red(tmp_path):

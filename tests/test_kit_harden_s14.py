@@ -53,6 +53,11 @@ class FakeGitHub:
     def sleep(self, s):
         self.sleeps.append(s)
 
+    def profile(self, cfg, release, work, say=print):
+        """The organisation page step (publish_profile.py has its own tests with a stand-in origin): recorded, green unless profile_fails."""
+        self.profiles = getattr(self, "profiles", []) + [release]
+        return not getattr(self, "profile_fails", False)
+
     def _rel(self, tag):
         mine = [r for r in self.releases if r["tag_name"] == tag]
         return sorted(mine, key=lambda r: (not r["draft"], r["id"]))[-1] if mine else None

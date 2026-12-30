@@ -34,7 +34,14 @@ first_java_test() { find "$1" -path '*/src/test/java/*' -name '*Test.java' 2>/de
 first_py_test() { local d=$1 o t; shift; o=$( cd "$d" && "$DRISHTI_PYTHON" -m pytest --co -q -p no:cacheprovider "$@" 2>&1 ); t=$(grep '::' <<< "$o" | grep -v '^ERROR' | head -1)
   [ -n "$t" ] && echo "$t" || { echo "no test collected in $d $*, pytest says:" >&2; tail -5 <<< "$o" | cut -c1-600 >&2; }; }      # the reason goes to the leg's log
 ran_tests() { grep -Eq "Tests run: [1-9]|[1-9][0-9]* passed" "$1"; }      # a log that shows at least one test passed
-# home_git HOME CHECKOUT SHA: HOME/.git at SHA with the checkout's objects borrowed (alternates) and the index read from the commit; the files stay as copied
+# home_git HOME CHECKOUT SHA: HOME/.git at SHA with the checkout's objects borrowed (alternates) and the index read from the commit; the files stay as copied.
+# The checkout's tags come too (refs only: the objects are borrowed), so a test that asks for a release tag (the upgrade counts ask for v2.9.11.i_2_3) finds it
 home_git() { local h=$1 w=$2 sha=$3; rm -rf "$h/.git"; git -c init.defaultBranch=home init -q "$h" || return 1
   echo "$(git -C "$w" rev-parse --path-format=absolute --git-common-dir)/objects" > "$h/.git/objects/info/alternates" || return 1
+  git -C "$h" fetch -q --no-tags "$w" 'refs/tags/*:refs/tags/*' || return 1
   git -C "$h" update-ref HEAD "$sha" && git -C "$h" reset -q && [ "$(git -C "$h" rev-parse HEAD)" = "$sha" ]; }
+# keep_apidocs DIR / put_apidocs DIR: the API Javadoc of the checkout (<module>/target/reports/apidocs, read by the framework's N-tools part: tools/api_docs.py
+# check-java) moved aside under DIR and back, around a build that cleans the modules it builds (build sdk --framework), so a rerun of that part finds it
+keep_apidocs() { local k=$1 d; rm -rf "$k"; mkdir -p "$k" || return 1; ( cd "$W" && find . \( -path ./data -o -path ./.git \) -prune -o -type d -path '*/target/reports/apidocs' -print -prune ) > "$k/list" || return 1
+  while IFS= read -r d; do mkdir -p "$k/$(dirname "$d")" && mv "$W/$d" "$k/$d" || return 1; done < "$k/list"; }
+put_apidocs() { local k=$1 d; [ -f "$k/list" ] || return 0; while IFS= read -r d; do [ -d "$k/$d" ] || continue; mkdir -p "$W/$(dirname "$d")"; rm -rf "${W:?}/$d"; mv "$k/$d" "$W/$d" || return 1; done < "$k/list"; rm -rf "$k"; }
