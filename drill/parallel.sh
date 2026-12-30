@@ -37,14 +37,14 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
 # the owner's installation is closed to the drill by the kernel, not by a promise: whatever opens a file there gets "Permission denied" at that very place. Nothing changes for the owner
 OWNER="$HOME/IdeaProjects/drishti-platform"
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
-# what every leg needs, one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
+# every gate check (gate0.py: preflight and more), one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
 ROOT_OF=$( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; echo "$DRILL_ROOT" ); LOCK="$BASE/run.lock"
 if [ -z "$SMOKE" ]; then
   exec 9> "$LOCK"; flock -n 9 || { echo "parallel: a process of this run is still alive (it holds $LOCK): $(fuser "$LOCK" 2>/dev/null)" >&2; exit 3; }
   if [ -n "$RESUME" ]; then python3 "$HERE/run_id.py" restart "$BASE" "$ROOT_OF" "$REL" || { echo "== parallel: NOT STARTED (--resume)"; exit 4; }; TODO=$(python3 "$HERE/run_id.py" todo "$BASE"); echo "== parallel: still to run: ${TODO:-nothing}"
   elif [ -f "$BASE/run.json" ] || compgen -G "$BASE/*/chain.journal.tsv" >/dev/null; then echo "parallel: $BASE holds a run already: --resume, or move the folder away" >&2; exit 4; fi
 fi
-[ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/preflight.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${RESUME:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (preflight)"; exit 4; }
+[ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/gate0.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${RESUME:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (gate0)"; exit 4; }
 # the start's free space was judged by the preflight; what the drill itself uses must not refuse its own later legs: from here each leg is judged by its need (chain.sh need_gb)
 export DRILL_START_MIN_FREE_GB=${DRILL_LATER_MIN_FREE_GB:-50}
 if [ -z "$SMOKE" ]; then

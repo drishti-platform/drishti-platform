@@ -53,7 +53,8 @@ a packed Banking module; no browser tests, no census, no Rachana/Rupaka JUnit be
 
 ## The drill's site file, homes and reruns
 
-- **Site file.** `drill/site.example.env` is the template of the file `DRILL_SITE_ENV` names: copy it, set the paths of this machine. It names
+- **Gate 0.** `python3 drill/gate0.py --release <name>` runs every gate check before the first heavy leg (`parallel.sh` runs it itself); `--tree` judges the sources alone. `python3 drill/hooks.py install --parent <folder of the repositories> --bench <scratch folder>` makes every push to develop run it, and removes a merged lane's Maven repository.
+- **Site file.** Written by `python3 drill/gate0.py --release <name> --write-site <file> ...`, never by hand (template: `drill/site.example.env`). It names
   `DRISHTI_MODULES_HOME` among the homes the preflight checks (`modules/sa_ccr_py/module.yaml` must be there).
 - **Homes.** `drill/legs/homes.sh` copies each checkout to its home and gives the home a git folder at the same commit (objects borrowed from
   the checkout, nothing copied), so every check that asks git works in the home. The application's lake cache is removed with its home.
