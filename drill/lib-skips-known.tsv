@@ -1,3 +1,4 @@
 # The tests of the libraries that may skip in the drill's libs leg (drill/lib_skips.py): library, class.method, why. Any other skip makes the leg red.
 drishti-lake	com.ash.drishtiplatform.lake.load.CodecsTest.aPackGivesTheDomainTableLayoutKeyAndFlattenedFieldsAsLakeBuildReadsThem	parked: it reads the packs of a host (SPLIT_EXEMPTIONS.md of Drishti Lake)
 drishti-ai	com.ash.drishtiplatform.ai.SajhaMcpLiveTest.listsToolsAndCallsAHarmlessOne	it calls a live SAJHA server, and the drill names none
+drishti-engines	com.ash.drishtiplatform.engines.worker.WorkerSessionInputsTest.bankingPnlVectorsAtTenThousandPositions	it reads the Banking P&L vectors at 10,000 positions (DRISHTI_PNL_VECTORS), made by the Banking benchmark generator (--kinds pnl-vector --positions 10000); run by hand with that folder before the release tag
