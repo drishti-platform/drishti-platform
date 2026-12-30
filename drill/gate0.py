@@ -469,13 +469,32 @@ def jar_gate(c) -> list[tuple[str, bool, str]]:
 
 #: what can call an Elements API: front-end sources and the browser tests; a Java method of the same name is no caller
 CALLER_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".html", ".htm", ".j2", ".jinja", ".py", ".css")
-#: a caller of a name that is gone is red; a changed behaviour or shape has lawful callers: they are counted here and proven by the consumers' screen tests
-RED_KINDS = ("removed-option", "getter-only")
+#: the callers somebody has looked at, tab-separated: break id (the symbol), caller (repository/path), "checked: ok" or "fixed in <commit>". In the consumer
+#: (docs/api-breaks-ack.tsv) or in the index (drill/api-breaks-ack.tsv); reviewed like any other change
+ACK_FILES = ("docs/api-breaks-ack.tsv", "drill/api-breaks-ack.tsv")
+ACKED = re.compile(r"checked: ok|fixed in [0-9a-f]{7,40}")
+ELEMENTS_PACK = re.compile(r"(^|/)vendor/drishti-elements/")          # a copy of Elements itself (pinned by its tree hash): the declarer's code, not a caller
+
+
+def acknowledged(c, bad: list) -> set[tuple[str, str]]:
+    seen = set()
+    at = [repo / f for repo in [*checkouts(c), c.root / "drishti-platform"] for f in ACK_FILES if (repo / f).is_file()]
+    for table in dict.fromkeys([*at, HERE / "api-breaks-ack.tsv"]):
+        for line in table.read_text(encoding="utf-8").splitlines() if table.is_file() else []:
+            cols = [x.strip() for x in line.split("\t")]
+            if not line.strip() or line.startswith("#"):
+                continue
+            if len(cols) < 3 or not ACKED.fullmatch(cols[2]):
+                bad.append(f"{table.parent.parent.name}: not an acknowledgement row: {line[:60]}")
+            else:
+                seen.add((cols[0], cols[1]))
+    return seen
 
 
 def api_breaks(c) -> list[tuple[str, bool, str]]:
-    """drishti-elements/docs/api-breaks.tsv (symbol, kind, caller regex, since, note): the callers of every row in every repository, vendored copies included
-    (Elements itself declares the breaks and the index calls nothing: neither is a caller)."""
+    """drishti-elements/docs/api-breaks.tsv (symbol, kind, caller regex, since, note): the callers of every row in every repository, vendored copies included (a
+    vendored copy of Elements and Elements and the index themselves are no callers). A caller is red until a row of ACK_FILES names it, whatever the kind: the
+    S14 break of the form-associated dropdown was a change of behaviour. A new caller is red again."""
     name, elements = "Elements API breaks", c.root / "drishti-elements"
     table = elements / "docs" / "api-breaks.tsv"
     if not table.is_file():
@@ -487,28 +506,33 @@ def api_breaks(c) -> list[tuple[str, bool, str]]:
         if not line.strip() or line.startswith("#") or cols[0] == "symbol":
             continue
         try:
-            rows.append((cols[0], cols[1].strip(), re.compile(cols[2]), cols[3], [], set()))
+            rows.append((cols[0], re.compile(cols[2]), cols[3], []))
         except (IndexError, re.error) as e:
             bad.append(f"not a row ({e}): {line[:60]}")
+    seen = acknowledged(c, bad)
     if bad or not rows:
         return [(name, False, "; ".join(bad[:4]) or f"{table} holds no row")]
+    known = 0
     for repo in checkouts(c):
         who = name_of(repo)
         if who in ("drishti-elements", "drishti-platform"):
             continue
         for f in files(repo):
             p = repo / f
-            if not f.endswith(CALLER_SUFFIXES) or p.is_symlink() or not p.is_file():
+            if not f.endswith(CALLER_SUFFIXES) or ELEMENTS_PACK.search(f) or p.is_symlink() or not p.is_file():
                 continue
             text = p.read_text(encoding="utf-8", errors="replace")
-            for _, _, rx, _, hits, repos in rows:
+            for symbol, rx, _, hits in rows:
                 if rx.search(text):
-                    hits.append(f"{who}/{f}")
-                    repos.add(who)
-    red = [f"{s} ({since}): {', '.join(hits[:3])}{f' and {len(hits) - 3} more' if len(hits) > 3 else ''}" for s, kind, _, since, hits, _ in rows if kind in RED_KINDS and hits]
-    seen = [f"{s}: {len(hits)} file(s) in {', '.join(sorted(repos))}" for s, kind, _, _, hits, repos in rows if kind not in RED_KINDS and hits]
-    said = "; ".join(red) if red else f"{len(rows)} rows, no caller of a removed name" + (f"; changed, for the consumers' tests: {'; '.join(seen)}" if seen else "")
-    return [(name, not red, said[:900])]
+                    if (symbol, f"{who}/{f}") in seen:
+                        known += 1
+                    else:
+                        hits.append(f"{who}/{f}")
+    for symbol, _, _, hits in rows:
+        for hit in hits:          # ready to copy into an acknowledgement file, the verdict added after reading the caller
+            print(f"gate0: NOTE api-break not acknowledged:\t{symbol}\t{hit}")
+    red = [f"{s} ({since}): {len(hits)} caller(s), {', '.join(hits[:3])}{' ...' if len(hits) > 3 else ''}" for s, _, since, hits in rows if hits]
+    return [(name, not red, ("not acknowledged (docs/api-breaks-ack.tsv): " + "; ".join(red))[:900] if red else f"{len(rows)} rows, {known} caller(s) acknowledged, none new")]
 
 
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}

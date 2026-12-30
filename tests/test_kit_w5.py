@@ -34,18 +34,30 @@ def checkout(at: Path, files: dict) -> None:
     subprocess.run(["git", "-C", str(at), "add", "-A"], check=True)
 
 
-TABLE = "symbol\tkind\tcaller regex\tsince\tnote\noldName\tremoved-option\t\\boldName\\b\t5.1.0\tx\nshell\tbehaviour\t\\bShell\\b\t5.1.0\ty\n"
+# the S14 case, the row as Elements publishes it: the dropdown became the form's field, a change of behaviour under an unchanged name
+DROPDOWN = "selectElement / <drishti-select name>"
+TABLE = ("symbol\tkind\tcaller regex\tsince\tnote\n" + DROPDOWN +
+         "\tbehaviour\tselectElement\\s*\\(|<drishti-select\\b|di-select\\s+input\\[type=.?hidden\t5.0.0\tno hidden input\n")
 
 
-def test_the_api_breaks_row_reds_a_caller_of_a_removed_name_in_a_vendored_copy_and_counts_the_others(tmp_path):
-    checkout(tmp_path / "drishti-elements", {"docs/api-breaks.tsv": TABLE, "src/a.js": "oldName Shell\n"})          # declares: no caller
-    checkout(tmp_path / "app", {"page.js": "new Shell()\n", "A.java": "oldName();\n", "notes.md": "oldName\n"})
+def test_the_dropdown_change_of_s14_is_red_until_each_caller_is_acknowledged_and_a_new_caller_reds_again(tmp_path, capsys):
+    checkout(tmp_path / "drishti-elements", {"docs/api-breaks.tsv": TABLE, "src/a.js": "selectElement(x)\n"})          # declares: no caller
+    checkout(tmp_path / "drishti-rupaka", {"web/run.js": "form.querySelector('.di-select input[type=hidden]')\n", "web/A.java": "selectElement();\n",
+                                           "vendor/drishti-elements/5.0.0/s.js": "function selectElement() {}\n"})   # Elements' own copy: no caller
     c = types.SimpleNamespace(root=tmp_path, repo=None, env={})
-    (name, ok, said), = gate0.api_breaks(c)
-    assert ok and "shell: 1 file(s) in app" in said, said
-    checkout(tmp_path / "app", {"vendor/lib/x.js": "f({oldName: 1})\n"})
-    (name, ok, said), = gate0.api_breaks(c)
-    assert not ok and "app/vendor/lib/x.js" in said and "oldName (5.1.0)" in said, said
+    (_, ok, said), = gate0.api_breaks(c)
+    assert not ok and "1 caller(s), drishti-rupaka/web/run.js" in said, said
+    assert f"\t{DROPDOWN}\tdrishti-rupaka/web/run.js" in capsys.readouterr().out
+    checkout(tmp_path / "drishti-rupaka", {"docs/api-breaks-ack.tsv": f"{DROPDOWN}\tdrishti-rupaka/web/run.js\tfixed in 1a2b3c4\n"})
+    (_, ok, said), = gate0.api_breaks(c)
+    assert ok and "1 caller(s) acknowledged" in said, said
+    checkout(tmp_path / "app", {"vendor/lib/x.html": "<drishti-select name=a>\n"})                                   # a new caller, in a vendored copy
+    (_, ok, said), = gate0.api_breaks(c)
+    assert not ok and "app/vendor/lib/x.html" in said and "web/run.js" not in said, said
+    checkout(tmp_path / "drishti-platform", {"drill/api-breaks-ack.tsv": f"{DROPDOWN}\tapp/vendor/lib/x.html\tchecked: ok\n"})   # the index may hold the row
+    assert gate0.api_breaks(c)[0][1]
+    checkout(tmp_path / "drishti-platform", {"drill/api-breaks-ack.tsv": f"{DROPDOWN}\tapp/vendor/lib/x.html\tlater\n"})
+    assert not gate0.api_breaks(c)[0][1]
     assert gate0.TREE["api-breaks"] is gate0.api_breaks
 
 
