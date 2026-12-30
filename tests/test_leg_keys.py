@@ -18,7 +18,7 @@ import stages  # noqa: E402
 
 REPOS = sorted({r for leg in stages.READS for r in stages.READS[leg]})
 #: parallel.sh's order of the legs (a producer must end before a leg that reads what it makes starts): wave by wave
-WAVES = (("wave0",), ("libs", "extras"), ("framework",), ("homes",), ("app2", "rupaka"), ("on", "p1b"), ("ai",), ("cluster",), ("app1",), ("stores",))
+WAVES = (("wave0",), ("libs", "extras"), ("framework",), ("homes",), ("app2", "rupaka", "stores"), ("on", "p1b"), ("ai",), ("cluster",), ("app1",))
 
 
 def git(d, *a):
