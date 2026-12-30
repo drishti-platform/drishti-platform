@@ -258,13 +258,15 @@ def test_the_owners_folder_is_neither_named_nor_open(tmp_path):
     e = site(tmp_path)
     env, root = preflight.load_env("t1", e)[0], tmp_path / "src"
     row = lambda x: next(r for r in preflight.env_rows(x, root) if r[0] == "the owner's folder")
-    assert row({k: v for k, v in env.items() if preflight.OWNER + "/" not in v})[1]
-    bad = row({**env, "DRISHTI_API_HOME": preflight.OWNER + "/drishti-api"})
+    owner = str(tmp_path / "home" / "installed")
+    env["DRILL_OWNER_DIR"] = owner
+    assert row(env)[1] and not row({**env, "DRILL_OWNER_DIR": ""})[1]
+    bad = row({**env, "DRISHTI_API_HOME": owner + "/drishti-api"})
     assert not bad[1] and "DRISHTI_API_HOME" in bad[2]
     assert "IdeaProjects/drishti-platform" not in "".join(f.read_text(encoding="utf-8") for f in (ROOT / "drill" / "legs").glob("*.sh"))
-    (tmp_path / "home" / "IdeaProjects" / "drishti-platform" / "drishti").mkdir(parents=True)
+    (tmp_path / "home" / "installed" / "drishti").mkdir(parents=True)
     run = lambda: subprocess.run(["bash", str(ROOT / "drill" / "parallel.sh"), "--release", "t1"], capture_output=True, text=True, timeout=120,
-                                 env={**e, "HOME": str(tmp_path / "home"), "DRILL_LOG_DIR": ""} | {"DRILL_PREFLIGHT": "1"})
+                                 env={**e, "HOME": str(tmp_path / "home"), "DRILL_LOG_DIR": ""} | {"DRILL_PREFLIGHT": "1", "DRILL_OWNER_DIR": owner})
     r = run()
     assert r.returncode == 3 and "is open to this run" in r.stderr, r.stdout + r.stderr
 

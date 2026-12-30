@@ -11,16 +11,24 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
    and check that its `DRILL_ROOT` and Maven repository are those of step 1.
 4. `~/.config/drishti-rolling/rolling.env`, one `NAME=value` a line, absolute paths:
 
+       ROLL_INDEX=/.../drishti-roll/drill/drishti-platform
+       ROLL_LABEL=s15roll
        DRILL_SITE_ENV=/.../drishti-roll/site.env
        DRILL_EVIDENCE=/.../the machine's evidence store (the drill's: <bench>/evidence/legs.tsv)
        DRILL_ROOM_RELEASE=s15
        ROLL_NOT_BEFORE=2027-01-01
        ROLL_M2_SEED=/.../a third-party Maven repository
 
-5. Edit the path marked EDIT in `drishti-rolling.service`, copy it and the timer to `~/.config/systemd/user/`, then
+5. Copy `drishti-rolling.service` and the timer to `~/.config/systemd/user/`. Where the machine has an installation that the proof must not read, name it in the
+   site file (`DRILL_OWNER_DIR`, `gate0.py --write-site --owner-dir`; else `none`) and close it in `drishti-rolling.service.d/owner.conf` beside the unit:
+
+       [Service]
+       InaccessiblePaths=/the/installation
+
+   Then
    `systemctl --user daemon-reload` and `systemctl --user enable --now drishti-rolling.timer`.
 6. Try it by hand once: `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
 
-The unit runs every leg but `upgrade`, which starts a copy of the owner's stack: that one runs by hand (`rolling.py --release s15roll --with-upgrade`) or in a drill.
+The unit runs every leg but `upgrade`, which starts a copy of the owner's stack: that one runs by hand (`rolling.py --release s15roll --with-upgrade`, under `systemd-run --user -p InaccessiblePaths=...` where there is an installation) or in a drill.
 
 Remove: `systemctl --user disable --now drishti-rolling.timer` and delete the two files.

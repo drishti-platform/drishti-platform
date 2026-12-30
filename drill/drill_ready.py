@@ -3,7 +3,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 """drill_ready: the one-command pre-drill check of Drishti i11 (target 15 minutes), so the release drill stops failing on things a cheap check catches.
 
-    DRISHTI_PYTHON=~/IdeaProjects/drishti/drishti-console/.venv/bin/python \\
+    DRISHTI_PYTHON=/path/to/the/test/interpreter/bin/python \\
       python3 drill_ready.py --src <folder with one checkout per repository> --out <log folder> [--release] [--m2 DIR] [--m2-seed DIR]
 
 Every check calls a tool the repositories already own (guards of the index repository, quick.py gates.yaml tiers, tools/docs/generate.py, gate_static.py,

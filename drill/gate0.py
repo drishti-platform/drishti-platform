@@ -5,7 +5,7 @@
     gate0.py --release s15 --only jar --jar SERVER_JAR      the jar gate alone (drill/parallel.sh, after a green framework leg)
     gate0.py --release s15 [--start] [--heads FILE] [--since REF] [--jar SERVER_JAR] [--run LOGS] [--only a,b]     the drill: DRILL_SITE_ENV, then drill.env
     gate0.py --tree (--root DIR | --repo DIR) [--since REF] [--only a,b]                                           the sources alone (a develop push: drill/hooks.py)
-    gate0.py --release s15 --write-site FILE --bench-root DIR --lanes-root DIR --platform-root DIR --python EXE [--publication DIR]
+    gate0.py --release s15 --write-site FILE --bench-root DIR --lanes-root DIR --platform-root DIR --python EXE [--publication DIR] [--owner-dir DIR|none]
 
 The rule of the kit: any check a leg makes before its first real test is callable as a pre-check, and gate0 calls it. A new one is added to DRILL or TREE below.
 A check that cannot run is a FAIL with the reason, never a silent pass; what only a server jar can judge is named in a NOTE when no --jar is given.
@@ -467,7 +467,51 @@ def jar_gate(c) -> list[tuple[str, bool, str]]:
     return [("static gate with the server jar", rc == 0, "green" if rc == 0 else tail(out, 8))]
 
 
-TREE = {"line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
+#: what can call an Elements API: front-end sources and the browser tests; a Java method of the same name is no caller
+CALLER_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".html", ".htm", ".j2", ".jinja", ".py", ".css")
+#: a caller of a name that is gone is red; a changed behaviour or shape has lawful callers: they are counted here and proven by the consumers' screen tests
+RED_KINDS = ("removed-option", "getter-only")
+
+
+def api_breaks(c) -> list[tuple[str, bool, str]]:
+    """drishti-elements/docs/api-breaks.tsv (symbol, kind, caller regex, since, note): the callers of every row in every repository, vendored copies included
+    (Elements itself declares the breaks and the index calls nothing: neither is a caller)."""
+    name, elements = "Elements API breaks", c.root / "drishti-elements"
+    table = elements / "docs" / "api-breaks.tsv"
+    if not table.is_file():
+        must = c.env is not None and elements.is_dir()          # in a drill the Elements checkout must publish its list
+        return [(name, not must, f"{'no list' if must else 'not judged: no list'} at {table}")]
+    rows, bad = [], []
+    for line in table.read_text(encoding="utf-8").splitlines():
+        cols = line.split("\t")
+        if not line.strip() or line.startswith("#") or cols[0] == "symbol":
+            continue
+        try:
+            rows.append((cols[0], cols[1].strip(), re.compile(cols[2]), cols[3], [], set()))
+        except (IndexError, re.error) as e:
+            bad.append(f"not a row ({e}): {line[:60]}")
+    if bad or not rows:
+        return [(name, False, "; ".join(bad[:4]) or f"{table} holds no row")]
+    for repo in checkouts(c):
+        who = name_of(repo)
+        if who in ("drishti-elements", "drishti-platform"):
+            continue
+        for f in files(repo):
+            p = repo / f
+            if not f.endswith(CALLER_SUFFIXES) or p.is_symlink() or not p.is_file():
+                continue
+            text = p.read_text(encoding="utf-8", errors="replace")
+            for _, _, rx, _, hits, repos in rows:
+                if rx.search(text):
+                    hits.append(f"{who}/{f}")
+                    repos.add(who)
+    red = [f"{s} ({since}): {', '.join(hits[:3])}{f' and {len(hits) - 3} more' if len(hits) > 3 else ''}" for s, kind, _, since, hits, _ in rows if kind in RED_KINDS and hits]
+    seen = [f"{s}: {len(hits)} file(s) in {', '.join(sorted(repos))}" for s, kind, _, _, hits, repos in rows if kind not in RED_KINDS and hits]
+    said = "; ".join(red) if red else f"{len(rows)} rows, no caller of a removed name" + (f"; changed, for the consumers' tests: {'; '.join(seen)}" if seen else "")
+    return [(name, not red, said[:900])]
+
+
+TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
 DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality}
 
 
@@ -494,7 +538,7 @@ def mark(body: str) -> str:
     return f"{MARK}{hashlib.sha256(body.encode()).hexdigest()} template:{hashlib.sha256((HERE / 'site.example.env').read_bytes()).hexdigest()[:16]}"
 
 
-def site_text(release: str, bench: str, lanes: str, platform: str, python: str, shim: str, publication: str | None) -> str:
+def site_text(release: str, bench: str, lanes: str, platform: str, python: str, shim: str, publication: str | None, owner: str | None = None) -> str:
     """The body of a site file, from drill/site.example.env: its placeholders filled, the rest of a site's needs added."""
     q = shlex.quote
     body = (HERE / "site.example.env").read_text(encoding="utf-8")
@@ -502,6 +546,7 @@ def site_text(release: str, bench: str, lanes: str, platform: str, python: str, 
                      ("export DRISHTI_PYTHON=/path/to/the/test/interpreter/bin/python", f"export DRISHTI_PYTHON={q(python)}"),
                      ("DRILL_BENCH_ROOT=$HOME/drill-scratch DRILL_LANES_ROOT=$HOME/drill-lanes/<release>-drill DRILL_PLATFORM_ROOT=$HOME/path/to/the/host/folder",
                       f"DRILL_BENCH_ROOT={q(bench)} DRILL_LANES_ROOT={q(lanes)} DRILL_PLATFORM_ROOT={q(platform)}"),
+                     ("export DRILL_OWNER_DIR=\n", f"export DRILL_OWNER_DIR={q(owner) if owner else ''}\n"),
                      ("<release>", release)):
         if old not in body:
             raise SystemExit(f"gate0: drill/site.example.env no longer holds {old!r}: the generator and the template must change together")
@@ -521,7 +566,7 @@ def write_site(a) -> int:
     py = shim / "python3"          # the legs call bare python3: it is the test interpreter, not the machine's
     py.write_text(f"#!/bin/sh\nexec {shlex.quote(a.python)} \"$@\"\n", encoding="utf-8")
     py.chmod(0o755)
-    body = site_text(a.release, a.bench_root, a.lanes_root, a.platform_root, a.python, str(shim), a.publication)
+    body = site_text(a.release, a.bench_root, a.lanes_root, a.platform_root, a.python, str(shim), a.publication, a.owner_dir)
     at.write_text(mark(body) + "\n" + body, encoding="utf-8")
     print(f"gate0: wrote {at} (python3 shim in {shim})")
     return 0
@@ -544,6 +589,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--platform-root", default=os.environ.get("DRILL_PLATFORM_ROOT"))
     p.add_argument("--python", default=os.environ.get("DRISHTI_PYTHON"))
     p.add_argument("--publication", default=os.environ.get("DRILL_PUBLICATION_HOME"))
+    p.add_argument("--owner-dir", default=os.environ.get("DRILL_OWNER_DIR"))
     a = p.parse_args(argv)
     if not a.tree and not a.release:
         p.error("--release is required (or --tree)")

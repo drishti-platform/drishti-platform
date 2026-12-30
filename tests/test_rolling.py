@@ -149,7 +149,7 @@ def test_a_run_proves_the_stale_legs_one_slot_each_and_the_next_has_nothing_to_d
     assert sorted(legs) == sorted((*run_id.LEGS, "cleanroom"))          # never the copy of the owner's stack unasked
     taken = [x.split() for x in slots.read_text().splitlines()]
     assert {x[0] for x in taken} == set(run_id.LEGS) - {"extras"} and {(x[1], x[2]) for x in taken} == {("9", "unset")}
-    assert list(folder.glob("s15-rolling-*.md")) and len(status.splitlines()) <= 8
+    assert list(folder.glob("t1-rolling-*.md")) and len(status.splitlines()) <= 8
     ran.unlink()
     r = run()
     assert r.returncode == 0 and not ran.exists() and "nothing run" in r.stdout and len((folder / "starts").read_text().splitlines()) == 1, r.stdout + r.stderr

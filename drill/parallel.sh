@@ -10,6 +10,9 @@
 # wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: stores | app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (after on, the proof legs
 # and app2; its load guard waits while the load is above the core count). stores needs the framework leg alone (its checkout and jar, ports 18900 up): it is a wave 2 leg (R7).
 # Slots (owner 12-30): the clean room counts as one, so the chain has 2 until the side legs ended (the upgrade copy counts too), then 3: stores starts only then.
+# That is a rule about the legs of this script (chain legs take no heavy slot). drill/heavy.sh still caps its own jobs at 2 for as long as a drill unit runs, after the
+# clean room too: a third heavy.sh job waits. Pending: the cap changes after the timing run (not before).
+# The installation the drill must not read: DRILL_OWNER_DIR in the site file (gate0.py --write-site --owner-dir), "none" where there is none.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""; RESUME="";
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; --resume) RESUME=1;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -46,8 +49,8 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/evidence.py" --logs "$BASE" --root "$ROOT_OF" --out "$BASE/../g4-evidence.md" || echo "== EVIDENCE FILE not written (drill/evidence.py)"
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
 # the owner's installation is closed to the drill by the kernel, not by a promise: whatever opens a file there gets "Permission denied" at that very place. Nothing changes for the owner
-OWNER="$HOME/IdeaProjects/drishti-platform"
-[ "${DRILL_PREFLIGHT:-1}" = 0 ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
+OWNER=${DRILL_OWNER_DIR:-}      # unset: gate0 stops the run below (preflight row "the owner's folder")
+[ "${DRILL_PREFLIGHT:-1}" = 0 ] || [ -z "$OWNER" ] || [ "$OWNER" = none ] || ! ls "$OWNER/" >/dev/null 2>&1 || { echo "parallel: the owner's folder $OWNER is open to this run: start it with  systemd-run --user -p InaccessiblePaths=$OWNER ...  (chain.sh, its header)" >&2; exit 3; }
 # every gate check (gate0.py: preflight and more), one line each, and a stop before the first leg (DRILL_PREFLIGHT=0: only for tests of this script with stand-in legs)
 ROOT_OF=$( set -a; DRILL_RELEASE=$REL; . "$HERE/drill.env" >/dev/null 2>&1; echo "$DRILL_ROOT" ); LOCK="$BASE/run.lock"; GOON=""
 # the folders where a server keeps engine images and hot files (chain.sh's own check names the same): after a fix none of before it may be left

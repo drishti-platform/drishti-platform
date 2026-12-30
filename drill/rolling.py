@@ -266,7 +266,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
         (ran if subprocess.run(cmd, env=child).returncode == 0 else red).append(leg)
         if red[-1:] == [leg] and leg in ("libs", "homes"):
             break
-    out = folder / f"s15-rolling-{time.strftime('%F')}.md"
+    out = folder / f"{env.get('DRILL_ROOM_RELEASE') or release}-rolling-{time.strftime('%F')}.md"
     ev = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "evidence.py"), "--logs", str(logs), "--root", str(root), "--store", str(legkeys.store(env)),
                          "--release", release, "--out", str(out)], env=raw, capture_output=True, text=True, timeout=600)
     verdict = "RED" if red else f"gave way ({gave})" if gave else "green"
@@ -284,6 +284,10 @@ def main(argv: list[str]) -> int:
         env = legkeys.load_env(a.release, dict(os.environ))
     except legkeys.KeyError_ as e:
         print(f"rolling: {e}", file=sys.stderr)
+        return 3
+    owner = env.get("DRILL_OWNER_DIR", "")
+    if owner not in ("", "none") and os.path.isdir(owner) and os.access(owner, os.R_OK | os.X_OK):
+        print(f"rolling: the owner's folder {owner} is open to this run: start it with InaccessiblePaths (drill/rolling/README.md)", file=sys.stderr)
         return 3
     if time.strftime("%F") < env.get("ROLL_NOT_BEFORE", ""):
         return 0
