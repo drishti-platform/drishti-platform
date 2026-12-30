@@ -112,7 +112,7 @@ def test_store_judge_and_clean_room_are_taken_over(tmp_path):
     store = put(tmp_path / "legs.tsv", "t1\th\ton\tk1\td\t1\t5\tlog\tr9 dir\nt2\th\ton\tk2\td\t0\t6\tlog\tr9 dir\nt3\th\ton\tk3\td\t1\t7\tlog\tother dir\n")
     judge = put(tmp_path / "judge.txt", "GREEN libs\n")
     room = put(tmp_path / "run.log", "clean room: ok\n")
-    text = written(tmp_path, "--store", str(store), "--release", "r9", "--judge", str(judge), "--clean-room", str(room))
+    text = written(tmp_path, "--store", str(store), "--host", "h", "--release", "r9", "--judge", str(judge), "--clean-room", str(room))
     assert "| on | 0 | 6 | k2 | t2 | r9 |" in section(text, "Evidence store")
     assert "GREEN libs" in section(text, "Judge") and "clean room: ok" in section(text, "Clean room")
 
@@ -122,3 +122,24 @@ def test_no_journal_is_rc_3_and_the_shipped_budgets_parse(tmp_path):
     problems: list[str] = []
     b = evidence.budgets(evidence.BUDGETS, problems)
     assert not problems and b["leg"]["framework"][0] == 2700 and set(b["leg"]) == set(evidence.LEGS)
+
+
+def test_the_store_is_read_by_the_key_each_leg_ran_on(tmp_path):
+    """--store is drill/legkeys.py's legs.tsv: a leg's line counts by the key it ran on in this run, from any run of this host (the judge's rule)."""
+    logs, root = run_folder(tmp_path)
+    keyed = lambda leg, key, rc=0: json.dumps({"leg": leg, "rc": rc, "start": "2030-01-02 09:00:00", "end": "2030-01-02 10:00:00", "commits": {}, "bad": [], "key": key}) + "\n"
+    put(logs / "apps" / "legs-shas.jsonl", keyed("app1", "kA") + keyed("stores", "kS", 1) + keyed("rupaka", "kR"))
+    here = f"r9 {logs.resolve()}/apps"
+    store = put(tmp_path / "legs.tsv", "".join("\t".join(x) + "\n" for x in (
+        ("t1", "me", "app1", "kA", "d", "0", "60", "log", "r8 /elsewhere/apps"),          # green on the same key in an earlier release run: counts
+        ("t2", "me", "stores", "kS", "d", "0", "70", "log", here),
+        ("t3", "me", "stores", "kS", "d", "1", "71", "log", here),                      # green then red on one key: unstable
+        ("t4", "other", "rupaka", "kR", "d", "0", "9", "log", here))))                  # another host: not this machine's evidence
+    out = tmp_path / "e.md"
+    r = subprocess.run([sys.executable, "-B", str(DRILL / "evidence.py"), "--logs", str(logs), "--root", str(root), "--out", str(out), "--host", "me"],
+                       capture_output=True, text=True, env={**os.environ, "DRILL_EVIDENCE": str(store)})          # the store by its variable, as chain.sh writes it
+    assert r.returncode == 0, r.stdout + r.stderr
+    sec = section(out.read_text(encoding="utf-8"), "Evidence store: each leg's key")
+    assert "| app1 | kA | green | 0 | 60 | t1 | run r8 /elsewhere/apps |" in sec
+    assert "| stores | kS | UNSTABLE (green earlier, red since) | 1 | 71 | t3 | this run |" in sec
+    assert "| rupaka | kR | not in the store | - | - | - | - |" in sec

@@ -3,14 +3,17 @@
 # Drishti platform. Proprietary: see LICENSE.
 """evidence.py: writes the gate's evidence file from what a drill run left behind (release process R8). Nothing in it is typed by hand but the file given with --notes.
 
-    python3 drill/evidence.py --logs <bench>/logs/<release>/drill [--root DRILL_ROOT] [--clones DIR] [--journal FILE] [--parts DIR] [--moved FILE] [--store legs.tsv]
+    python3 drill/evidence.py --logs <bench>/logs/<release>/drill [--root DRILL_ROOT] [--clones DIR] [--journal FILE] [--parts DIR] [--moved FILE] [--store legs.tsv] [--host H|any]
         [--clean-room LOG]... [--judge FILE] [--notes FILE]... [--budgets drill/budgets.tsv] [--top 20] [--release R] [--out FILE]
 
 --logs     the run's log folder: <group>/{chain.journal.tsv, legs-shas.jsonl, skips-<leg>.txt, proof-legs/}
 --root     the drill's clones: stands for --clones, --journal and --parts (--moved: the file beside the drill folder, when it is there)
 --clones   the drill's clones (Maven reports)         --journal  the framework drill's journal.jsonl (<clones>/drishti/data/drill/journal.jsonl)
 --parts    the folder of its part-*.secs and gate-*.secs (same folder)     --moved  the run's moved-between-legs.tsv (fix batches)
---store    the evidence store (release process R3), when there is one      --judge  the saved output of drill/stages.py judge
+--store    the evidence store of drill/legkeys.py (DRILL_EVIDENCE when not given and set): for each leg the key it ran on in this run (legs-shas.jsonl) and the
+           LATEST store line of that key, from any run (the judge's rule), then the latest line of each leg under this release label
+--host     the store lines of this host only (default: this machine, as the judge reads them; any = every host)
+--judge    the saved output of drill/stages.py judge
 --notes    known limitations and rulings, taken over word for word
 It reads and writes only the --out file (stdout without it). rc 0 = written (the file says what is red); rc 3 = no journal under --logs."""
 from __future__ import annotations
@@ -24,12 +27,14 @@ import sys
 import time
 from pathlib import Path
 
+import legkeys
+import socket
 import testlog
 from run_id import LEGS
 
 SLOW_TEST_S = 60
 BUDGETS = Path(__file__).with_name("budgets.tsv")
-STORE_COLUMNS = ("time", "host", "leg", "key", "dockey", "rc", "seconds", "log", "run")
+STORE_COLUMNS = legkeys.COLUMNS
 
 
 def read(path: Path, problems: list[str]) -> str:
@@ -204,12 +209,24 @@ def sec_slow(tests: list[testlog.Test], budget: dict, top: int) -> list[str]:
     return out
 
 
-def sec_store(store: Path | None, release: str, problems: list[str]) -> list[str]:
+def sec_store(store: Path | None, release: str, shas: list[dict], logs: Path, host: str, problems: list[str]) -> list[str]:
     if not store:
         return []
     rows = [dict(zip(STORE_COLUMNS, x.split("\t"))) for x in read(store, problems).splitlines() if x.count("\t") == len(STORE_COLUMNS) - 1]
+    rows = rows if host == "any" else [r for r in rows if r["host"] == host]
+    keys = {s["leg"]: s["key"] for s in shas if s.get("leg") and s.get("key")}          # sorted by end: a leg's last run in this folder
+    here = str(logs.resolve())
+    keyed = []
+    for leg in [x for x in ("wave0", *LEGS) if x in keys]:
+        k, line = keys[leg], legkeys.latest(rows, leg, keys[leg])
+        said = "not in the store" if not line else "green" if line["rc"] == "0" else "UNSTABLE (green earlier, red since)" if legkeys.unstable(rows, leg, k) else "red"
+        where = "-" if not line else ("this run" if line["run"].partition(" ")[2].startswith(here) else "run " + line["run"])
+        keyed.append([leg, k, said, line["rc"] if line else "-", line["seconds"] if line else "-", line["time"] if line else "-", where])
+    out = []
+    if keyed:
+        out += ["", "## Evidence store: each leg's key in this run, its latest line (any run)", ""] + table(["leg", "key", "verdict", "rc", "seconds", "time", "from"], keyed)
     last = {r["leg"]: r for r in rows if not release or r["run"].split(" ")[0] == release}
-    return ["", "## Evidence store (latest line of each leg for this release)", ""] + table(
+    return out + ["", "## Evidence store (latest line of each leg for this release)", ""] + table(
         ["leg", "rc", "seconds", "key", "time", "run"], [[x, r["rc"], r["seconds"], r["key"], r["time"], r["run"].split(" ")[0]] for x, r in sorted(last.items())])
 
 
@@ -246,7 +263,7 @@ def build(a: argparse.Namespace) -> str | None:
     tests, flaky = testlog.last_of_each(tests)
     out = [f"# Drill evidence: release {release or '?'}", "", f"Generated {time.strftime('%F %T')} by drill/evidence.py from the run's journals and logs. Do not edit: rerun it.", ""]
     for part in (sec_legs(rows, shas, budget), sec_shas(rows, shas), sec_counts(tests, records, a.logs, problems), sec_reds(rows, tests, flaky, a.logs, problems),
-                 sec_moves(a.moved, problems), sec_files("Known limitations and rulings", a.notes, problems), sec_store(a.store, release, problems),
+                 sec_moves(a.moved, problems), sec_files("Known limitations and rulings", a.notes, problems), sec_store(a.store, release, shas, a.logs, a.host, problems),
                  sec_files("Judge", [a.judge] if a.judge else [], problems, 40), sec_files("Clean room", a.clean_room, problems, 15),
                  sec_parts(a.parts, budget, problems), sec_slow(tests, budget, a.top)):
         if part:
@@ -265,6 +282,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--budgets", type=Path, default=BUDGETS)
     ap.add_argument("--top", type=int, default=20)
     ap.add_argument("--release", default="")
+    ap.add_argument("--host", default=socket.gethostname())
     ap.add_argument("--root", type=Path)
     a = ap.parse_args(argv)
     if a.root:
@@ -272,6 +290,7 @@ def main(argv: list[str]) -> int:
         a.clones = a.clones or a.root
         a.journal = a.journal or (data / "journal.jsonl" if (data / "journal.jsonl").is_file() else None)
         a.parts = a.parts or (data if data.is_dir() else None)
+    a.store = a.store or (Path(os.environ["DRILL_EVIDENCE"]) if os.environ.get("DRILL_EVIDENCE") else None)
     beside = a.logs.resolve().parent / "moved-between-legs.tsv"
     a.moved = a.moved or (beside if beside.is_file() else None)
     text = build(a)
