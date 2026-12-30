@@ -174,6 +174,8 @@ def module_lakes(folder: Path) -> list[tuple[str, str, str]]:
         if m and (m[1], "", "") not in out:
             out.append((m[1], "", ""))
     t = re.search(r"(?m)^TABLES\s*=\s*(\{.*\})\s*$", text)
+    if not t and re.search(r"(?m)^TABLES\s*=", text):
+        raise Stop(f"{folder.name}: its command group's TABLES is not a one-line literal; the clean room reads it as written")
     for kind, where in (ast.literal_eval(t[1]) if t else {}).items():
         if isinstance(where, dict) and where.get("lake"):
             out.append((str(where["lake"]), str(kind), f"{where.get('domain') or folder.name}/{kind}"))
@@ -571,6 +573,8 @@ class Run:
             for m in ids:                                                # each module's own data, as step 1 of its tutorial loads it (--demo builds none)
                 for lake, only, table in module_lakes(into / m if (into / m / "cli").is_dir() else mods / "modules" / m):
                     target = delta / lake / table if table else delta / lake
+                    while not target.parent.exists() and target.parent != delta:     # the highest folder the build makes: no empty parent left after
+                        target = target.parent
                     if not target.exists():
                         made.append(target)
                     self.step(f"pymods-lake-{m}" + (f"-{only}" if only else ""), self.drishti(m, "build", "--lake", delta / lake, *(["--only", only] if only else [])), self.fw, run)

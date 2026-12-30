@@ -245,3 +245,5 @@ def test_a_module_s_own_lakes_are_what_its_build_command_loads(tmp_path):
     assert F.module_lakes(module("both", tables, ["both"])) == [("both", "", ""), ("demo", "k-1", "credit/k-1")]
     assert F.module_lakes(module("derived", '"""kinds and lookup only"""\n', ["derived"])) == [], "no build command: nothing is loaded"
     assert F.module_lakes(tmp_path / "absent") == []
+    with pytest.raises(F.Stop, match="one-line literal"):
+        F.module_lakes(module("split", usage + 'TABLES = {\n    "k-1": {"lake": "demo"}}\n', ["split"]))
