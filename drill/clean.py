@@ -24,6 +24,9 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import platform_lib as pl  # noqa: E402  (remove_tree: the one removal of a work folder that may hold read-only parts)
+
 TEXT = {".log", ".txt", ".tsv", ".out", ".md", ".csv", ".jsonl", ".json", ".sh", ".py", ".diff", ".yaml", ".yml", ".ini", ".xml", ".html"}
 MAX_TEXT = 20 * 2**20            # a text file over 20 MB is a data file in disguise
 HEAVY_NAMES = re.compile(r"^(drishti|drishti-.*|m2|m2-.*|.*-m2|sdk|envs|envs-.*|data|data-.*|lake.*|home.*|root|state|stack-.*|bin|src|target|\.venv|node_modules|logs-run.*)$")
@@ -92,16 +95,10 @@ def remove(path: Path, roots: list[Path], dry: bool = False, stamps: set[str] | 
         return 0.0
     gb = tree_gb(path)
     if not dry:
-        for dp, dn, fns in os.walk(path, followlinks=False):         # the SDK and copied Maven trees are read-only
-            for n in dn + fns:
-                full = os.path.join(dp, n)
-                if not os.path.islink(full):
-                    try:
-                        os.chmod(full, 0o700 if n in dn else 0o600)
-                    except OSError:
-                        pass
-        os.chmod(path, 0o700)
-        shutil.rmtree(path, ignore_errors=True)
+        try:
+            pl.remove_tree(path)                                       # the SDK, copied Maven trees and sealed engine caches are read-only
+        except OSError as e:
+            print(f"clean: NOT all removed {path}: {e}", file=sys.stderr)
     print(f"clean: {'would remove' if dry else 'removed'} {path} ({gb:.1f} GB)")
     return gb
 

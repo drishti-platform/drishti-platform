@@ -8,6 +8,8 @@ page) and on a rehearsal (the local zips of a dry run; `local=True`: no GitHub p
   3 zip        every repository folder of the everything zip equals the repository at its tag (published) or commit (local), file by file
   4 pages      the release is GitHub's latest, the previous page says "Superseded by <release>", the application pages exist, Known limitations is on the page (published only)
   5 clean room the zip built and started on a new user home with an empty Maven folder: drill/fresh_start.py (see rehearse.py)
+After a green check of a published release its work folders go (the tag clones, the clean room: platform_lib.remove_tree, read-only parts made writable
+first); the logs stay. A red check keeps them for reading.
 Each step prints "ok" or one reason; the result is the number of failed steps."""
 from __future__ import annotations
 
@@ -177,4 +179,14 @@ def run(s: Settings, release: str, assets: Path, local: bool = False, sources: P
     if clean_room:
         from .rehearse import clean_room as cr
         step("clean room", cr(s, zips[0], assets, release, patch_banking, say))
+    if not local and not failed:
+        clean_up(s, release, say)
     return failed
+
+
+def clean_up(s: Settings, release: str, say=print) -> None:
+    """The after-publish clean-up: the tag clones and the clean room of the release (sealed engine caches inside: made writable first)."""
+    for d in (s.work_dir / f"after-{release}-tags", s.work_dir / f"clean-room-{release}"):
+        if d.exists():
+            pl.remove_tree(d)
+            say(f"  removed {d}")

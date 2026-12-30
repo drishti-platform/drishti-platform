@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -30,6 +29,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(1, str(HERE.parent))
+import platform_lib as pl  # noqa: E402
 import clean  # noqa: E402
 import legkeys  # noqa: E402
 import run_id  # noqa: E402
@@ -198,7 +199,7 @@ def wave0(env: dict, raw: dict, release: str, heads: Path) -> None:
     m2, bench = Path(env["DRISHTI_LOCAL_MAVEN_REPO"]), Path(env["DRILL_BENCH_ROOT"])
     if bench.resolve() not in m2.resolve().parents:
         raise Stop(f"the Maven repository {m2} is not inside {bench}: not removed")
-    shutil.rmtree(m2, ignore_errors=True)        # wave0 refuses a repository that holds our libraries already
+    pl.remove_tree(m2)                           # wave0 refuses a repository that holds our libraries already
     cmd = [str(heavy_home(env) / "heavy.sh"), env["DRISHTI_PYTHON"], str(HERE / "wave0.py"), "--release", release, "--shas", str(heads),
            "--from", env["DRILL_ROOT"], "--m2-seed", seed, "--gate-later", *(["--wheels", env["ROLL_WHEELS"]] if env.get("ROLL_WHEELS") else [])]
     if subprocess.run(cmd, env={**own_slot(raw), "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": "40m"}).returncode:

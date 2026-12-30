@@ -12,7 +12,7 @@ Order (the index release is published LAST, with --latest, so it is never visibl
      then the draft is published with --latest (none is replaced: a wrong or broken asset is named, never overwritten)
   4. the previous index release page gets the generated first line "Superseded by <release>" (body only)
   5. check_release.py --release <r> must print OK
-Every GitHub write is retried with back-off. A rerun of the same command RESUMES: done steps are found done, only what is missing is done.
+Every GitHub write is retried with back-off; a draft just created that GitHub does not list yet is looked for again (LISTING) before it counts as lost. A rerun of the same command RESUMES: done steps are found done, only what is missing is done.
 The page body is generated on every run and ends with the Known limitations block: --known-limitations FILE, else known-limitations.md in a
 folder named release-<release> above --work or --assets; with neither, the block already on the page is kept (a rerun never erases it).
 The run ends with one summary; rc 0 only when every asset is there and verified, every step is done and the release is published.
@@ -38,6 +38,7 @@ FORBIDDEN = ("delete", "--force", "--clobber", "PATCH", "DELETE")
 INDEX = f"{ORG}/drishti-platform"
 KL_HEADING = "## Known limitations"
 DELAYS = (10, 30, 90)        # seconds between the attempts of one GitHub write (four attempts)
+LISTING = (5, 15, 30, 60)    # seconds between the looks for a draft GitHub has made but does not list yet (its release list lags behind a create)
 
 
 def gh_get(path: str) -> dict | list | None:
@@ -284,8 +285,14 @@ def publish_index(gh, step: dict, release: str, files: dict[str, Path], work: Pa
             out.missing = sorted(files)
             return
         rel, others = find()
+        for wait in (LISTING if rel is None else ()):       # a new draft can take a minute to appear in the list: look again before calling it lost
+            say(f"  index release {release}: created, not listed yet; looking again in {wait} s")
+            gh.sleep(wait)
+            rel, others = find()
+            if rel is not None:
+                break
         if rel is None:
-            out.failed.append(f"index release {release}: created, but GitHub does not list it")
+            out.failed.append(f"index release {release}: created, but GitHub does not list it after {sum(LISTING)} s (rerun the same command: it finds the draft)")
             out.missing = sorted(files)
             return
     else:

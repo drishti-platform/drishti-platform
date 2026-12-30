@@ -30,7 +30,7 @@ SRC_ROOT=${SRC_ROOT:-${DRILL_LANES_ROOT:?set SRC_ROOT (the clones) or DRILL_LANE
 case "$(basename "$OUT")" in *release*) ;; *) stop "--out $OUT: the folder is emptied first, so its name must hold 'release'";; esac
 IDX_HOME=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)      # this index checkout (the cut table, cut.py, platform_lib)
 PY=${DRISHTI_PYTHON:?DRISHTI_PYTHON is not set: the test interpreter}; G="git -c user.name=ajsinha -c user.email=ajsinha@gmail.com"; ORG=drishti-platform; INDEX=drishti-platform
-rm -rf "$OUT"; mkdir -p "$OUT/notes" "$OUT/parent" "$OUT/bundles"; PAR=$OUT/parent; IX=$OUT/ix
+[ ! -e "$OUT" ] || chmod -R u+w "$OUT"; rm -rf "$OUT"; mkdir -p "$OUT/notes" "$OUT/parent" "$OUT/bundles"; PAR=$OUT/parent; IX=$OUT/ix
 step() { echo "== $* ($(date '+%T'))"; }
 echo "== release $IX_TAG $MODE $(date '+%F %T') shas $(sha256sum "$SHAS" | cut -c1-16) source $SRC_ROOT out $OUT"
 
@@ -40,6 +40,16 @@ while read -r d b s v; do [[ "$s" =~ ^[0-9a-f]{40}$ ]] || stop "$SHAS: $d has no
 [ -z "$CUT" ] || while read -r d b s v; do CUTSHA[$d]=$s; done < <(read_shas "$CUT")
 src() { local c=$SRC_ROOT/$1; [ -d "$c" ] || [ "$1" != drishti-platform-engines ] || c=$SRC_ROOT/drishti-engines; [ -d "$c" ] || stop "no clone $c" >&2; echo "$c"; }
 [ -n "${SHA[$INDEX]:-}" ] || stop "$SHAS has no line for the index ($INDEX)"
+# a rerun after the index was tagged and pushed: the index tag sits on the release's own index commit, whose parent is the listed index commit and whose
+# subject is IX_SUBJECT (release/plan.py INDEX_SUBJECT). The run goes on from that commit, with its publish day, and makes no second index commit.
+IXC=$(src $INDEX); IX_SUBJECT="Index: $IX_TAG released; COMPATIBILITY and README regenerated"; IX_DONE=""
+had=$(git -C "$IXC" ls-remote origin "refs/tags/$IX_TAG^{}" | cut -c1-40); [ -n "$had" ] || had=$(git -C "$IXC" ls-remote origin "refs/tags/$IX_TAG" | cut -c1-40)
+if [ -n "$had" ] && [ "$had" != "${SHA[$INDEX]}" ]; then
+  git -C "$IXC" cat-file -e "$had^{commit}" 2>/dev/null || git -C "$IXC" fetch -q origin "refs/tags/$IX_TAG:refs/tags/$IX_TAG" || stop "the index tag $IX_TAG cannot be fetched"
+  if [ "$(git -C "$IXC" rev-parse -q --verify "$had^1")" = "${SHA[$INDEX]}" ] && [ "$(git -C "$IXC" log -1 --format=%s "$had")" = "$IX_SUBJECT" ]; then
+    IX_DONE=$had; TAG_DATE=$(git -C "$IXC" show "$had:platform.yaml" | "$PY" -c 'import re, sys; t = sys.stdin.read(); m = re.search(rf"(?m)^  {re.escape(sys.argv[1])}:\n(?:    .*\n)*?    date: (\S+)", t); print(m.group(1) if m else "")' "$IX_TAG")
+    [ -n "$TAG_DATE" ] || stop "the index commit ${had:0:10} of $IX_TAG names no date in its release row"
+    echo "== the index tag $IX_TAG is on the release's own index commit ${had:0:10} (parent ${SHA[$INDEX]:0:10}, date $TAG_DATE): the release goes on from it"; fi; fi
 
 # ---------------------------------------------------------------- 1. the index, released: its own tests come first
 step "1. the index with the $IX_TAG row released: tables, then its whole test set"
@@ -96,8 +106,9 @@ for d in "${REPOS[@]}" "$INDEX"; do
   s=${SHA[$d]:-}; [ -n "$s" ] || stop "$SHAS has no line for $d"; c=$(src "$d") || exit 1; t=${TAG[$d]:-$IX_TAG}
   git -C "$c" fetch -q origin || stop "$d: fetch failed"
   git -C "$c" cat-file -e "$s^{commit}" 2>/dev/null || stop "$d: no commit $s"
-  [ "$(remote_sha "$c" "refs/heads/${BR[$d]}")" = "$s" ] || stop "$d: $s is not the head of ${BR[$d]} on GitHub"
-  git -C "$c" merge-base --is-ancestor origin/main "$s" || stop "$d: main does not fast-forward to ${s:0:10}"
+  own=""; [ "$d" != "$INDEX" ] || own=$IX_DONE      # the index of a release that goes on: its own index commit is on GitHub already
+  h=$(remote_sha "$c" "refs/heads/${BR[$d]}"); [ "$h" = "$s" ] || { [ -n "$own" ] && [ "$h" = "$own" ]; } || stop "$d: $s is not the head of ${BR[$d]} on GitHub"
+  git -C "$c" merge-base --is-ancestor origin/main "${own:-$s}" || stop "$d: main does not fast-forward to ${s:0:10}"
   if [ -n "$CUT" ]; then k=${CUTSHA[$d]:-}; [ -n "$k" ] || stop "$CUT has no line for $d"
     if [ "$k" != "$s" ]; then git -C "$c" merge-base --is-ancestor "$k" "$s" || stop "$d: ${s:0:10} does not follow the drill's ${k:0:10}"
       other=$(git -C "$c" diff --name-only "$k" "$s" | grep -vE '\.(md|pdf|pptx|png|svg|jpg)$' || true)
@@ -105,8 +116,9 @@ for d in "${REPOS[@]}" "$INDEX"; do
       [ "$d$other" != "${INDEX}platform.yaml" ] || ! "$PY" -c 'import subprocess as s, sys; sys.path.insert(0, sys.argv[1]); import platform_lib as p; g = lambda r: s.run(["git", "-C", sys.argv[2], "show", r + ":platform.yaml"], capture_output=True, text=True).stdout; sys.exit(0 if p.publish_date_only(g(sys.argv[3]), g(sys.argv[4]), sys.argv[5]) else 1)' "$IDX_HOME" "$c" "$k" "$s" "$IX_TAG" || other=""
       [ -z "$other" ] || stop "$d: more than documents changed since the drill: $(echo $other | cut -c1-300)"; fi; fi
   had=$(remote_sha "$c" "refs/tags/$t^{}"); [ -n "$had" ] || had=$(remote_sha "$c" "refs/tags/$t")
-  if [ -n "$had" ]; then [ "$d" != "$INDEX" ] || stop "the index tag $t exists: the release was cut already"
-    [ "$had" = "$s" ] || stop "$d: tag $t exists on ${had:0:10}, not on ${s:0:10} (a tag is never moved: give the product its next version)"; DONE="$DONE$d "; fi
+  if [ -n "$had" ]; then
+    if [ "$d" = "$INDEX" ]; then [ -n "$own" ] && [ "$had" = "$own" ] || stop "the index tag $t exists on ${had:0:10}, which is not the release's own index commit on ${s:0:10}: the release was cut already"
+    else [ "$had" = "$s" ] || stop "$d: tag $t exists on ${had:0:10}, not on ${s:0:10} (a tag is never moved: give the product its next version)"; fi; DONE="$DONE$d "; fi
   [ "$d" = "$INDEX" ] || [ "${KIND[$d]}" = catalogue ] || [ "${KIND[$d]}" = publication ] || "$PY" - "$c" "$s" "$d" "$t" "${VER[$d]}" "$OUT/notes/$d.md" <<'P' || stop "$d"
 import json, re, subprocess, sys
 c, sha, d, tag, listed, out = sys.argv[1:]
@@ -149,7 +161,11 @@ step "3. throwaway clones with the release's tags (no remote: nothing can be pus
 for d in "${REPOS[@]}"; do scratch "$(src "$d")" "$PAR/$d" "${SHA[$d]}"; git -C "$PAR/$d" tag -l "${TAG[$d]}" | grep -q . || $G -C "$PAR/$d" tag -a "${TAG[$d]}" -m "$IX_TAG" "${SHA[$d]}"
   [ "$(git -C "$PAR/$d" rev-parse "${TAG[$d]}^{commit}")" = "${SHA[$d]}" ] || stop "$d: the clone holds a local tag ${TAG[$d]} on another commit"; done
 ( cd "$PAR/drishti" && [ -f tools/docs/product_docs.py ] && "$PY" tools/docs/product_docs.py --check ) || stop "product_docs.py --check (the framework names the Rachana and Elements documents at their tags)"
-$G -C "$IX" commit -q -a -m "Index: $IX_TAG released; COMPATIBILITY and README regenerated"; $G -C "$IX" tag -a "$IX_TAG" -m "$IX_TAG" HEAD
+if [ -n "$IX_DONE" ]; then      # the release goes on: the index commit on GitHub must be exactly what this run regenerated
+  git -C "$IX" fetch -q "$IXC" "refs/tags/$IX_TAG:refs/tags/$IX_TAG" || stop "the index tag $IX_TAG is not in $IXC"
+  git -C "$IX" diff --quiet "$IX_DONE" -- || stop "the index commit ${IX_DONE:0:10} of $IX_TAG differs from what this run regenerates: $(git -C "$IX" diff --name-only "$IX_DONE" -- | head -5 | tr '\n' ' ')"
+  git -C "$IX" checkout -q -f --detach "$IX_DONE"
+else $G -C "$IX" commit -q -a -m "$IX_SUBJECT"; $G -C "$IX" tag -a "$IX_TAG" -m "$IX_TAG" HEAD; fi
 
 # ---------------------------------------------------------------- 4. the bundles and what is in them
 step "4. bundles"

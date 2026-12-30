@@ -11,7 +11,8 @@ Checks, one table row per repository:
   cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops. In the index, platform.yaml
            may differ only in the release row's date line, from `unreleased` to a day (drill/cut.py redate at publish)
   dates    with a cut table for the release (drill/cut-<release>.toml): `cut.py dates --final` on the clones, every dated line on the publish day
-  tag      new / already on this commit (reported as already tagged) / ELSEWHERE (stops: a tag is never moved)
+  tag      new / already on this commit (reported as already tagged) / ELSEWHERE (stops: a tag is never moved). The index tag may also sit on the
+           release's own index commit, whose parent is the listed commit (a rerun after the index was tagged); its main and branch head may then be that commit
   version  the version the repository carries at the commit equals its tag, and its notes section exists (versions.py)
 ``problems`` is empty when the release may go on."""
 from __future__ import annotations
@@ -106,21 +107,44 @@ def list_problems(cfg: dict, entries: list[Entry]) -> list[str]:
     return [f"list: {r} is a live repository but not in the list" for r in live if r not in have] +            [f"list: {d} is in the list but is not a live repository of platform.yaml" for d in sorted(have) if d not in live]
 
 
+#: the subject of the index commit the release script makes on the listed index commit (drill/release-i12.sh, step 3; a kit test holds both equal)
+INDEX_SUBJECT = "Index: {release} released; COMPATIBILITY and README regenerated"
+
+
+def remote_tag(clone: Path, tag: str) -> str:
+    return git(clone, "ls-remote", "origin", f"refs/tags/{tag}^{{}}").stdout[:40] or git(clone, "ls-remote", "origin", f"refs/tags/{tag}").stdout[:40]
+
+
+def own_index_commit(clone: Path, release: str, listed: str, tag: str | None = None) -> str:
+    """The release's own index commit, when the index tag already sits on it: a rerun after the index was tagged and pushed (the release goes on).
+    It is that commit only when its first parent is the listed commit and its subject is the release script's; '' otherwise (then the tag is elsewhere)."""
+    had = remote_tag(clone, tag or release)
+    if not had or had == listed:
+        return ""
+    if git(clone, "cat-file", "-e", f"{had}^{{commit}}").returncode:
+        git(clone, "fetch", "-q", "origin", f"refs/tags/{tag or release}:refs/tags/{tag or release}")
+    parent = git(clone, "rev-parse", "-q", "--verify", f"{had}^1").stdout.strip()
+    subject = git(clone, "log", "-1", "--format=%s", had).stdout.strip()
+    return had if parent == listed and subject == INDEX_SUBJECT.format(release=release) else ""
+
+
 def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: bool = True, release: str = "") -> Row:
     r = Row(e.dir)
     if fetch:
         f = git(clone, "fetch", "-q", "origin")
         if f.returncode:
             r.problems.append(f"{e.dir}: cannot fetch origin ({f.stderr.strip()[:80]})")
+    own = own_index_commit(clone, release, e.sha, tag) if e.dir == "drishti-platform" and release and tag else ""
     head = git(clone, "ls-remote", "origin", f"refs/heads/{e.branch}").stdout[:40]
-    r.head = "== " + e.sha[:10] if head == e.sha else f"!= {head[:8] or 'no such branch'} (list {e.sha[:10]})"
-    if head != e.sha:
+    r.head = "== " + e.sha[:10] if head == e.sha else f"== the release's index commit {own[:10]}" if own and head == own else \
+        f"!= {head[:8] or 'no such branch'} (list {e.sha[:10]})"
+    if head != e.sha and not (own and head == own):
         r.problems.append(f"{e.dir}: {e.branch} is {head[:10] or 'missing'} on origin, the list has {e.sha[:10]}")
     if git(clone, "cat-file", "-e", f"{e.sha}^{{commit}}").returncode:
         r.main = "NO COMMIT"
         r.problems.append(f"{e.dir}: commit {e.sha[:10]} is not in the clone")
         return r
-    ok = git(clone, "merge-base", "--is-ancestor", "origin/main", e.sha).returncode == 0
+    ok = git(clone, "merge-base", "--is-ancestor", "origin/main", own or e.sha).returncode == 0
     r.main = "ff" if ok else "NO"
     if not ok:
         r.problems.append(f"{e.dir}: origin/main is not an ancestor of {e.sha[:10]} (main would not fast-forward)")
@@ -142,9 +166,12 @@ def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: 
         r.tag = "no tag in platform.yaml"
         r.problems.append(f"{e.dir}: the release row names no tag")
         return r
-    had = git(clone, "ls-remote", "origin", f"refs/tags/{tag}^{{}}").stdout[:40] or git(clone, "ls-remote", "origin", f"refs/tags/{tag}").stdout[:40]
+    had = remote_tag(clone, tag)
     if not had:
         r.tag = f"tag {tag} new"
+    elif own and had == own:
+        r.tag = f"tag {tag} on the release's own index commit {own[:10]} (its parent is the listed commit: the release goes on)"
+        r.already_tagged = True
     elif had == e.sha:
         r.tag = f"tag {tag} on this commit (already tagged)"
         r.already_tagged = True
