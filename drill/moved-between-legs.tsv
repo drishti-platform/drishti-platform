@@ -76,3 +76,8 @@ drishti	6adb70d7e0bd87be35f30475c4b8f03feb78248d	e79f012445af6036b05fbf624430177
 drishti	6adb70d7e0bd87be35f30475c4b8f03feb78248d	e79f012445af6036b05fbf62443017706b7c00b2	framework	tools/drillkit/drill_parts.py
 drishti	6adb70d7e0bd87be35f30475c4b8f03feb78248d	e79f012445af6036b05fbf62443017706b7c00b2	framework	tools/drillkit/dropin.json
 drishti	6adb70d7e0bd87be35f30475c4b8f03feb78248d	e79f012445af6036b05fbf62443017706b7c00b2	framework	tools/drillkit/test_drill_parts.py
+# 2026-12-30, drishti (S14 fix batch 3e): doctor --acceptance skips connectors off in the settings (stores always count), its test and documents; no jar, no console. framework reruns its O-tools and N-tools parts.
+drishti	e79f012445af6036b05fbf62443017706b7c00b2	a8134f6bf09938382ee7ed9edd3b51fb5f2ac032	framework	CHANGELOG.md
+drishti	e79f012445af6036b05fbf62443017706b7c00b2	a8134f6bf09938382ee7ed9edd3b51fb5f2ac032	framework	docs/guides/OPERATIONS_GUIDE.md
+drishti	e79f012445af6036b05fbf62443017706b7c00b2	a8134f6bf09938382ee7ed9edd3b51fb5f2ac032	framework	tools/doctor.py
+drishti	e79f012445af6036b05fbf62443017706b7c00b2	a8134f6bf09938382ee7ed9edd3b51fb5f2ac032	framework	tools/test_doctor_acceptance.py
