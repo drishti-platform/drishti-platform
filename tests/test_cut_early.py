@@ -178,3 +178,66 @@ def test_a_table_without_cut_at_start_keeps_the_old_rows_and_today_as_the_date(l
     assert "cut at sprint start" not in rows(lab, monkeypatch)
     assert run(lab, "flip", "--commit") == 0
     assert "(unreleased" not in (lab / "drishti-app" / "CHANGELOG.md").read_text()
+
+
+def test_a_number_changed_in_the_sprint_keeps_the_cut_found_and_its_old_number_is_scanned(lab, capsys):
+    """F1 and F2 (review 2026-12-30): the table's number moves from 1.3.0 to 1.4.0 after the flip, by an ordinary commit; 1.3.0 is listed as an in-sprint number."""
+    assert run(lab, "flip", "--commit") == 0
+    t = lab.parent / "drill" / "cut-t9.toml"
+    t.write_text(TABLE.replace('lib = ["1.2.0", "1.3.0"]', 'lib = ["1.2.0", "1.4.0", "1.3.0"]').replace('find = "## 1.3.0 (unreleased)\\n"', 'find = "## 1.4.0 (unreleased)\\n"'), encoding="utf-8")
+    lib, app = lab / "drishti-lib", lab / "drishti-app"
+    change(lib, "pom.xml", "<version>1.4.0</version>\n")
+    change(lib, "CHANGELOG.md", (lib / "CHANGELOG.md").read_text().replace("## 1.3.0 (unreleased)", "## 1.4.0 (unreleased)"))
+    change(app, "pom.xml", "<p><drishti.lib.version>1.4.0</drishti.lib.version></p>\n")
+    change(app, "CHANGELOG.md", (app / "CHANGELOG.md").read_text().replace("with lib 1.3.0", "with lib 1.4.0"))
+    (app / "README.md").write_text("Uses drishti-lib 1.3.0.\n", encoding="utf-8")                 # the in-sprint number, left in a document
+    git(app, "add", "-A")
+    git(app, "commit", "-q", "-m", "readme")
+    capsys.readouterr()
+    assert run(lab, "check") == 1 and "README.md:1: an old version is left" in capsys.readouterr().err
+    change(app, "README.md", "Uses drishti-lib 1.4.0.\n")
+    assert run(lab, "check") == 0
+    assert run(lab, "dates") == 0 and run(lab, "redate", "--commit", "--date", "2026-01-09") == 0          # still flipped: the subject's 1.3.0 is not matched
+    assert (lib / "CHANGELOG.md").read_text().startswith("## 1.4.0 (2026-01-09)\n")
+    assert run(lab, "dates", "--final") == 0
+
+
+def test_a_heading_that_says_unreleased_above_the_release_heading_is_a_check_finding(lab, capsys):
+    assert run(lab, "flip", "--commit") == 0
+    app = lab / "drishti-app"
+    change(app, "CHANGELOG.md", "## Unreleased\n- from a lane\n\n" + (app / "CHANGELOG.md").read_text())
+    capsys.readouterr()
+    assert run(lab, "check") == 1 and "a heading above the release heading says unreleased" in capsys.readouterr().err
+
+
+def test_platform_yaml_may_change_only_in_the_release_row_date_to_a_day():
+    import platform_lib as pl
+    old = "url_base: x\n" + ROW
+    new = old.replace("    date: unreleased\n", "    date: 2026-01-09\n", 1)
+    assert pl.publish_date_only(old, new, "t9")
+    assert not pl.publish_date_only(old, new.replace("app: v0.5.0", "app: v0.5.1"), "t9")          # a second changed line
+    assert not pl.publish_date_only(old, old.replace("date: 2025-12-01", "date: 2026-01-09"), "t9")  # another row's date
+    assert not pl.publish_date_only(new, new.replace("2026-01-09", "2026-01-10", 1), "t9")           # from a day: not the publish step
+    assert not pl.publish_date_only(old, new, "t8")
+
+
+def test_release_plan_lets_the_publish_day_through_and_asks_dates_final(lab, monkeypatch):
+    from release import plan as P
+    assert run(lab, "flip", "--commit") == 0
+    idx = lab / "drishti-platform"
+    k = git(idx, "rev-parse", "HEAD").strip()
+    assert run(lab, "redate", "--commit", "--date", "2026-01-09") == 0
+    e = P.Entry("drishti-platform", "drishti-platform", "develop", git(idx, "rev-parse", "HEAD").strip())
+    row = P.check_entry(idx, e, k, None, fetch=False, release="t9")
+    assert row.cut.startswith("docs since") and "NON-DOC" not in row.cut, row.cut
+    change(idx, "platform.yaml", (idx / "platform.yaml").read_text().replace("app: v0.5.0", "app: v0.5.1"))
+    e.sha = git(idx, "rev-parse", "HEAD").strip()
+    assert "NON-DOC: platform.yaml" in P.check_entry(idx, e, k, None, fetch=False, release="t9").cut
+    monkeypatch.setattr(P, "__file__", str(lab.parent / "release" / "plan.py"))                     # <index>/drill/cut-t9.toml is the lab's table
+    (lab.parent / "drill" / "cut.py").symlink_to(ROOT / "drill" / "cut.py")
+    assert P.dates_problems(lab, "t9") == []
+    lib = lab / "drishti-lib"
+    change(lib, "CHANGELOG.md", (lib / "CHANGELOG.md").read_text().replace("(2026-01-09)", "(unreleased)", 1))
+    got = P.dates_problems(lab, "t9")
+    assert got and got[0].startswith("dates: FAIL, 2 different dates")
+    assert P.dates_problems(lab, "t0") == []                                                           # no table: no row

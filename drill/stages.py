@@ -139,7 +139,7 @@ def framework_open(base: Path, root: Path, row: dict | None) -> tuple[list[str],
 
 
 #: every part of app1's own run (Banking's tools/drill.py), in order; each passed at the last build, but for the integration tests, whose only red may be APP1_KNOWN
-APP1_PARTS = ("preflight", "build", "pack", "install", "start", "goldens", "it", "lake", "console", "browser")
+APP1_PARTS = ("preflight", "build", "pack", "install", "start", "goldens", "it", "lake", "console", "browser", "timing")
 APP1_TEST = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest"
 #: the one test that stays red, a known limitation by the owner's decision (its test date puts one book under two desks, which the engine refuses by design), only with these words
 APP1_KNOWN = (f"{APP1_TEST}.theShippedLimitLetsTheSameBuildEndAndItIsMadeOnce", "names its nodes by their own value (ids: leaf)")

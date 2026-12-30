@@ -618,7 +618,7 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     assert second.returncode == 3 and "still alive" in second.stderr                            # never two at once
     run.send_signal(signal.SIGTERM)                                                             # this one PID
     out = run.communicate(timeout=60)[0]
-    assert run.returncode == 130 and "need 150" in out and "go on with --resume" in out, out
+    assert run.returncode == 130 and "need 155" in out and "go on with --resume" in out, out
     assert subprocess.run(["pgrep", "-fx", f"sleep {nap}"], capture_output=True).returncode != 0  # its leg ended with it
     first = ran.read_text().split()
     assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "stores", "app1"))

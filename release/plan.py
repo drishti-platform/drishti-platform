@@ -8,7 +8,9 @@ Checks, one table row per repository:
   list     every live repository of platform.yaml is listed exactly once, nothing else, each line has a full 40-character commit and at most five columns
   head     the branch head on origin is the listed commit (a moved branch stops the release)
   main     origin/main is an ancestor of the commit (publishing main is a fast-forward)
-  cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops
+  cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops. In the index, platform.yaml
+           may differ only in the release row's date line, from `unreleased` to a day (drill/cut.py redate at publish)
+  dates    with a cut table for the release (drill/cut-<release>.toml): `cut.py dates --final` on the clones, every dated line on the publish day
   tag      new / already on this commit (reported as already tagged) / ELSEWHERE (stops: a tag is never moved)
   version  the version the repository carries at the commit equals its tag, and its notes section exists (versions.py)
 ``problems`` is empty when the release may go on."""
@@ -104,7 +106,7 @@ def list_problems(cfg: dict, entries: list[Entry]) -> list[str]:
     return [f"list: {r} is a live repository but not in the list" for r in live if r not in have] +            [f"list: {d} is in the list but is not a live repository of platform.yaml" for d in sorted(have) if d not in live]
 
 
-def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: bool = True) -> Row:
+def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: bool = True, release: str = "") -> Row:
     r = Row(e.dir)
     if fetch:
         f = git(clone, "fetch", "-q", "origin")
@@ -127,6 +129,9 @@ def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: 
         r.cut = "same"
     elif git(clone, "merge-base", "--is-ancestor", k, e.sha).returncode == 0:
         non = [f for f in git(clone, "diff", "--name-only", k, e.sha).stdout.split() if not DOC.search(f)]
+        if non == ["platform.yaml"] and e.dir == "drishti-platform" and \
+                pl.publish_date_only(git(clone, "show", f"{k}:platform.yaml").stdout, git(clone, "show", f"{e.sha}:platform.yaml").stdout, release):
+            non = []                         # the publish day of the release row, written by cut.py redate: the only change of platform.yaml since the cut
         r.cut = f"docs since {k[:8]}" + (f", NON-DOC: {' '.join(non)}" if non else "")
         if non:
             r.problems.append(f"{e.dir}: files other than documents changed since the cut {k[:8]}: {' '.join(non[:5])}")
@@ -176,7 +181,19 @@ def plan(sources: Path, shas_text: str, release: str, cut_text: str | None = Non
         except ReleaseError as x:
             rows.append(Row(e.dir, problems=[str(x)]))
             continue
-        rows.append(check_entry(clone, e, cuts.get(e.dir), tags.get(e.repo) or tags.get(e.dir), fetch))
+        rows.append(check_entry(clone, e, cuts.get(e.dir), tags.get(e.repo) or tags.get(e.dir), fetch, release))
     for r in rows:
         problems += r.problems
-    return rows, problems
+    return rows, problems + dates_problems(sources, release)
+
+
+def dates_problems(sources: Path, release: str) -> list[str]:
+    """`cut.py dates --final` when the release has a cut table: no dated line may still say `unreleased`, and all hold one day (the release page prints it)."""
+    table = Path(__file__).resolve().parents[1] / "drill" / f"cut-{release}.toml"
+    if not table.is_file():
+        return []
+    r = subprocess.run([sys.executable, str(table.parent / "cut.py"), "dates", "--final", "--table", str(table), "--parent", str(sources)], capture_output=True, text=True)
+    if r.returncode == 0:
+        return []
+    said = [x for x in (r.stdout + r.stderr).splitlines() if x.startswith(("dates: FAIL", "STOP"))]
+    return [f"dates: {(said[-1] if said else (r.stdout + r.stderr).strip()[-200:]).removeprefix('dates: ')} (drill/cut.py dates --final)"]

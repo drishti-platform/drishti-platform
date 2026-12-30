@@ -21,7 +21,7 @@ from pathlib import Path
 LEGS = ("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1", "stores")
 #: GB a green leg leaves until the end of the run (i11 and the i12 smoke), and what app1 and stores take while they run (both at once since R7: the peaks add up)
 LEAVES = {"libs": 5, "extras": 3, "framework": 15, "homes": 15, "rupaka": 3, "app2": 5, "on": 2, "p1b": 1, "ai": 1, "cluster": 5}
-PEAK = {"app1": 20, "stores": 35}
+PEAK = {"app1": 25, "stores": 35}      # app1: its UI side's own application home and lake cache (R7)
 FLOOR_GB, LEAST_GB = 40, 100       # chain.sh stops a leg under the first; no heavy job starts under the second (heavy.sh)
 BEAT_S = 10                       # run.alive is touched every 5 s: a file written just after the last touch is the run's own
 #: what a server keeps for its next start (engine images, hot files): it carries no name of the build that made it
