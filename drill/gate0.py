@@ -263,8 +263,7 @@ def framework_pre(c) -> list[tuple[str, bool, str]]:
     rows = []
     for name, cmd, must in (("framework readiness (pyarrow, stale m2, BOMs, ports)", [py, "tools/drillkit/drill_readiness.py", "check", "--stage", "pre", "--root", str(fw), "--python", py], ""),
                             ("framework parts fit their windows", ["bash", "tools/drill.sh", "--plan"], ""),
-                            ("pinned Lake wheel", [py, "tools/lake/lakewheel.py"], "(ok)"),
-                            ("code volume figures", [py, "tools/docs/code_volume.py", "--check"], "")):
+                            ("pinned Lake wheel", [py, "tools/lake/lakewheel.py"], "(ok)")):
         rc, out = run(cmd, cwd=fw, env=env)
         ok = rc == 0 and must in out
         rows.append((name, ok, "ok" if ok else tail(out)))
@@ -306,11 +305,11 @@ def versions(c) -> list[tuple[str, bool, str]]:
         return [("version literals", False, f"{table} does not exist: the release has no cut table")]
     t = tomllib.loads(table.read_text(encoding="utf-8"))
 
-    def cut_done(name: str, r: dict) -> bool:
+    def cut_done(r: dict) -> bool:
         repo = next((c.root / d for d in r["dirs"] if (c.root / d / ".git").exists()), None)
-        return repo is None or bool(git(repo, "log", "--fixed-strings", f"--grep={t['release']} cut", "-1", "--format=%h"))
+        return repo is not None and bool(git(repo, "log", "--fixed-strings", f"--grep={t['release']} cut", "-1", "--format=%h"))
 
-    done = all(cut_done(n, r) for n, r in t["repos"].items())
+    done = any(cut_done(r) for r in t["repos"].values())        # one repository holds the cut's commit: the cut is made, and check finds one that was passed over
     cmd = [sys.executable, str(HERE / "cut.py"), "check" if done else "flip", "--table", str(table), "--parent", str(c.root), *([] if done else ["--dry-run"])]
     rc, out = run(cmd)
     bad = [x for x in out.splitlines() if x.startswith("STOP") or ": " in x and not x.startswith(("+", "-", "@", " "))]
@@ -436,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.jar:
             checks["jar"] = jar_gate
         else:
-            print("gate0: NOTE no --jar: the checks that ask a server jar (generators with `needs: jar`, the framework's static tests) stay with the framework leg's gate")
+            print("gate0: NOTE no --jar: the checks that ask a server jar (generators with `needs: jar`, code volume figures, the framework's static tests) stay with the framework leg's gate")
     if a.only:
         unknown = [x for x in a.only.split(",") if x not in checks]
         if unknown:
