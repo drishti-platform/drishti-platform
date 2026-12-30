@@ -658,3 +658,62 @@ def test_the_module_developers_guide_copy_in_drishti_equals_the_guide_at_the_mod
     name, ok, why = gate0.modules_guide(c)[0]
     assert not ok and "differs from the copy" in why and "re-pin the commit" in why, why
     assert "modules-guide" in gate0.DRILL
+
+
+# ----------------------------------------------------------------------------------------------------------- K20: the environment of a drishti checkout's tests
+def checkout_world(tmp_path: Path) -> tuple[Path, dict]:
+    """A drishti checkout with a stand-in jar build, the engines and API checkouts beside it, a fake JDK 25 and an interpreter."""
+    fw = tmp_path / "parent" / "drishti"
+    (fw / "tools").mkdir(parents=True)
+    (fw / "tools" / "drishti.py").write_text("import pathlib, sys\nassert sys.argv[1:4] == ['build', 'jar', '--offline'] and sys.argv[4] == '--maven-repo', sys.argv\n"
+                                             "pathlib.Path('lib').mkdir(exist_ok=True); pathlib.Path('lib/drishti-server-s15-exec.jar').write_text('built')\n")
+    (tmp_path / "parent" / "drishti-platform-engines" / "python" / "worker" / "src").mkdir(parents=True)
+    (tmp_path / "parent" / "drishti-api" / "java" / "drishti-api").mkdir(parents=True)
+    jdk = tmp_path / "jdk25" / "bin"
+    jdk.mkdir(parents=True)
+    (jdk / "java").write_text('#!/bin/sh\necho \'openjdk version "25.0.1" 2025-10-21\' >&2\n')
+    (jdk / "java").chmod(0o755)
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "JAVA_HOME": str(tmp_path / "jdk25"), "DRISHTI_PYTHON": sys.executable,
+           "TMPDIR": "/tmp", "DRILL_BENCH_ROOT": str(tmp_path / "bench")}
+    return fw, env
+
+
+def lane_env_run(env: dict, *a: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-m", "release", "lane-env", *a], cwd=ROOT, env=env, capture_output=True, text=True)
+
+
+def test_k20_the_helper_prints_the_environment_and_names_each_missing_item_on_one_line(tmp_path):
+    fw, env = checkout_world(tmp_path)
+    r = lane_env_run(env, "--repo", str(fw), "--print-env", "--heavy", "")
+    assert r.returncode == 1 and r.stderr.strip().splitlines() == [f"lane-env: MISSING server jar: no lib/drishti-server-*-exec.jar in {fw} (--fix --jar FILE, or --fix to build it)"]
+    exports = dict(x.removeprefix("export ").split("=", 1) for x in r.stdout.splitlines())
+    assert exports["TMPDIR"] == str(tmp_path / "bench" / "tmp") and (tmp_path / "bench" / "tmp").is_dir()          # never /tmp
+    assert exports["DRISHTI_ENGINES_HOME"] == str(tmp_path / "parent" / "drishti-platform-engines") and exports["JAVA_HOME"] == str(tmp_path / "jdk25")
+    assert exports["DRISHTI_API_HOME"] == str(tmp_path / "parent" / "drishti-api")
+    # the jar built offline on the checkout's own Maven repository, then all there
+    r = lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "")
+    assert r.returncode == 0 and r.stderr == "" and (fw / "lib" / "drishti-server-s15-exec.jar").read_text() == "built", r.stderr
+    # every missing item on its own line
+    import shutil
+    shutil.rmtree(tmp_path / "parent" / "drishti-api")
+    r = lane_env_run({**env, "DRISHTI_PYTHON": "", "JAVA_HOME": str(tmp_path / "nojdk"), "DRILL_JAVA_HOME": str(tmp_path / "nojdk")}, "--repo", str(fw), "--check")
+    lines = r.stderr.strip().splitlines()
+    assert r.returncode == 1 and r.stdout == "" and [x.split(":")[1].split()[-1] for x in lines] == [
+        *(["JAVA_HOME"] if not Path("/usr/lib/jvm/java-25-openjdk-amd64/bin/java").exists() else []), "DRISHTI_PYTHON", "DRISHTI_API_HOME"], lines   # the machine's JDK 25 is the last fallback
+    assert lane_env_run(env, "--repo", str(tmp_path)).returncode == 2
+
+
+def test_k20_a_named_jar_is_copied_and_gate0_checks_the_clones_test_environment(tmp_path):
+    fw, env = checkout_world(tmp_path)
+    jar = tmp_path / "drishti-server-s15-exec.jar"
+    jar.write_text("named")
+    assert lane_env_run(env, "--repo", str(fw), "--fix", "--jar", str(jar)).returncode == 0 and (fw / "lib" / jar.name).read_text() == "named"
+    import types
+    sys.path.insert(0, str(ROOT / "drill"))
+    import gate0
+    (fw / "lib" / jar.name).unlink()                                         # the framework leg builds the jar: gate0 does not ask for it
+    c = types.SimpleNamespace(root=fw.parent, environ={}, env=env)
+    assert gate0.test_env(c)[0][1], gate0.test_env(c)
+    c.env = {**env, "DRISHTI_ENGINES_HOME": str(tmp_path / "nowhere")}
+    (name, ok, why), = gate0.test_env(c)
+    assert name == "test environment" and not ok and why.startswith("DRISHTI_ENGINES_HOME: the drishti-platform-engines checkout not found") and "test-env" in gate0.DRILL

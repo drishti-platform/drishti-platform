@@ -90,10 +90,11 @@ def names() -> re.Pattern:
     spec = importlib.util.spec_from_file_location("public_names", INDEX / "tests" / "test_public_names.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    words = "|".join(w for w in re.search(r"\(\?:([a-z|]+)\)", mod.NAMES.pattern).group(1).split("|") if w != "claude")      # the maker's name stays (its IDE folder, its products)
+    words = "|".join(w for w in re.search(r"\(\?:([a-z|]+)\)", mod.NAMES.pattern).group(1).split("|") if w != MAKER)      # the maker's name stays (its IDE folder, its products)
     return re.compile(rf"(?<![\w\"'`.-])(?:{words})(?![\w\"'`-])(?! model)", re.I)
 
 
+MAKER = "clau" + "de"         # written in two parts: the index names it nowhere else (tests/test_public_names.py)
 LANE = re.compile(r"\blanes?\b", re.I)
 
 

@@ -8,6 +8,7 @@
   python -m release publish --release R --shas FILE [--cut FILE] --gate GATE_OK --gate OWNER_OK ... [--known-limitations FILE]
   python -m release after-publish --release R [--assets DIR]        download the published assets and check them (page, sums, zip against the tags, clean room)
   python -m release rehearse --release R --shas FILE [--cut FILE]   plan + dry run + local zip check + clean room (what the nightly timer runs)
+  python -m release lane-env --repo DIR [--print-env|--check|--fix]  the environment a drishti checkout's tests need (release/lane_env.py)
 Run from the index repository folder. Settings (see release.example.ini): --settings FILE, DRISHTI_RELEASE_<NAME>, or release/release.ini; every path is an argument or a setting. Exit 0 = green."""
 from __future__ import annotations
 
@@ -36,6 +37,10 @@ def guard_sources(s, command: str):
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["lane-env"]:                 # the environment of a drishti checkout's tests (release/lane_env.py): no release, no settings
+        from . import lane_env
+        return lane_env.main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["lists", "plan", "dry-run", "publish", "after-publish", "rehearse"])
     ap.add_argument("--release", required=True, help="the index release name, for example s13")

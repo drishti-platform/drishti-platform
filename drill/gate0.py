@@ -605,10 +605,24 @@ def modules_guide(c) -> list[tuple[str, bool, str]]:
              f"{tail(out, 3)} (at {at}: re-pin the commit in tools/docs/product_docs.yaml and run product_docs.py --only modules in drishti before its tag)")]
 
 
+def test_env(c) -> list[tuple[str, bool, str]]:
+    """The environment of the drishti clone's console and tools tests (release/lane_env.py, the helper a lane runs): JDK 25, DRISHTI_PYTHON, TMPDIR off /tmp,
+    the engines and API checkouts beside it. Not the server jar: the framework leg builds it."""
+    sys.path.insert(0, str(INDEX / "release"))
+    import lane_env
+    fw = c.root / "drishti"
+    if not (fw / "tools" / "drishti.py").is_file():
+        return [("test environment", False, f"no drishti checkout in {c.root}")]
+    env = {**c.environ, **(c.env or {})}
+    vals, missing = lane_env.resolve(fw, Path(env.get("DRILL_BENCH_ROOT") or tempfile.gettempdir()), env)
+    missing = [m for m in missing if not m.startswith("server jar")]
+    return [("test environment", not missing, f"{', '.join(f'{k}={v}' for k, v in vals.items() if k.endswith('_HOME'))}" if not missing else "; ".join(missing))]
+
+
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
 DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
          "release-pages": release_pages, "module-certificates": module_certificates,
-         "modules-guide": modules_guide, "doors": doors.rows}
+         "modules-guide": modules_guide, "doors": doors.rows, "test-env": test_env}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:
