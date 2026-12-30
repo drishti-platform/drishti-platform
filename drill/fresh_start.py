@@ -445,6 +445,7 @@ class Run:
         self.step("genomics-install", [self.py, "tools/app.py", "install", "--app-home", app_home, "--engines-build",
                                        self.top / "drishti-platform-engines" / "java" / "engine-genomics-workbench" / "target"], here, env)
         self.step("genomics-modules", self.drishti("module", "list", app="genomics"), self.fw, env, want="genomics")
+        self.step("genomics-lake-demo", self.drishti("lake", "demo", app="genomics"), self.fw, env)                                # its guide, "Load the data", step 1
         self.app("genomics", app_home, envs, lambda: self.page("genomics-first-page", "/", ["<title", "genomics"], signed=False),
                  starts=(("start", "server", "--background"), ("start", "console", "--background")))                             # section 6
         self.cluster("genomics", app_home, envs, self.fw / "deploy" / "stack", "stack.yaml")
