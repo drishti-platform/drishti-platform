@@ -275,7 +275,7 @@ def test_maven_is_offline_in_the_gate_and_in_every_leg_unless_the_caller_says_ot
     SDK = "-Daether.offline.protocols=file"      # without it offline Maven refuses the SDK's own repository, a folder on this machine
     assert preflight.load_env("t1", e)[0]["MAVEN_ARGS"] == "-o " + SDK and preflight.load_env("t1", {**e, "MAVEN_ARGS": "-q"})[0]["MAVEN_ARGS"] == "-q " + SDK
     r = subprocess.run(["bash", str(ROOT / "drill" / "heavy.sh"), "bash", "-c", "echo args=$MAVEN_ARGS"], capture_output=True, text=True,
-                       env={**e, "HEAVY_HOME": str(tmp_path / "slots"), "HEAVY_MIN_FREE_GB": "0", "HEAVY_STOP_FREE_GB": "0"})
+                       env={**e, "HEAVY_HOME": str(tmp_path / "slots"), "HEAVY_MIN_FREE_GB": "0", "HEAVY_STOP_FREE_GB": "0", "HEAVY_DURING_DRILL": "1"})   # its own slots: never waits for a drill unit of this machine
     assert "args=-o" in r.stdout, r.stdout + r.stderr
 
 
@@ -570,14 +570,13 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
     shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
     (d / "quick.py").write_text("import sys\n")
     shutil.copy(ROOT / "evidence_check.py", d)
-    (d / "drill" / "real_preflight.py").write_text((d / "drill" / "preflight.py").read_text(encoding="utf-8"), encoding="utf-8")
-    (d / "drill" / "preflight.py").write_text(
-        "import os, sys\nfrom pathlib import Path\nimport real_preflight as p, run_id\nrun = Path(sys.argv[sys.argv.index('--run') + 1]) if '--run' in sys.argv else None\n"
+    (d / "drill" / "gate0.py").write_text(             # a stand-in for the gate: the one row of the preflight that a run that goes on depends on
+        "import os, sys\nfrom pathlib import Path\nimport preflight as p, run_id\nif '--only' in sys.argv: sys.exit(0)\nrun = Path(sys.argv[sys.argv.index('--run') + 1]) if '--run' in sys.argv else None\n"
         "row = p.kept_row(p.load_env('t1')[0], run)\nprint('need', run_id.need_gb(run_id.todo(run) if run else list(run_id.LEGS)))\nprint(row)\nsys.exit(0 if row[1] else 1)\n")
     ran = tmp_path / "ran"
     for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
         more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
-                "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep 98765\n'}.get(leg, "")
+                "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep 98765.{os.getpid()}\n'}.get(leg, "")
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f'#!/usr/bin/env bash\necho {leg} >> "{ran}"\n{more}', encoding="utf-8")
     clone = tmp_path / "lanes" / "drill-t1" / "drishti"
     clone.mkdir(parents=True)
@@ -601,7 +600,7 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
     run.send_signal(signal.SIGTERM)                                                             # this one PID
     out = run.communicate(timeout=60)[0]
     assert run.returncode == 130 and "need 130" in out and "go on with --resume" in out, out
-    assert subprocess.run(["pgrep", "-f", "sleep 98765"], capture_output=True).returncode != 0  # its leg ended with it
+    assert subprocess.run(["pgrep", "-f", f"sleep 98765[.]{os.getpid()}"], capture_output=True).returncode != 0  # its leg ended with it
     first = ran.read_text().split()
     assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1"))
     r = again()
@@ -611,12 +610,12 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
     shared.parent.mkdir(exist_ok=True)
     shared.write_text("x")
     r = again("--resume")
-    assert r.returncode == 4 and "NOT STARTED (preflight)" in r.stdout and str(shared.parent) in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 4 and "NOT STARTED (gate0)" in r.stdout and str(shared.parent) in r.stdout, r.stdout + r.stderr
     shared.unlink()
     late.write_text("x")
     os.utime(late, (time.time() - 86400,) * 2)
     r = again("--resume")
-    assert r.returncode == 4 and "NOT STARTED (preflight)" in r.stdout and ran.read_text().split() == first
+    assert r.returncode == 4 and "NOT STARTED (gate0)" in r.stdout and ran.read_text().split() == first
     late.unlink()
     (tmp_path / "go").write_text("")
     r = again("--resume")

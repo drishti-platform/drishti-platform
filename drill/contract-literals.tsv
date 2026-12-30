@@ -1,0 +1,5 @@
+# Numbers that code declares and tests repeat, which no cut table holds (drill/gate0.py, check `literals`). Tab-separated:
+# name | declaring repository | file | regex, group 1 = the value | tests' repository | test file globs (comma) | regex, group 1 = a value a test asserts.
+# A line that means another value says `gate0: pinned`. A new kind of literal that bites gets a row here.
+engine API contract	drishti-api	java/pom.xml	<engine\.api\.contract\.version>([\d.]+)<	drishti-platform-engines	*/PythonEngineTest.java	api: \\?"(\d+\.\d+\.\d+)\\?"
+Rachana newest level	drishti-rachana	java/rachana-core/src/main/java/com/ash/drishtiplatform/rachana/view/ViewModel.java	NEWEST = "([\d.]+)"	drishti-rachana	python/tests/*.py,java/*/src/test/*.java	(?:\[["']default["']\]|DEFAULT_LEVEL\)?|\bNEWEST\)?)\s*(?:==|\.isEqualTo\()\s*["'](\d+\.\d+)["']
