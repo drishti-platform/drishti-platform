@@ -1,0 +1,171 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+"""drill/rolling.py, the rolling proof (release process R6): when it starts, what it may touch, the order of the legs, its slots and its status file.
+Stand-ins for systemctl, heavy.sh, gate0 and the legs: no Maven, no JVM, no slot of the machine."""
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "drill"))
+import legkeys as L  # noqa: E402
+import rolling as R  # noqa: E402
+import run_id  # noqa: E402
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def put(f: Path, text: str) -> Path:
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, encoding="utf-8")
+    f.chmod(0o755)
+    return f
+
+
+def clone_of_new_origin(tmp_path: Path, to: Path, branch="develop") -> Path:
+    src = tmp_path / "origins" / to.name
+    src.mkdir(parents=True)
+    git(src, "init", "-q", "-b", branch)
+    put(src / ".gitignore", "/lib/\n")
+    git(src, "add", "-A")
+    git(src, "commit", "-q", "-m", "x")
+    subprocess.run(["git", "clone", "-q", str(src), str(to)], check=True, capture_output=True)
+    return src
+
+
+def units_env(tmp_path, units=""):
+    put(tmp_path / "bin" / "systemctl", f"#!/usr/bin/env bash\necho -n '{units}'\n")
+    return {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HEAVY_HOME": str(tmp_path / "heavy"), "ROLL_IDLE_MIN": "0"}
+
+
+def test_busy_names_a_drill_a_hold_a_held_slot_and_a_waiting_job(tmp_path):
+    env = units_env(tmp_path)
+    assert R.busy(env) == ""
+    assert "drishti-drill.service" in R.busy(units_env(tmp_path, "drishti-drill.service x"))
+    env = units_env(tmp_path)
+    lock = put(tmp_path / "heavy" / "locks" / "heavy-1.lock", "")
+    with lock.open("a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        assert R.busy(env) == "held: heavy-1" and R.busy({**env, "ROLL_MAX_HELD": "1"}) == ""
+    ticket = put(tmp_path / "heavy" / "queue" / f"5-1-{os.getpid()}", "")
+    assert "waits" in R.busy(env)
+    ticket.unlink()
+    put(tmp_path / "heavy" / "batch-hold", "")
+    assert R.busy(env) == "a batch hold"
+
+
+def test_a_leg_is_one_slot_and_a_leg_that_takes_its_own_is_not_wrapped(tmp_path):
+    env = {"HEAVY_HOME": str(tmp_path), "HEAVY_DURING_DRILL": "1", "HEAVY_SLOT_HELD": "7"}
+    cmd, child = R.leg_command("framework", "r", env, env)
+    assert cmd[0] == str(tmp_path / "heavy.sh") and cmd[-2:] == ["--only", "framework"] and child["HEAVY_TIMEOUT"] == "160m" and child["HEAVY_PRIORITY"] == "9"
+    assert "HEAVY_DURING_DRILL" not in child and "HEAVY_SLOT_HELD" not in child
+    for leg in ("cleanroom", "upgrade", "extras"):
+        cmd, child = R.leg_command(leg, "r", env, env)
+        assert cmd[0] == "bash" and "HEAVY_TIMEOUT" not in child
+
+
+def test_it_refuses_a_worktree_a_changed_clone_and_another_releases_scratch(tmp_path):
+    root, bench = tmp_path / "root", tmp_path / "b"
+    src = clone_of_new_origin(tmp_path, root / "drishti")
+    bench.mkdir()
+    env = {"DRILL_ROOT": str(root), "DRILL_BENCH_ROOT": str(bench), "DRILL_RELEASE": "s15roll"}
+    R.guard(env)
+    (bench / "drill-s14-m2").mkdir()
+    with pytest.raises(R.Stop, match="another release"):
+        R.guard(env)
+    (bench / "drill-s14-m2").rmdir()
+    put(root / "drishti" / ".gitignore", "changed\n")
+    with pytest.raises(R.Stop, match="changed files"):
+        R.guard(env)
+    git(root / "drishti", "checkout", "-q", ".gitignore")
+    git(src, "worktree", "add", "-q", "--detach", str(root / "drishti-lake"))
+    with pytest.raises(R.Stop, match="linked worktree"):
+        R.guard(env)
+
+
+def test_the_clones_go_to_develops_head_on_origin_else_main(tmp_path):
+    root = tmp_path / "root"
+    a = clone_of_new_origin(tmp_path, root / "drishti")
+    clone_of_new_origin(tmp_path, root / "drishti-lake", "main")
+    git(a, "commit", "-q", "--allow-empty", "-m", "more")
+    heads = [x.split() for x in R.update({"DRILL_ROOT": str(root)}).splitlines()]
+    assert [(x[0], x[2]) for x in heads] == [("drishti", "develop"), ("drishti-lake", "main")] and heads[0][3] == git(a, "rev-parse", "HEAD")
+
+
+def test_the_longest_unproven_leg_runs_first_and_a_producer_before_its_readers(tmp_path):
+    env = {"DRILL_EVIDENCE": str(tmp_path / "legs.tsv")}
+    host = __import__("socket").gethostname()
+    put(tmp_path / "legs.tsv", "".join(f"2027-01-0{d}\t{host}\t{leg}\tk\td\t0\t1\tl\tr\n" for leg, d in (("extras", 1), ("cleanroom", 3), ("app1", 2))))
+    assert R.order(["app1", "extras", "cleanroom"], env) == ["extras", "app1", "cleanroom"]
+    assert R.order(["upgrade", "cleanroom"], env) == ["cleanroom", "upgrade"]          # never proven, yet its producer is first
+
+
+def rolling_world(tmp_path):
+    """A copy of the kit with stand-in legs, one clone of a local origin, a site file and stand-ins for heavy.sh, systemctl and gate0."""
+    kit = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", kit / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    put(kit / "quick.py", "import sys\n")
+    ran, slots = tmp_path / "ran", tmp_path / "slots"
+    for leg in (*run_id.LEGS, *run_id.SIDE_LEGS):
+        more = 'mkdir -p "$DRILL_ROOM_DIR"\n' if leg == "cleanroom" else ""
+        head = "# makes: DRILL_ROOM_DIR\n" if leg == "cleanroom" else ': "$DRILL_ROOM_DIR"\n' if leg == "upgrade" else ""
+        put(kit / "drill" / "legs" / f"{leg}.sh", f'#!/usr/bin/env bash\n{head}{more}echo {leg} >> "{ran}"\n[ ! -e "{tmp_path}/red-{leg}" ]\n')
+    put(kit / "drill" / "gate0.py", f"import os, sys\nsys.exit(1 if os.path.exists({str(tmp_path / 'red-gate')!r}) and not print('gate0: FAIL row: why') else 0)\n")
+    src = clone_of_new_origin(tmp_path, tmp_path / "lanes" / "drill-t1" / "drishti")
+    put(tmp_path / "heavy" / "heavy.sh", f'#!/usr/bin/env bash\necho "${{@: -1}} $HEAVY_PRIORITY ${{HEAVY_DURING_DRILL:-unset}}" >> "{slots}"\nexec "$@"\n')
+    site = put(tmp_path / "site.env", f"DRILL_BENCH_ROOT={tmp_path}/b\nDRILL_LANES_ROOT={tmp_path}/lanes\nDRILL_PLATFORM_ROOT={tmp_path}/p\nDRISHTI_PYTHON={sys.executable}\n"
+                                      f"DRILL_APP1_HOME={tmp_path}/lanes/drill-t1/drishti-banking\nDRILL_APP2_HOME=/x/a2\nDRILL_APP2_ENGINE_BUILD=/x/t\nDRILL_API_VERSION=0.0.0\n"
+                                      "export HEAVY_DURING_DRILL=1\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DRILL_", "DRISHTI_", "HEAVY_", "ROLL_"))}
+    env.update(units_env(tmp_path), DRILL_SITE_ENV=str(site), TMPDIR=str(tmp_path), HOME=str(tmp_path), DRILL_STOP_FREE_GB="0", DRILL_START_MIN_FREE_GB="0", DRILL_CLEAN="0",
+               DRILL_JAVA_HOME=os.environ.get("DRILL_JAVA_HOME", "/usr/lib/jvm/java-25-openjdk-amd64"),
+               **{f"DRILL_LEG_FREE_GB_{x}": "0" for x in (*run_id.LEGS, *run_id.SIDE_LEGS)})
+    run = lambda **more: subprocess.run([sys.executable, "-B", str(kit / "drill" / "rolling.py"), "--release", "t1"], capture_output=True, text=True, env={**env, **more}, timeout=180)
+    return src, run, ran, slots, tmp_path / "b" / "rolling"
+
+
+def test_a_run_proves_the_stale_legs_one_slot_each_and_the_next_has_nothing_to_do(tmp_path):
+    src, run, ran, slots, folder = rolling_world(tmp_path)
+    r = run()
+    status = (folder / "status.txt").read_text()
+    assert r.returncode == 0 and "rolling proof: green" in status, r.stdout + r.stderr
+    legs = ran.read_text().split()
+    assert sorted(legs) == sorted((*run_id.LEGS, *run_id.SIDE_LEGS)) and legs.index("cleanroom") < legs.index("upgrade")
+    taken = [x.split() for x in slots.read_text().splitlines()]
+    assert {x[0] for x in taken} == set(run_id.LEGS) - {"extras"} and {(x[1], x[2]) for x in taken} == {("9", "unset")}
+    assert list(folder.glob("s15-rolling-*.md")) and len(status.splitlines()) <= 8
+    ran.unlink()
+    r = run()
+    assert r.returncode == 0 and not ran.exists() and "nothing run" in r.stdout and len((folder / "starts").read_text().splitlines()) == 1, r.stdout + r.stderr
+
+
+def test_it_starts_at_most_twice_a_day_not_before_its_date_and_not_on_a_busy_machine(tmp_path):
+    _, run, ran, _, folder = rolling_world(tmp_path)
+    assert run(ROLL_NOT_BEFORE="2999-01-01").returncode == 0 and not ran.exists()
+    put(tmp_path / "heavy" / "batch-hold", "")
+    r = run()
+    assert r.returncode == 0 and "not now: a batch hold" in r.stdout and not ran.exists()
+    (tmp_path / "heavy" / "batch-hold").unlink()
+    put(folder / "starts", f"{time.strftime('%F')} 00:01\n{time.strftime('%F')} 00:02\n")
+    assert run().returncode == 0 and not ran.exists()
+
+
+def test_a_red_gate_runs_no_leg_and_a_red_libs_stops_the_run(tmp_path):
+    _, run, ran, _, folder = rolling_world(tmp_path)
+    put(tmp_path / "red-gate", "")
+    r = run()
+    assert r.returncode == 1 and "gate0 RED" in (folder / "status.txt").read_text() and not ran.exists(), r.stdout + r.stderr
+    (tmp_path / "red-gate").unlink()
+    put(tmp_path / "red-libs", "")
+    r = run()
+    status = (folder / "status.txt").read_text()
+    assert r.returncode == 1 and "rolling proof: RED" in status and "red: libs" in status, r.stdout + r.stderr
+    after = ran.read_text().split()
+    assert after[-1] == "libs" and "framework" not in after

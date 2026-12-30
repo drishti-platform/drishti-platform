@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# systemd USER timer of drishti-rolling.service: asks every half hour. The script itself decides: not before ROLL_NOT_BEFORE, only on a free machine,
+# at most ROLL_MAX_PER_DAY starts a day.
+[Unit]
+Description=Drishti rolling proof, every half hour
+
+[Timer]
+OnCalendar=*:0/30
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

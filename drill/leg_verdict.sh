@@ -5,12 +5,12 @@
 # (drill/legkeys.py puts this file in every closure); the orchestration files hold no verdict.
 #   drill/leg_verdict.sh LEG START-MARK      prints the verdict; rc 1 on a finding in strict mode
 # Every skip in the logs the leg wrote is compared with the repository's tools/skips-known.txt (quick.py skips); an unknown skip, or one that says a file, pack or checkout is
-# missing, turns a green leg red (list in <DRILL_LOG_DIR>/skips-<leg>.txt). The framework, libs, homes and extras legs are advisory (the pristine world skips the Rupaka pages by
+# missing, turns a green leg red (list in <DRILL_LOG_DIR>/skips-<leg>.txt). The framework, libs, homes, extras, cleanroom and upgrade legs are advisory (the pristine world skips the Rupaka pages by
 # design, its ON leg runs them); DRILL_SKIPS=off|advisory|strict overrides every leg. A smoke run (DRILL_SMOKE=1) judges no skips.
 set -u
 leg=${1:?leg}; mark=${2:?start mark}; IDX="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"; mode=${DRILL_SKIPS:-}; logs=()
 [ "$mode" != off ] && [ "${DRILL_SMOKE:-0}" != 1 ] && [ -f "$IDX/quick.py" ] || exit 0
-[ -n "$mode" ] || case "$leg" in framework|libs|homes|extras) mode=advisory;; *) mode=strict;; esac
+[ -n "$mode" ] || case "$leg" in framework|libs|homes|extras|cleanroom|upgrade) mode=advisory;; *) mode=strict;; esac
 case "$leg" in
   rupaka) repo=$DRILL_RUPAKA_HOME;; app1) repo=$DRILL_APP1_HOME;; app2) repo=$DRILL_APP2_HOME;; *) repo=$DRILL_ROOT/drishti;;
 esac

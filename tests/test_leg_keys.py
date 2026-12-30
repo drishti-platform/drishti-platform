@@ -18,7 +18,7 @@ import stages  # noqa: E402
 
 REPOS = sorted({r for leg in stages.READS for r in stages.READS[leg]})
 #: parallel.sh's order of the legs (a producer must end before a leg that reads what it makes starts): wave by wave
-WAVES = (("wave0",), ("libs", "extras"), ("framework",), ("homes",), ("app2", "rupaka"), ("on", "p1b"), ("ai",), ("cluster",), ("app1",), ("stores",))
+WAVES = (("wave0",), ("libs", "extras", "cleanroom"), ("upgrade",), ("framework",), ("homes",), ("app2", "rupaka"), ("on", "p1b"), ("ai",), ("cluster",), ("app1",), ("stores",))
 
 
 def git(d, *a):
@@ -156,7 +156,8 @@ def test_a_change_moves_the_key_of_the_legs_that_read_it_and_of_the_legs_built_o
     before = keys(env)
     commit(root / repo, path)
     after = keys(env)
-    assert {x for x in L.ORDER if before[x][0] != after[x][0]} == moved
+    got, side = {x for x in L.ORDER if before[x][0] != after[x][0]}, {"cleanroom", "upgrade"}
+    assert got - side == moved - side and side <= got                      # the clean room builds every repository here; the upgrade proof builds on it
 
 
 def test_documents_move_the_key_not_the_doc_free_key_and_the_doc_free_key_chains_upstream(world):

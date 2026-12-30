@@ -31,7 +31,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import legkeys
-from run_id import LEGS, commits
+from run_id import LEGS, SIDE_LEGS, commits
 
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
@@ -61,10 +61,16 @@ READS = {
     "app1": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
 }
 
+#: the side legs (run_id.SIDE_LEGS): the clean room builds every repository from the zips; the upgrade proof reads that build (its upstream) and no tree of its own
+SIDE_READS = {
+    "cleanroom": {**_LIBS, **{r: ALL for r in ("drishti", "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample", "drishti-platform")}},
+    "upgrade": {},
+}
+
 
 def reads(leg: str) -> dict[str, tuple[str, ...]]:
     """READS plus the kit files of the leg's closure (drill/legkeys.py: found by reading the kit, never listed by hand)."""
-    return {**READS[leg], "drishti-platform": tuple(legkeys.closure(leg)[0])}
+    return {**{**READS, **SIDE_READS}[leg], "drishti-platform": tuple(legkeys.closure(leg)[0])}
 
 
 def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
@@ -217,7 +223,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     if red:
         raise SystemExit("the keys are computed at the final commits: check them out first")
     store, keys = legkeys.rows(env), {}
-    for leg in LEGS:
+    legs = (*LEGS, *env.get("DRILL_SIDE_LEGS", "").split())
+    for leg in legs:
         try:
             keys[leg] = legkeys.key_of(leg, env)
         except legkeys.KeyError_ as e:
@@ -234,7 +241,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     state = Path(env["DRILL_APP1_STATE"]) if env.get("DRILL_APP1_STATE") else None
     app1_line = legkeys.latest(store, "app1", keys["app1"][0]) if keys.get("app1") else None
     app1, app1_known, app1_left = app1_open(root, state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
-    for leg in LEGS:
+    for leg in legs:
         if leg == "stores" or not keys.get(leg):
             continue
         k, dockey = keys[leg][0], keys[leg][1]

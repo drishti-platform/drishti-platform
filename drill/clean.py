@@ -136,7 +136,7 @@ def other_release_paths(release: str) -> list[Path]:
         return []
     out = []
     for p in sorted(b.iterdir()):
-        m = re.match(r"^drill-(.+?)-(home-[a-z0-9]+|m2|state)$", p.name)
+        m = re.match(r"^drill-(.+?)-(home-[a-z0-9]+|m2|state|room)$", p.name)
         if m and m.group(1) != release:
             out.append(p)
     return out

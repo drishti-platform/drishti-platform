@@ -386,6 +386,12 @@ def chain_dry(c) -> list[tuple[str, bool, str]]:
     return [("chain: legs parse, one Elements version", rc == 0, "dry run ok" if rc == 0 else tail(out))]
 
 
+def side_legs(c) -> list[tuple[str, bool, str]]:
+    """What the clean room and the upgrade proof need, by their own check (drill/room.py)."""
+    import room
+    return room.check(c.env)
+
+
 def cut_list(c) -> list[tuple[str, bool, str]]:
     f = Path(c.heads or c.env.get("DRILL_CUT_SHAS") or "/nonexistent")
     if not f.is_file():
@@ -446,7 +452,7 @@ def jar_gate(c) -> list[tuple[str, bool, str]]:
 
 
 TREE = {"line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
-DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality}
+DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:

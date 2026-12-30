@@ -30,7 +30,7 @@ from pathlib import Path
 import legkeys
 import socket
 import testlog
-from run_id import LEGS
+from run_id import LEGS, SIDE_LEGS
 
 SLOW_TEST_S = 60
 BUDGETS = Path(__file__).with_name("budgets.tsv")
@@ -217,7 +217,7 @@ def sec_store(store: Path | None, release: str, shas: list[dict], logs: Path, ho
     keys = {s["leg"]: s["key"] for s in shas if s.get("leg") and s.get("key")}          # sorted by end: a leg's last run in this folder
     here = str(logs.resolve())
     keyed = []
-    for leg in [x for x in ("wave0", *LEGS) if x in keys]:
+    for leg in [x for x in ("wave0", *LEGS, *SIDE_LEGS) if x in keys]:
         k, line = keys[leg], legkeys.latest(rows, leg, keys[leg])
         said = "not in the store" if not line else "green" if line["rc"] == "0" else "UNSTABLE (green earlier, red since)" if legkeys.unstable(rows, leg, k) else "red"
         where = "-" if not line else ("this run" if line["run"].partition(" ")[2].startswith(here) else "run " + line["run"])

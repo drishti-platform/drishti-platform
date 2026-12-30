@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+# Drishti platform. Proprietary: see LICENSE.
+#
+# systemd USER unit: one rolling proof (drill/rolling.py). NOT installed by anything: drill/rolling/README.md. Its name matches none of the drill unit names
+# heavy.sh holds lane jobs back for: lanes never wait for it.
+[Unit]
+Description=Drishti rolling proof (develop heads: gate0, stale legs by key, evidence)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/drishti-rolling/rolling.env
+# EDIT: the index clone inside the rolling drill root (it moves with develop like every other clone there)
+ExecStart=/usr/bin/python3 -B %h/drishti-roll/drill/drishti-platform/drill/rolling.py --release s15roll
+# the owner's installation is closed by the kernel ("-": no error where there is none)
+InaccessiblePaths=-%h/IdeaProjects/drishti-platform
+Nice=10
+TimeoutStartSec=14h

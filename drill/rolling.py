@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+"""The rolling proof (release process R6): runs by itself on develop's heads, so that at code-complete most keys are already green.
+
+    DRILL_SITE_ENV=<the rolling root's site file> python3 drill/rolling.py --release s15roll
+
+One run: the clones of ITS OWN drill root go to the heads on origin; gate0; the legs without a green line for their key (drill/legkeys.py plan), the longest
+unproven first, a producer before its readers, ONE at a time; the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it.
+
+It starts only when the machine is free for ROLL_IDLE_MIN minutes: no drill or rehearsal unit, no batch hold, no heavy slot held, no ticket queued; it asks again
+before every leg and gives way. A leg that takes no heavy slot itself runs under one (heavy.sh, lowest priority, so it also waits for a drill); a leg that takes its
+own (extras, cleanroom, upgrade) is not wrapped. It never sets HEAVY_DURING_DRILL for a slot it takes.
+It never touches a lane or another release: every clone of its root must be a clone of its own (no linked worktree) without changed files, and its bench scratch
+must hold no other release's copies (chain.sh deletes those). It starts at most ROLL_MAX_PER_DAY times a day; a run with nothing to do is not a start.
+
+Settings (environment): ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
+else main), ROLL_M2_SEED (a third-party Maven folder: wave0 runs again when Tools or Rachana moved), ROLL_WHEELS. Files under <DRILL_BENCH_ROOT>/rolling: lock,
+starts, status.txt, heads.txt, gate0.txt, s15-rolling-<date>.md. rc 0 = nothing red (also: nothing to do, or not now). Standard library only."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import clean  # noqa: E402
+import legkeys  # noqa: E402
+import run_id  # noqa: E402
+
+SELF_SLOT = ("extras", "cleanroom", "upgrade")       # these take their own heavy slot
+LEGS = (*run_id.LEGS, *run_id.SIDE_LEGS)
+UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"       # as heavy.sh
+#: minutes a leg's slot lasts: above its kill time in chain.sh
+SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}
+
+
+class Stop(Exception):
+    pass
+
+
+def heavy_home(env: dict) -> Path:
+    return Path(env.get("HEAVY_HOME") or Path(env.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "drishti-lanes")
+
+
+def busy(env: dict) -> str:
+    """Why the machine is not free now, or ''."""
+    home = heavy_home(env)
+    if (home / "batch-hold").exists():
+        return "a batch hold"
+    r = subprocess.run(["systemctl", "--user", "list-units", "--state=active", "--plain", "--no-legend", *(env.get("DRILL_UNITS") or UNITS).split()],
+                       capture_output=True, text=True, timeout=30, env=env)
+    if r.stdout.strip():
+        return f"a drill runs ({r.stdout.split()[0]})"
+    held = []
+    for f in sorted((home / "locks").glob("heavy-*.lock")):
+        with f.open("a") as h:
+            try:
+                fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                held.append(f.stem)
+    if len(held) > int(env.get("ROLL_MAX_HELD", "0")):
+        return f"held: {', '.join(held)}"
+    for t in (home / "queue").glob("*-*-*"):
+        if Path("/proc", t.name.rsplit("-", 1)[-1]).exists():
+            return "a heavy job waits for a slot"
+    return ""
+
+
+def idle(env: dict) -> str:
+    """Free for ROLL_IDLE_MIN minutes: '' or why not."""
+    until = time.monotonic() + 60 * float(env.get("ROLL_IDLE_MIN", "10"))
+    while True:
+        why = busy(env)
+        if why or time.monotonic() >= until:
+            return why
+        time.sleep(min(30, max(0.1, until - time.monotonic())))
+
+
+def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=600)
+
+
+def clones(root: Path) -> list[Path]:
+    return [d for d in sorted(root.iterdir()) if (d / ".git").exists() and not d.is_symlink()] if root.is_dir() else []
+
+
+def guard(env: dict) -> None:
+    """Nothing of a lane or of another release is in reach."""
+    root = Path(env["DRILL_ROOT"])
+    found = clones(root)
+    if not found:
+        raise Stop(f"{root} holds no clone (drill/rolling/README.md)")
+    for d in found:
+        if not (d / ".git").is_dir():
+            raise Stop(f"{d} is a linked worktree: the rolling proof takes clones of its own only")
+        if git(d, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+            raise Stop(f"{d} holds changed files: not touched")
+    was = os.environ.get("DRILL_BENCH_ROOT")
+    os.environ["DRILL_BENCH_ROOT"] = env["DRILL_BENCH_ROOT"]
+    try:
+        others = clean.other_release_paths(env["DRILL_RELEASE"])
+    finally:
+        os.environ.pop("DRILL_BENCH_ROOT") if was is None else os.environ.__setitem__("DRILL_BENCH_ROOT", was)
+    if others:
+        raise Stop(f"DRILL_BENCH_ROOT {env['DRILL_BENCH_ROOT']} holds another release's copies ({others[0].name}): the chain would delete them; give the rolling proof a scratch of its own")
+
+
+def update(env: dict) -> str:
+    """Every clone to its branch's head on origin, detached. Returns the lines of heads.txt (folder repository branch commit)."""
+    wanted = dict(b.split("=", 1) for b in env.get("ROLL_BRANCHES", "").split())
+    lines = []
+    for d in clones(Path(env["DRILL_ROOT"])):
+        r = git(d, "fetch", "-q", "--prune", "origin")
+        if r.returncode:
+            raise Stop(f"{d.name}: fetch failed: {r.stderr.strip()[-160:]}")
+        names = [wanted[d.name]] if d.name in wanted else ["develop", "main"]
+        branch = next((b for b in names if git(d, "rev-parse", "-q", "--verify", f"refs/remotes/origin/{b}").returncode == 0), None)
+        if not branch:
+            raise Stop(f"{d.name}: origin has no branch {' or '.join(names)}")
+        r = git(d, "checkout", "-q", "--detach", f"refs/remotes/origin/{branch}")
+        if r.returncode:
+            raise Stop(f"{d.name}: checkout of origin/{branch} failed: {r.stderr.strip()[-160:]}")
+        lines.append(f"{d.name} {d.name} {branch} {git(d, 'rev-parse', 'HEAD').stdout.strip()}")
+    return "\n".join(lines) + "\n"
+
+
+def drop_kept(env: dict) -> None:
+    """The heads moved: engine images and hot files of the build before are not read again (only in this proof's own folders)."""
+    own = [Path(env[n]) for n in ("DRILL_ROOT", "DRILL_STATE", "DRILL_FW_HOME_RUPAKA", "DRILL_FW_HOME_APP1", "DRILL_FW_HOME_APP2", "DRILL_FW_HOME_PROOF") if env.get(n)]
+    for f in run_id.kept(own):
+        Path(f).unlink(missing_ok=True)
+
+
+def order(stale: list[str], env: dict) -> list[str]:
+    """The longest unproven first (never proven before all), but a producer before the legs that read what it makes."""
+    last = {r["leg"]: r["time"] for r in legkeys.rows(env)}
+    todo, out = sorted(stale, key=lambda leg: (last.get(leg, ""), legkeys.ORDER.index(leg))), []
+
+    def put(leg):
+        if leg not in out:
+            for p in legkeys.upstream(leg):
+                if p in todo:
+                    put(p)
+            out.append(leg)
+
+    for leg in todo:
+        put(leg)
+    return out
+
+
+def own_slot(raw: dict) -> dict:
+    return {k: v for k, v in raw.items() if k not in ("HEAVY_DURING_DRILL", "HEAVY_SLOT_HELD", "HEAVY_SLOT")}
+
+
+def leg_command(leg: str, release: str, env: dict, raw: dict) -> tuple[list[str], dict]:
+    """``env`` is the legs' environment (read from), ``raw`` the run's own, which the child gets: chain.sh sources drill.env itself, and a second sourcing over a
+    loaded environment would repeat MAVEN_OPTS and PYTHONPATH, so its keys would match no other run's."""
+    chain = ["bash", str(HERE / "chain.sh"), "--release", release, "--keep-going", "--only", leg]
+    child = own_slot(raw)
+    if leg in SELF_SLOT:
+        return chain, child
+    return [str(heavy_home(env) / "heavy.sh"), *chain], {**child, "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": f"{SLOT_MIN.get(leg, 180)}m"}
+
+
+def wave0(env: dict, raw: dict, release: str, heads: Path) -> None:
+    seed = env.get("ROLL_M2_SEED")
+    if not seed:
+        raise Stop("wave0 must run (Tools or Rachana moved) and ROLL_M2_SEED is not set")
+    m2, bench = Path(env["DRISHTI_LOCAL_MAVEN_REPO"]), Path(env["DRILL_BENCH_ROOT"])
+    if bench.resolve() not in m2.resolve().parents:
+        raise Stop(f"the Maven repository {m2} is not inside {bench}: not removed")
+    shutil.rmtree(m2, ignore_errors=True)        # wave0 refuses a repository that holds our libraries already
+    cmd = [str(heavy_home(env) / "heavy.sh"), env["DRISHTI_PYTHON"], str(HERE / "wave0.py"), "--release", release, "--shas", str(heads),
+           "--from", env["DRILL_ROOT"], "--m2-seed", seed, "--gate-later", *(["--wheels", env["ROLL_WHEELS"]] if env.get("ROLL_WHEELS") else [])]
+    if subprocess.run(cmd, env={**own_slot(raw), "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": "40m"}).returncode:
+        raise Stop("wave0 is red")
+
+
+def starts_today(folder: Path) -> int:
+    f, today = folder / "starts", time.strftime("%F")
+    return sum(1 for x in f.read_text(encoding="utf-8").splitlines() if x.startswith(today)) if f.is_file() else 0
+
+
+def status(folder: Path, verdict: str, lines: list[str]) -> None:
+    text = "\n".join([f"{time.strftime('%F %T')} rolling proof: {verdict}", *lines]) + "\n"
+    (folder / "status.txt").write_text(text, encoding="utf-8")
+    print(text, end="", flush=True)
+
+
+def proof(release: str, env: dict, raw: dict, folder: Path) -> int:
+    root = Path(env["DRILL_ROOT"])
+    guard(env)
+    why = idle(env)
+    if why:
+        print(f"rolling: not now: {why}")
+        return 0
+    before = (folder / "heads.txt").read_text(encoding="utf-8") if (folder / "heads.txt").is_file() else ""
+    heads = update(env)
+    (folder / "heads.txt").write_text(heads, encoding="utf-8")
+    if heads != before:
+        drop_kept(env)
+    legkeys.reset()
+    env["DRILL_TOOLS_PRINT"] = "\n".join(legkeys.tools(env))
+    try:
+        stale = legkeys.plan(list(LEGS), env)
+        need0 = False
+    except legkeys.KeyError_ as e:
+        if "wave0" not in str(e):
+            raise Stop(f"no plan: {e}") from e
+        need0, stale = True, []
+    if not need0 and not stale:
+        status(folder, "all legs green for their keys, nothing run", [])
+        return 0
+    with (folder / "starts").open("a", encoding="utf-8") as f:
+        f.write(time.strftime("%F %H:%M") + "\n")
+    if need0:
+        wave0(env, raw, release, folder / "heads.txt")
+        legkeys.reset()
+        stale = legkeys.plan(list(LEGS), env)
+    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt")], env=raw, capture_output=True, text=True, timeout=1800)
+    (folder / "gate0.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
+    if r.returncode:
+        red = [x for x in r.stdout.splitlines() if x.startswith("gate0: FAIL")]
+        status(folder, f"gate0 RED, no leg run ({len(red)} line(s), {folder / 'gate0.txt'})", red[:8])
+        return 1
+    logs = Path(env["DRILL_BENCH_ROOT"]) / "logs" / release / "drill"
+    ran, red, left, gave = [], [], order(stale, env), ""
+    while left:
+        leg = left.pop(0)
+        gave = busy(env)
+        if gave:
+            left.insert(0, leg)
+            break
+        cmd, child = leg_command(leg, release, env, raw)
+        child.update(DRILL_LOG_DIR=str(logs / "roll"), DRILL_NO_INDEXER_MASK="1")
+        status(folder, f"running {leg}", [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'}", f"waiting: {' '.join(left) or 'none'}"])
+        (ran if subprocess.run(cmd, env=child).returncode == 0 else red).append(leg)
+        if red[-1:] == [leg] and leg in ("libs", "homes"):
+            break
+    out = folder / f"s15-rolling-{time.strftime('%F')}.md"
+    ev = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "evidence.py"), "--logs", str(logs), "--root", str(root), "--store", str(legkeys.store(env)),
+                         "--release", release, "--out", str(out)], env=raw, capture_output=True, text=True, timeout=600)
+    verdict = "RED" if red else f"gave way ({gave})" if gave else "green"
+    status(folder, verdict, [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'} (logs {logs / 'roll'})",
+                             f"not run: {' '.join(left) or 'none'}", f"evidence: {out if ev.returncode == 0 else 'not written: ' + ev.stderr.strip()[-160:]}"])
+    return 1 if red else 0
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--release", required=True, help="the label of the rolling folders, e.g. s15roll")
+    a = ap.parse_args(argv)
+    try:
+        env = legkeys.load_env(a.release, dict(os.environ))
+    except legkeys.KeyError_ as e:
+        print(f"rolling: {e}", file=sys.stderr)
+        return 3
+    if time.strftime("%F") < env.get("ROLL_NOT_BEFORE", ""):
+        return 0
+    folder = Path(env["DRILL_BENCH_ROOT"]) / "rolling"
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("rolling: a run is going on")
+            return 0
+        if starts_today(folder) >= int(env.get("ROLL_MAX_PER_DAY", "2")):
+            return 0
+        try:
+            return proof(a.release, env, dict(os.environ), folder)
+        except (Stop, legkeys.KeyError_, OSError, KeyError, subprocess.TimeoutExpired) as e:
+            status(folder, f"STOPPED: {e}", [])
+            return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

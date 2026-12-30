@@ -1,0 +1,24 @@
+# The rolling proof: install
+
+Nothing here is installed by any tool. `drill/rolling.py` says what one run does.
+
+1. A scratch folder and a drill root of its own (never a lane, never an installation): `~/drishti-roll/bench` and `~/drishti-roll/drill`.
+   Clone every repository of `platform.yaml` into the drill root with `git clone` (never `git worktree add`); the platform engines go to
+   `drishti-engines`, with the link `drishti-platform-engines` beside it. Place the two pinned wheels in `drill/drishti/lib/wheels`.
+2. In the scratch folder, link what `drill.env` expects there: the pinned overlay (`i9b-pyoverlay`), `minio`, and, for the side legs,
+   `release.ini` (from `release/release.example.ini`) and `stack-snapshot` (made with `drill/stack_snapshot.sh`).
+3. Write the site file: `python3 drill/gate0.py --write-site ~/drishti-roll/site.env --bench-root ... --lanes-root ~/drishti-roll --platform-root ... --python ...`
+   and check that its `DRILL_ROOT` and Maven repository are those of step 1.
+4. `~/.config/drishti-rolling/rolling.env`, one `NAME=value` a line, absolute paths:
+
+       DRILL_SITE_ENV=/.../drishti-roll/site.env
+       DRILL_EVIDENCE=/.../the machine's evidence store (the drill's: <bench>/evidence/legs.tsv)
+       DRILL_ROOM_RELEASE=s15
+       ROLL_NOT_BEFORE=2027-01-01
+       ROLL_M2_SEED=/.../a third-party Maven repository
+
+5. Edit the path marked EDIT in `drishti-rolling.service`, copy it and the timer to `~/.config/systemd/user/`, then
+   `systemctl --user daemon-reload` and `systemctl --user enable --now drishti-rolling.timer`.
+6. Try it by hand once: `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
+
+Remove: `systemctl --user disable --now drishti-rolling.timer` and delete the two files.

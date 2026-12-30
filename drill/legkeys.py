@@ -44,10 +44,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent
 sys.path.insert(0, str(HERE))
-from run_id import LEGS  # noqa: E402
+from run_id import LEGS, SIDE_LEGS  # noqa: E402
 
 FORMAT = "legkeys-format 1"          # a change of the key lines changes this line, and so every key
-ORDER = ("wave0", *LEGS)             # producers come before the legs that read what they make
+ORDER = ("wave0", *LEGS, *SIDE_LEGS)  # producers come before the legs that read what they make
 FIXED_SH = ("drill/legs/lib.sh", "drill/drill.env", "drill/leg_verdict.sh", "quick.py")
 FIXED_PY = ("drill/drill.env",)
 SETTINGS = "drill/drill.env"         # names settings; its references are no use of an artefact
@@ -60,6 +60,7 @@ PLACE = (
     "DRILL_COUNTED", "DRILL_NO_INDEXER_MASK", "DRILL_PREFLIGHT", "DRILL_CLEAN", "DRILL_UNITS", "DRILL_SIDE_*", "DRILL_LOADAVG", "DRILL_APP1_LOAD_WAITS",
     "DRILL_TOOLS_PRINT", "DRILL_FW_LIB", "DRILL_RUPAKA_DMOD", "DRISHTI_LANE_EVIDENCE_DIR", "HEAVY_*", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOME", "XDG_*",
     "UV_CACHE_DIR", "PLAYWRIGHT_BROWSERS_PATH", "DRILL_MAX_THREADS", "DRILL_JVM_LIMIT", "DRILL_TOOLS_LIMIT", "DRILL_PORT_LOCK_WAIT", "TERM", "LANG", "LC_*",
+    "DRILL_ROOM_DIR", "DRILL_ROOM_RELEASE", "DRILL_RELEASE_INI", "DRILL_LIST_*", "DRILL_STACK_SNAPSHOT",   # the side legs: folders and branch names; the commits are keyed by their trees, the snapshot by its ID (# input:)
     "USER", "LOGNAME", "SHELL", "DISPLAY", "DBUS_*", "SSH_*", "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_*", "MANAGERPID",
 )
 #: drill.env names that are keyed on purpose (reviewed with PLACE)
@@ -89,7 +90,7 @@ PY_IMPORT = re.compile(r"^\s*(?:from\s+([A-Za-z_]\w*)\s+import|import\s+([A-Za-z
 PY_WITHNAME = re.compile(rf'with_name\(\s*["\']([A-Za-z0-9_.-]+\.{KIT_EXT})["\']')
 PY_HERE = re.compile(r'HERE\s*/\s*"([^"]+)"((?:\s*/\s*"[^"]+")*)')
 PY_NAME = re.compile(r'(?:environ(?:\.get)?\(?\s*\[?|getenv\(\s*|\benv(?:\.get\(|\[)\s*)["\']([A-Z][A-Z0-9_]*)["\']')
-HEADER = re.compile(r"^#\s*(makes|state):\s*(.*)$", re.M)
+HEADER = re.compile(r"^#\s*(makes|state|input):\s*(.*)$", re.M)
 
 
 class KeyError_(Exception):
@@ -307,7 +308,7 @@ def repo_lines(leg: str, env: dict) -> tuple[list[str], list[str]]:
     import stages                                     # here only: stages imports this module
     root = Path(env.get("DRILL_ROOT", "/nonexistent"))
     out, free = [], []
-    for r, paths in sorted(stages.READS.get(leg, {}).items()):
+    for r, paths in sorted((stages.READS.get(leg) or stages.SIDE_READS.get(leg, {})).items()):
         k = (str(root), r, paths)
         if k not in _REPO:
             repo = root / r
@@ -360,7 +361,11 @@ def key_of(leg: str, env: dict | None = None) -> tuple[str, str, list[str], str]
     repo, free = repo_lines(leg, env)
     kit = [f"kit {f} {blob(KIT / f)}" for f in files if (KIT / f).is_file()] + [f"kit-unresolved {m}" for m in missing]
     ups = [(p, key_of(p, env)) for p in upstream(leg)]
-    common = [FORMAT, f"leg {leg}", *kit, *env_lines(leg, env), *tools(env)]
+    inputs = []                                  # a folder outside the repositories whose ID file says what it holds (# input: VAR)
+    for v in header(leg, "input"):
+        f = Path(env.get(v) or "/nonexistent") / "ID"
+        inputs.append(f"input {v} {f.read_text(encoding='utf-8').strip() if f.is_file() else '<none>'}")
+    common = [FORMAT, f"leg {leg}", *kit, *env_lines(leg, env), *tools(env), *inputs]
     lines = [*common, *repo, *(f"up {p} {k[0]}" for p, k in ups)]
     flines = [*common, *free, *(f"up-docfree {p} {k[1]}" for p, k in ups)]
     slines = [x for x in lines if not x.startswith("up ") and not any(x.startswith(f"env {n}") and x[4 + len(n)] in "= " for n in RELAX)]

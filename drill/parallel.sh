@@ -6,6 +6,7 @@
 # --resume: only the legs of drill/legkeys.py plan run: a leg whose key (a hash of exactly what it reads) has a green line in the evidence store, from any run, is not repeated;
 #   after a fix only the legs whose key moved run, in the usual waves (and a producer whose artefact a leg to run lacks). In the same log folder the preflight accepts the engine
 #   images and hot files this run wrote itself (after a fix chain.sh refuses those of before it); a new folder starts a new run. rc 0 = every leg green for its current key.
+# From minute 0, beside every wave: the clean room, then the upgrade proof (drill/legs/cleanroom.sh, upgrade.sh).
 # wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 alone (its load guard refuses above the core count) -> stores alone.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""; RESUME="";
@@ -19,6 +20,8 @@ set -a; . "${DRILL_SITE_ENV:?DRILL_SITE_ENV is not set}" || exit 3; set +a
 BASE=${DRILL_LOG_DIR:-$DRILL_BENCH_ROOT/logs/$REL/drill}; SUB=${SMOKE:+/smoke}; mkdir -p "$BASE"
 grp() { local g=$1 nomask=$2; shift 2      # grp GROUP NOMASK(""|1) chain-arguments
   DRILL_LOG_DIR="$BASE/$g" DRILL_NO_INDEXER_MASK=${nomask:-${DRILL_NO_INDEXER_MASK:-}} bash "$HERE/chain.sh" --release "$REL" --keep-going $SMOKE "$@" 8>&- & wait $!; }      # in the background: a signal to this script is served at once, not after the leg
+# the side legs (release process R1): from minute 0, beside the waves; each takes its own heavy slot. A run with stand-in legs names them itself (DRILL_SIDE_LEGS)
+SIDE="cleanroom upgrade"; [ "${DRILL_PREFLIGHT:-1}" != 0 ] || SIDE=${DRILL_SIDE_LEGS:-}; [ -z "$SMOKE" ] || SIDE=""
 # a leg of a run that goes on runs only without a green line; homes also when a leg still to run lacks its home copy
 todo() { [ -z "$RESUME" ] || [[ " $TODO " == *" $1 "* ]]; }
 TODO=""; tree() { local c; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do tree "$c"; done; }
@@ -30,7 +33,8 @@ green_here() { { [ -n "$RESUME" ] && [[ " $TODO " != *" $2 "* ]]; } || [ "$(last
 finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE"/*"$SUB"/chain.journal.tsv 2>/dev/null | sort > "$out"
   if [ -n "$SMOKE" ]; then awk -F'\t' '{rc[$2]=$4} END {m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; exit bad}' "$out"
-  else python3 "$HERE/legkeys.py" --load "$REL" verdict; fi; local rc=$?      # every leg green for its CURRENT key (the store, any run of this host)
+  else python3 "$HERE/legkeys.py" --load "$REL" verdict; fi; local rc=$?
+  [ -z "$SIDE" ] || python3 "$HERE/legkeys.py" --load "$REL" verdict $SIDE || rc=1      # every leg green for its CURRENT key (the store, any run of this host)
   # the one side part a leg used to hold: without a green run that counts the drill is not green
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || [ -f "$BASE/jar-gate.ok" ] || { echo "== RED or not run: the jar gate ($BASE/jar-gate.out)"; rc=1; }
@@ -54,7 +58,8 @@ if [ -z "$SMOKE" ]; then
   elif [ -z "$RESUME" ] && { [ -f "$BASE/run.json" ] || compgen -G "$BASE/*/chain.journal.tsv" >/dev/null; }; then echo "parallel: $BASE holds a run already: --resume, or move the folder away" >&2; exit 4; fi
   # one tool fingerprint for every group of this run; the legs to run on a resume: those whose key has no green line
   DRILL_TOOLS_PRINT=$(python3 "$HERE/legkeys.py" --load "$REL" tools) || { echo "== parallel: NOT STARTED (no tool fingerprint)"; exit 4; }; export DRILL_TOOLS_PRINT
-  if [ -n "$RESUME" ]; then TODO=$(python3 "$HERE/legkeys.py" --load "$REL" plan) || { echo "== parallel: NOT STARTED (--resume: no plan, drill/legkeys.py plan)"; exit 4; }; echo "== parallel: still to run: ${TODO:-nothing}"; fi
+  if [ -n "$RESUME" ]; then TODO=$(python3 "$HERE/legkeys.py" --load "$REL" plan) || { echo "== parallel: NOT STARTED (--resume: no plan, drill/legkeys.py plan)"; exit 4; }; [ -z "$SIDE" ] || TODO="$TODO $(python3 "$HERE/legkeys.py" --load "$REL" plan $SIDE)" || { echo "== parallel: NOT STARTED (--resume: no plan of the side legs)"; exit 4; }
+    echo "== parallel: still to run: ${TODO:-nothing}"; fi
 fi
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/gate0.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${GOON:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (gate0)"; exit 4; }
 # the start's free space was judged by the preflight; what the drill itself uses must not refuse its own later legs: from here each leg is judged by its need (chain.sh need_gb)
@@ -66,6 +71,8 @@ if [ -z "$SMOKE" ]; then
 fi
 [ -n "$GOON" ] || : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
+room_legs() { local l; for l in $SIDE; do todo "$l" || continue; grp room 1 --only "$l"; green_here room "$l" || break; done; }
+[ -z "$SIDE" ] || { ( room_legs ) > "$BASE/room.out" 2>&1 & }      # finish waits for it
 px=""; ! todo extras || { ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!; }
 ! todo libs || grp spine "" --only libs > "$BASE/spine.out" 2>&1
 green_here spine libs || { echo "== libs red: nothing later runs"; finish; }

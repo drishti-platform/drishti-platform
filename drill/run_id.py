@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 
 LEGS = ("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1", "stores")
+#: run from minute 0 beside the waves (release process R1), each by itself (chain.sh --only): the clean room, then the upgrade proof on its build
+SIDE_LEGS = ("cleanroom", "upgrade")
 #: GB a green leg leaves until the end of the run (i11 and the i12 smoke), and what app1 and stores take while they run alone, one after the other
 LEAVES = {"libs": 5, "extras": 3, "framework": 15, "homes": 15, "rupaka": 3, "app2": 5, "on": 2, "p1b": 1, "ai": 1, "cluster": 5}
 PEAK = {"app1": 20, "stores": 35}

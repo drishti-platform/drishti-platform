@@ -16,6 +16,8 @@
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
+#   cleanroom  the release rehearsal and clean room on the drill's commits      upgrade   the upgrade proof on the clean room's build   (both only with --only:
+#              parallel.sh starts them at minute 0, one after the other)
 # Every leg runs on the one JDK 25 of drill.env (DRILL_JAVA_HOME).
 # RuntimeMaxSec stands above the sum of the kill times on the longest path (10 h 40): the unit must never end a leg that its own limit still allows.
 # A leg that runs longer than its kill time (minutes, table kill_min; DRILL_KILL_MIN_<leg> overrides, 0 = none) is stopped like one under the disk floor (TERM to its own tree): rc 124.
@@ -41,7 +43,7 @@
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)
+LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras cleanroom upgrade)
 HARD_STOP=" libs homes "
 SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
 usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -67,7 +69,7 @@ set +a
 mkdir -p "$DRILL_LOG_DIR" "$DRILL_STATE" "${TMPDIR:=$DRILL_BENCH_ROOT/tmp}"; export TMPDIR
 JOURNAL=$DRILL_LOG_DIR/chain.journal.tsv; IDX="$(cd "$HERE/.." && pwd -P)"
 keyof() { python3 "$HERE/legkeys.py" key "$1"; }
-enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; *) true;; esac; }
+enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; cleanroom|upgrade) [ "$ONLY" = "$1" ];; *) true;; esac; }
 
 problems=0
 for leg in "${LEGS[@]}"; do
@@ -101,11 +103,11 @@ f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; *) echo 0;; esac; }
+  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; cleanroom) echo 200;; upgrade) echo 60;; *) echo 0;; esac; }
 # free GB a leg must find at its start: DRILL_STOP_FREE_GB plus what it takes while it runs (i11 and the i12 smoke: framework 15, homes 15, app1 20, stores five lakes one after the other, the rest under 10)
 need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
   [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in framework|homes) echo $((floor + 20));; app1) echo $((floor + 25));; stores) echo $((floor + 35));; *) echo $((floor + 12));; esac; }
+  case "$1" in framework|homes) echo $((floor + 20));; app1) echo $((floor + 25));; stores) echo $((floor + 35));; cleanroom) echo $((floor + 30));; *) echo $((floor + 12));; esac; }
 # the desktop indexer stays masked for the whole chain and is restored at the end
 # (DRILL_NO_INDEXER_MASK=1: leave the desktop alone, for tests of the chain itself; every systemctl call is time-limited)
 sc() { timeout 20 systemctl --user "$@" >/dev/null 2>&1; }
