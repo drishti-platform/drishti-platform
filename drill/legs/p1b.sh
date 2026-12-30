@@ -11,7 +11,7 @@ LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 say INFO "home $H jar $(sha256sum lib/drishti-server-*-exec.jar | cut -c1-16) lake $LAKE"
 chk setup python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H" --data-dir "$DD"
 ports_free $P $C || exit 1
-DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port $P --console-port $C >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "start rc $?"; RED=1; python3 tools/drishti.py --settings "$E/dev.ini" stop all --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1; }
+DRISHTI_MODULES_HOME="$H/modules" DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port $P --console-port $C >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "start rc $?"; RED=1; python3 tools/drishti.py --settings "$E/dev.ini" stop all --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1; }
 wait_up "$S/actuator/health" 240 || { say FAIL "server did not answer"; RED=1; }
 mint; export DRISHTI_USER=drishti-dev-admin
 cli() { python3 tools/drishti.py --settings "$E/dev.ini" "$@" --server "$S"; }

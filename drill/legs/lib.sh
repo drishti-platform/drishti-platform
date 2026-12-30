@@ -22,7 +22,7 @@ ports_free() { local p pids; for p in "$@"; do pids=$(ss -ltnpH "( sport = :$p )
 start_one() { local H=$1 E=$2 DD=$3 P=$4 C=$5; shift 5; ports_free "$P" "$C" || return 1; rm -rf "$E" "$DD"; mkdir -p "$E" "$DD"; export DRISHTI_ENVS=$E; ( cd "$H" || exit 2
   LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
   python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H" --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "setup"; exit 1; }
-  DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port "$P" --console-port "$C" "$@" >> "$PL/$LEG.transcript" 2>&1 ) || { stop_one "$H" "$E" "$DD"; return 1; }
+  DRISHTI_MODULES_HOME="$H/modules" DRISHTI_DELTA_ROOT="$LAKE" python3 tools/drishti.py --settings "$E/dev.ini" start all --demo --background --home "$H" --data-dir "$DD" --server-port "$P" --console-port "$C" "$@" >> "$PL/$LEG.transcript" 2>&1 ) || { stop_one "$H" "$E" "$DD"; return 1; }
   wait_up "http://127.0.0.1:$P/actuator/health" 240 || { stop_one "$H" "$E" "$DD"; return 1; }; }
 stop_one() { ( cd "$1" && DRISHTI_ENVS=$2 python3 tools/drishti.py --settings "$2/dev.ini" stop all --data-dir "$3" >> "$PL/$LEG.transcript" 2>&1 ); }
 errors() { cat "$1"/logs/*.log 2>/dev/null | grep -c " ERROR "; }

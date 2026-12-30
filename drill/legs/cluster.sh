@@ -17,7 +17,7 @@ LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 mkdir -p "$DD/delta"; cp -a "$LAKE" "$DD/delta/demo"; say INFO "demo lake copied from $LAKE"
 for n in drishti-main drishti-b drishti-c; do mkdir -p "$DD/stack/nodes/$n/data/delta" && cp -a "$LAKE" "$DD/stack/nodes/$n/data/delta/demo" && say INFO "lake on node $n"; done
 chk setup python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H"
-( flock -x 9; python3 tools/drishti.py --settings "$E/dev.ini" start cluster --cluster "$SD/stack.yaml" "${PORTS[@]}" >> "$PL/$LEG.transcript" 2>&1 ) 9> "${DRILL_PORT_LOCK:-$HOME/.cache/drishti-lanes/drill-ports.lock}" || { say FAIL "start cluster rc $?"; RED=1; }
+( flock -x 9; DRISHTI_MODULES_HOME="$H/modules" python3 tools/drishti.py --settings "$E/dev.ini" start cluster --cluster "$SD/stack.yaml" "${PORTS[@]}" >> "$PL/$LEG.transcript" 2>&1 ) 9> "${DRILL_PORT_LOCK:-$HOME/.cache/drishti-lanes/drill-ports.lock}" || { say FAIL "start cluster rc $?"; RED=1; }
 for p in 18950 18951 18952; do wait_up "http://127.0.0.1:$p/actuator/health" 240 && say OK "node $p answers" || { say FAIL "node $p does not answer"; RED=1; }; done
 wait_up "http://127.0.0.1:17950/readyz" 120 && say OK "console answers" || { say FAIL "console 17950 does not answer"; RED=1; }
 python3 tools/drishti.py --settings "$E/dev.ini" status --cluster "$SD/stack.yaml" "${PORTS[@]}" >> "$PL/$LEG.transcript" 2>&1
