@@ -16,7 +16,7 @@
 6. Static   drill/static_gate.py: every generated file current, every static rule green, on these clones, with --jar (default: the server jar the checkout in --from
             has built, whose file .build.json beside the jar must name the commit, a clean tree and this jar: wave 0 stops before anything is made when it does not).
             Red here = do not start the drill. Logs in DRILL_STATE/static-gate/logs.
-            --gate-later: a drill in stages starts before its server jar is built. The gate is then OWED, and the command that runs it is printed.
+            --gate-later: a drill in stages starts before its server jar is built. The gate then runs after the framework leg (drill/parallel.sh); the command to run it by hand is printed.
 
 --compile-libs: then leg libs as far as compiling every library, no test run: the proof that the seed and the versions fit. Give it a release name of its own (its Maven
 repository then holds our libraries already, which step 2 refuses in the real one). The Maven builds are heavy: run the command in a slot of drill/heavy.sh.
@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         print("wave 0 is made. The check of what the legs need:", flush=True)
         rc = pf.main(["--release", a.release])
         if a.gate_later:
-            print(f"static gate OWED: python3 {HERE / 'static_gate.py'} --root {root} --work {Path(env['DRILL_STATE']) / 'static-gate'} --jar <the server jar built from {shas['drishti'][:12]}>")
+            print(f"static gate later, after the framework leg (parallel.sh runs it); by hand: python3 {HERE / 'static_gate.py'} --root {root} --work {Path(env['DRILL_STATE']) / 'static-gate'} --jar <the server jar built from {shas['drishti'][:12]}>")
         else:
             rc = static_gate(env, jar) or rc
         return (compile_libs(env) or rc) if a.compile_libs else rc

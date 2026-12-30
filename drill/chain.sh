@@ -23,6 +23,7 @@
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
 # --smoke        every leg, ONE test per part (each leg's own DRILL_SMOKE branch; a part that ran no test is red): implies --keep-going and --with-extras; journal and logs go to <DRILL_LOG_DIR>/smoke
 #                (the release journal is not touched); a quick proof that the chain, its environment and every leg still work (the B2 batch, the rehearsal's first look)
+# Through parallel.sh a DRILL_FW_MODE is refused (gate0: no relaxing override); a run by hand of this script has no gate: run drill/gate0.py first.
 # --resume       a leg whose last journal line has rc 0 on the SAME sha set is skipped, unless a leg before it ran again in this run
 # --from/--to/--only   run a range of legs;  --dry   check the environment, the leg files and the order, run nothing
 # Disk guard (owner 2026-12-15, the last drill consumed the whole disk): the chain refuses to START under DRILL_START_MIN_FREE_GB (default 100) and stops a leg (TERM to its own
@@ -41,7 +42,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras)
 HARD_STOP=" libs homes "
 SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
-usage() { sed -n '4,29p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) REL=${2:?--release needs a name (i11)}; shift;; --release=*) REL=${1#*=};;

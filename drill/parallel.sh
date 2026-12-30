@@ -31,6 +31,7 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; print "== sha sets on the journal: " n; exit bad}' "$out"; local rc=$?
   # the one side part a leg used to hold: without a green run that counts the drill is not green
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
+  [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || [ -f "$BASE/jar-gate.ok" ] || { echo "== RED or not run: the jar gate ($BASE/jar-gate.out)"; rc=1; }
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
   python3 "$HERE/../evidence_check.py" "$BASE" > "$BASE/../evidence-check.txt" 2>&1 || { echo "== EVIDENCE: $(tail -1 "$BASE/../evidence-check.txt") (list: $BASE/../evidence-check.txt; delete those files, the legs' results stand)"; rc=1; }
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
@@ -58,7 +59,11 @@ px=""; ! todo extras || { ( grp extras 1 --with-extras --only extras ) > "$BASE/
 ! todo libs || grp spine "" --only libs > "$BASE/spine.out" 2>&1
 [ "$(last_rc spine libs)" = 0 ] || { echo "== libs red: nothing later runs"; finish; }
 [ -z "$px" ] || wait "$px"   # extras ends before the framework starts: its GenUI suite holds a heavy slot and the framework preflight refuses a sibling heavy job
-if todo framework; then grp spine "" --from framework --to homes >> "$BASE/spine.out" 2>&1
+# the jar gate: what gate0 left "not judged (no jar)" is judged with the framework leg's jar, beside homes; red or not run = the unit is red (finish)
+jar_gate() { [ -z "$SMOKE" ] && [ "${DRILL_PREFLIGHT:-1}" != 0 ] && [ ! -f "$BASE/jar-gate.ok" ] && [ "$(last_rc spine framework)" = 0 ] || return 0
+  ( python3 "$HERE/gate0.py" --release "$REL" --only jar --jar "$ROOT_OF/drishti/lib/drishti-server-exec.jar" > "$BASE/jar-gate.out" 2>&1 && touch "$BASE/jar-gate.ok" ) 8>&- 9>&- & pj=$!; }
+pj=""; [ -z "$RESUME" ] || todo framework || jar_gate
+if todo framework; then grp spine "" --only framework >> "$BASE/spine.out" 2>&1; jar_gate; grp spine "" --only homes >> "$BASE/spine.out" 2>&1
 elif todo homes || ! homes_there; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
 [ "$(last_rc spine homes)" = 0 ] || { echo "== homes red: no home copies, wave 2 not run"; finish; }
 pa2=""; ! todo app2 || { ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!; }
