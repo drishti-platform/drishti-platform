@@ -18,7 +18,8 @@ import stages  # noqa: E402
 
 REPOS = sorted({r for leg in stages.READS for r in stages.READS[leg]})
 #: parallel.sh's order of the legs (a producer must end before a leg that reads what it makes starts): wave by wave
-WAVES = (("wave0",), ("libs", "extras", "cleanroom"), ("upgrade",), ("framework",), ("homes",), ("app2", "rupaka", "stores"), ("on", "p1b"), ("ai",), ("cluster",), ("app1",))
+WAVES = (("wave0",), ("libs", "extras", "cleanroom"), ("upgrade", "events"), ("framework",), ("homes",), ("app2", "rupaka", "stores", "modules"), ("on", "p1b"),
+         ("ai", "containment"), ("cluster",), ("app1",))
 
 
 def git(d, *a):
@@ -145,11 +146,11 @@ def test_keys_are_stable_and_name_every_part(world):
 
 @pytest.mark.parametrize("repo, path, moved", [
     ("drishti-genui-sample", "a.py", {"extras"}),
-    ("drishti-banking", "testdata/market-risk/x.gz", {"libs", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "app1", "stores"}),
+    ("drishti-banking", "testdata/market-risk/x.gz", {"libs", "events", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "modules", "containment", "app1", "stores"}),
     ("drishti-banking", "modules/banking/java/A.java", {"rupaka", "app1", "on"}),
     ("drishti-genomics", "a.java", {"app2"}),
     ("drishti-tools", "a.java", set(L.ORDER)),
-    ("drishti", "kernel/A.java", set(L.ORDER) - {"wave0", "libs", "extras"}),
+    ("drishti", "kernel/A.java", set(L.ORDER) - {"wave0", "libs", "extras", "events"}),
 ])
 def test_a_change_moves_the_key_of_the_legs_that_read_it_and_of_the_legs_built_on_them(world, repo, path, moved):
     root, env = world

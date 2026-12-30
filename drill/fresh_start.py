@@ -140,7 +140,7 @@ def company_mirror(seed: Path, home: Path) -> None:
 
 
 def remove_tree(path: Path) -> None:
-    """platform_lib.remove_tree, copied: this file runs alone inside its sandbox (a copy in the sandbox's home, no index beside it). A module's engine code
+    """drill/clean.py remove_tree, copied: this file runs alone inside its sandbox (a copy in the sandbox's home, no index beside it). A module's engine code
     cache may be sealed (folders 555, files 444): every folder is made writable first, then the tree goes; a link is removed, never followed."""
     if path.is_symlink() or path.is_file():
         path.unlink()

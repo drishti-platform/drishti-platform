@@ -7,8 +7,9 @@
 #   after a fix only the legs whose key moved run, in the usual waves (and a producer whose artefact a leg to run lacks). In the same log folder the preflight accepts the engine
 #   images and hot files this run wrote itself (after a fix chain.sh refuses those of before it); a new folder starts a new run. rc 0 = every leg green for its current key.
 # From minute 0, beside every wave: the clean room, then the upgrade proof (drill/legs/cleanroom.sh, upgrade.sh).
-# wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: stores | app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (after on, the proof legs
-# and app2; its load guard waits while the load is above the core count). stores needs the framework leg alone (its checkout and jar, ports 18900 up): it is a wave 2 leg (R7).
+# wave 1: libs (beside it: extras) -> framework (after extras ended; beside it: events) -> homes;  wave 2: stores | app2 | modules | rupaka -> (on | p1b -> ai -> cluster)
+# -> containment once on has ended -> app1 (after on, containment, the proof legs and app2; its load guard waits while the load is above the core count). stores needs the
+# framework leg alone (its checkout and jar, ports 18900 up): it is a wave 2 leg (R7). Two browser legs never run at once: containment after on, app1 after containment.
 # Slots (owner 12-30): the clean room counts as one, so the chain has 2 until the side legs ended (the upgrade copy counts too), then 3: stores starts only then.
 # That is a rule about the legs of this script (chain legs take no heavy slot). drill/heavy.sh still caps its own jobs at 2 for as long as a drill unit runs, after the
 # clean room too: a third heavy.sh job waits. Pending: the cap changes after the timing run (not before).
@@ -36,7 +37,7 @@ trap 'trap - INT TERM; echo "== parallel: stopped: ending its legs; go on with -
 last_rc() { awk -F'\t' -v l="$2" '$2==l {rc=$4} END {print rc}' "$BASE/$1$SUB/chain.journal.tsv" 2>/dev/null; }
 green_here() { { [ -n "$RESUME" ] && [[ " $TODO " != *" $2 "* ]]; } || [ "$(last_rc "$1" "$2")" = 0 ]; }      # GROUP LEG: green in this run, or not to run (green for its key)
 finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BASE/chain.journal${SMOKE:+.smoke}.tsv"; cat "$BASE"/*"$SUB"/chain.journal.tsv 2>/dev/null | sort > "$out"
-  if [ -n "$SMOKE" ]; then awk -F'\t' '{rc[$2]=$4} END {m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras",L," ")
+  if [ -n "$SMOKE" ]; then awk -F'\t' '{rc[$2]=$4} END {m=split("libs framework homes p1b rupaka on app1 stores app2 ai cluster extras events modules containment",L," ")
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; exit bad}' "$out"
   else python3 "$HERE/legkeys.py" --load "$REL" verdict; fi; local rc=$?
   [ -z "$SIDE" ] || python3 "$HERE/legkeys.py" --load "$REL" verdict $SIDE || rc=1      # every leg green for its CURRENT key (the store, any run of this host)
@@ -84,6 +85,7 @@ side_ended() { while [ -n "$pside" ] && [ ! -e "$BASE/room.done" ] && kill -0 "$
 px=""; ! todo extras || { ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!; }
 ! todo libs || grp spine "" --only libs > "$BASE/spine.out" 2>&1
 green_here spine libs || { echo "== libs red: nothing later runs"; finish; }
+pev=""; ! todo events || { ( grp events 1 --only events ) > "$BASE/events.out" 2>&1 & pev=$!; }      # the events server: its own repository and the libraries' Maven repository
 [ -z "$px" ] || wait "$px"   # extras ends before the framework starts: its GenUI suite holds a heavy slot and the framework preflight refuses a sibling heavy job
 # the jar gate: what gate0 left "not judged (no jar)" is judged with the framework leg's jar, beside homes; red or not run = the unit is red (finish)
 jar_gate() { [ -z "$SMOKE" ] && [ "${DRILL_PREFLIGHT:-1}" != 0 ] && [ ! -f "$BASE/jar-gate.ok" ] && green_here spine framework || return 0
@@ -94,6 +96,7 @@ elif todo homes; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
 green_here spine homes || { echo "== homes red: no home copies, wave 2 not run"; finish; }
 pst=""; ! todo stores || { ( side_ended; grp stores 1 --only stores ) > "$BASE/stores.out" 2>&1 & pst=$!; }   # the whole stack on every store (a server and containers of its own)
 pa2=""; ! todo app2 || { ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!; }
+pmo=""; ! todo modules || { ( grp modules 1 --only modules ) > "$BASE/modules.out" 2>&1 & pmo=$!; }   # the catalogue on the proof home (its conformance under a heavy slot)
 ! todo rupaka || grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 pon=""; ! todo on || { ( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!; }
 # p1b, ai and cluster have ONE kill time together, the drill plan's 30 minutes; inside it p1b and ai keep their own 10, so a hang in one leaves time for the next
@@ -103,7 +106,10 @@ proof_legs() { local all=${DRILL_KILL_MIN_proof:-30} l left own v end; end=$(( $
     [ "$own" != 0 ] && [ "$own" -lt "$left" ] || own=$left
     export "DRILL_KILL_MIN_$l=$own"; grp proof 1 --only "$l"; done; }
 ( proof_legs ) > "$BASE/proof.out" 2>&1 & ppr=$!
-wait $pon "$ppr" $pa2   # app1 after the legs of the Rupaka and proof homes and app2; beside stores, its load guard holds it while the machine is loaded
+[ -z "$pon" ] || wait "$pon"      # containment is a browser leg: it starts once on has ended, and app1 (browser tests too) waits for it
+pct=""; ! todo containment || { ( grp containment 1 --only containment ) > "$BASE/containment.out" 2>&1 & pct=$!; }
+wait "$ppr" $pa2 $pct   # app1 after the legs of the Rupaka and proof homes, app2 and containment; beside stores, its load guard holds it while the machine is loaded
 ! todo app1 || grp apps "" --only app1 >> "$BASE/apps.out" 2>&1
 [ -z "$pst" ] || wait "$pst"
+[ -z "$pev$pmo" ] || wait $pev $pmo      # never a bare wait: the heartbeat is a child too
 finish

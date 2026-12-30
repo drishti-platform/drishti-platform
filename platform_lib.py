@@ -6,9 +6,6 @@ from __future__ import annotations
 import re
 import hashlib
 import io
-import os
-import shutil
-import stat
 import subprocess
 import sys
 import tarfile
@@ -19,23 +16,10 @@ HERE = Path(__file__).resolve().parent
 
 
 def remove_tree(path: Path | str) -> None:
-    """Removes a folder that may hold read-only parts (an engine's sealed code cache: folders 555, files 444; the SDK's and Maven's trees): every folder is
-    made writable first (chmod -R u+w on folders is enough to unlink read-only files), then the tree goes. A link is removed, never followed; an absent path
-    is no error. The one removal of the kit's own work folders (fresh start, rehearsal, clean room, after-publish, clean.py, the rolling proof, hooks)."""
-    p = Path(path)
-    if p.is_symlink() or p.is_file():
-        p.unlink()
-        return
-    if not p.exists():
-        return
-    for dp, dn, _ in os.walk(p, followlinks=False):
-        for d in (dp, *(os.path.join(dp, n) for n in dn)):
-            if not os.path.islink(d):
-                try:
-                    os.chmod(d, os.stat(d).st_mode | stat.S_IRWXU)
-                except OSError:
-                    pass
-    shutil.rmtree(p)
+    """drill/clean.py remove_tree (its home: the drill folder runs on its own): a folder with read-only parts made writable first, then removed."""
+    sys.path.insert(0, str(HERE / "drill"))
+    import clean
+    clean.remove_tree(path)
 
 
 class PlatformError(Exception):

@@ -95,9 +95,9 @@ def test_green_on_the_final_commits(lab, capsys):
     ("drishti-banking", "modules/banking/java/A.java", {"rupaka", "app1", "on"}),          # on reads Rupaka's .dmod, which Banking's checkout went into
     ("drishti-banking", "testdata/market-risk/x.gz", set(stages.LEGS) - {"extras"}),       # every leg after libs reads its jars
     ("drishti-rupaka", "tools/app.py", {"rupaka", "on", "app1"}),
-    ("drishti-rupaka", "console-plugin/rupaka/routes/a.py", set(stages.LEGS) - {"libs", "extras"}),
+    ("drishti-rupaka", "console-plugin/rupaka/routes/a.py", set(stages.LEGS) - {"libs", "extras", "events"}),
     ("drishti-genui-sample", "a.py", {"extras"}),
-    ("drishti", "kernel/A.java", set(stages.LEGS) - {"libs", "extras"}),
+    ("drishti", "kernel/A.java", set(stages.LEGS) - {"libs", "extras", "events"}),      # events reads its own repository and the libraries
     ("drishti-rachana", "a.java", set(stages.LEGS)),
     ("drishti-genomics", "README.md", {"app2"}),
 ])

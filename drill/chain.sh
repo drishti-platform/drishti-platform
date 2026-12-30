@@ -16,6 +16,8 @@
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
 #   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
+#   events     Drishti Events verify   modules   the module kit and conformance on the proof home   containment   the containment suite, 3 browsers
+#              (these three as extras: --with-extras or --only; parallel.sh starts them in their waves)
 #   cleanroom  the release rehearsal and clean room on the drill's commits      upgrade   the upgrade proof on the clean room's build   (both only with --only:
 #              parallel.sh starts them at minute 0, one after the other)
 # Every leg runs on the one JDK 25 of drill.env (DRILL_JAVA_HOME).
@@ -43,7 +45,7 @@
 # drill/drill.env (or DRILL_ENV_FILE); both under `set -a`. Command line > environment > file > default.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras cleanroom upgrade)
+LEGS=(libs framework homes p1b rupaka on app1 stores app2 ai cluster extras events modules containment cleanroom upgrade)
 HARD_STOP=" libs homes "
 SMOKE=0; KEEP=0; RESUME=0; DRY=0; FROM=""; TO=""; ONLY=""; EXTRAS=0; REL="${DRILL_RELEASE:-}"
 usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -69,7 +71,7 @@ set +a
 mkdir -p "$DRILL_LOG_DIR" "$DRILL_STATE" "${TMPDIR:=$DRILL_BENCH_ROOT/tmp}"; export TMPDIR
 JOURNAL=$DRILL_LOG_DIR/chain.journal.tsv; IDX="$(cd "$HERE/.." && pwd -P)"
 keyof() { python3 "$HERE/legkeys.py" key "$1"; }
-enabled() { case "$1" in extras) [ "$EXTRAS" = 1 ] || [ "$ONLY" = extras ];; cleanroom|upgrade) [ "$ONLY" = "$1" ];; *) true;; esac; }
+enabled() { case "$1" in extras|events|modules|containment) [ "$EXTRAS" = 1 ] || [ "$ONLY" = "$1" ];; cleanroom|upgrade) [ "$ONLY" = "$1" ];; *) true;; esac; }      # parallel.sh starts the last five by --only
 
 problems=0
 for leg in "${LEGS[@]}"; do
@@ -103,7 +105,7 @@ f=$(free_gb); echo "$(date '+%F %T') chain start free=${f}GB" >> "$DRILL_LOG_DIR
 kill_tree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done; kill -TERM "$1" 2>/dev/null; }   # the leg's own PIDs, children first
 # the kill times of the drill plan, in minutes (a leg that hangs must not hold the unit to its RuntimeMaxSec)
 kill_min() { local v="DRILL_KILL_MIN_$1"; [ -z "${!v:-}" ] || { echo "${!v}"; return; }
-  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; cleanroom) echo 200;; upgrade) echo 90;; *) echo 0;; esac; }
+  case "$1" in libs) echo 50;; extras) echo 100;; framework) echo 130;; homes) echo 15;; rupaka) echo 20;; app2) echo 30;; on) echo 45;; p1b|ai) echo 10;; cluster) echo 30;; app1) echo 150;; stores) echo 180;; cleanroom) echo 200;; upgrade) echo 90;; events) echo 20;; modules) echo 60;; containment) echo 45;; *) echo 0;; esac; }
 # free GB a leg must find at its start: DRILL_STOP_FREE_GB plus what it takes while it runs (i11 and the i12 smoke: framework 15, homes 15, app1 20, stores five lakes one after the other, the rest under 10)
 need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
   [ -z "${!v:-}" ] || { echo "${!v}"; return; }
@@ -127,6 +129,7 @@ refused() { local leg=$1 rc=$2 key=$3; printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%
   [ "$SMOKE" = 1 ] || [ "$key" = - ] || python3 "$HERE/legkeys.py" record "$leg" "$key" "$rc" 0 "$DRILL_LOG_DIR/leg-$leg.log" "$REL $DRILL_LOG_DIR"; FAIL=1
   { [ "$KEEP" = 1 ] && [[ "$HARD_STOP" != *" $leg "* ]]; } || { echo "== leg $leg: the chain stops"; exit 1; }; }
 echo "== chain start $(date '+%F %T') release $REL keep-going=$KEEP resume=$RESUME${TODO:+ to run: $TODO}"
+python3 "$HERE/clones_lock.py" note "$DRILL_ROOT" "$REL"      # DRILL_ROOT says it holds the drill clones; a leg holds its lock shared (drill/clones_lock.py)
 for i in "${!LEGS[@]}"; do
   leg=${LEGS[$i]}; { [ "$i" -ge "$LO" ] && [ "$i" -le "$HI" ] && enabled "$leg"; } || continue
   if [ "$RESUME" = 1 ] && [[ " $TODO " != *" $leg "* ]]; then echo "== leg $leg skipped (green for its key in the evidence store)"; continue; fi
@@ -145,6 +148,9 @@ for i in "${!LEGS[@]}"; do
     echo "== leg $leg NOT run: ${f} GB free, it needs $n GB (make room, then --only $leg)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"
     echo "$(date '+%F %T') leg $leg refused free=${f}GB needs=${n}GB" >> "$DRILL_LOG_DIR/disk.log"; refused "$leg" 28 "$KEY"; continue
   fi
+  # a release that reads these clones as its sources (or the rolling proof moving them) holds the lock alone: no leg starts under it
+  exec 7>> "$DRILL_ROOT/DRILL-CLONES.txt"
+  if ! flock -s -n 7; then exec 7>&-; echo "== leg $leg NOT run: a release reads the drill clones in $DRILL_ROOT now (it holds DRILL-CLONES.txt): --only $leg once it ended" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"; refused "$leg" 3 "$KEY"; continue; fi
   mask_idx
   # its own stamps go before its first write (a producer stopped half way proves nothing); a state folder of other inputs starts empty
   [ "$SMOKE" = 1 ] || python3 "$HERE/legkeys.py" begin "$leg" "$KEY" || { refused "$leg" 3 "$KEY"; continue; }
@@ -162,7 +168,7 @@ for i in "${!LEGS[@]}"; do
       if [ "$g" -lt "${DRILL_STOP_FREE_GB:-40}" ]; then : > "$stopf"; echo "== DISK GUARD: ${g} GB free is under ${DRILL_STOP_FREE_GB:-40} GB: stopping leg $leg (pid $lpid)" | tee -a "$DRILL_LOG_DIR/leg-$leg.log"; kill_tree "$lpid"; break; fi
     done ) & wd=$!
   wait "$lpid"; rc=$?
-  pkill -P "$wd" 2>/dev/null; kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; trap - INT TERM
+  pkill -P "$wd" 2>/dev/null; kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; trap - INT TERM; exec 7>&-      # the clones are free again (a process the leg left behind keeps them held)
   [ -e "$stopf" ] && { rc=28; rm -f "$stopf"; }
   [ -e "$latef" ] && { rc=124; rm -f "$latef"; }
   echo "$(date '+%F %T') leg $leg end rc=$rc free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"

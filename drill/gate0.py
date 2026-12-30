@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -561,9 +562,32 @@ def release_pages(c) -> list[tuple[str, bool, str]]:
     return rows
 
 
+def module_certificates(c) -> list[tuple[str, bool, str]]:
+    """Every kit certificate the catalogue ships (drishti-modules modules/*/engines/*.certificate.json) names the host's engine API: its "api" is the engine
+    API contract of the drishti-api checkout (java/pom.xml engine.api.contract.version). A certificate of another contract is refused when the module loads."""
+    name, mods, pom = "module certificates", c.root / "drishti-modules", c.root / "drishti-api" / "java" / "pom.xml"
+    if not (mods / "catalogue.yaml").is_file() or not pom.is_file():
+        return [(name, False, f"no drishti-modules or drishti-api checkout in {c.root}")]
+    m = re.search(r"<engine\.api\.contract\.version>\s*([^<\s]+)\s*<", pom.read_text(encoding="utf-8"))
+    if not m:
+        return [(name, False, f"{pom} names no engine.api.contract.version")]
+    certs, bad = sorted(mods.glob("modules/*/engines/*.certificate.json")), []
+    for f in certs:
+        try:
+            api = json.loads(f.read_text(encoding="utf-8")).get("api")
+        except ValueError as e:
+            api = f"unreadable ({e})"
+        if api != m.group(1):
+            bad.append(f"{f.parent.parent.name}/{f.name}: {api}")
+    if not certs:
+        return [(name, False, "the catalogue ships no certificate (modules/*/engines/*.certificate.json): the layout moved?")]
+    return [(name, not bad, f"{len(certs)} certificate(s) on the engine API {m.group(1)}" if not bad else
+             f"not on the engine API {m.group(1)}: {'; '.join(bad[:4])} (drishti-modules tools/recertify.py --home <the release's home>)")]
+
+
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
 DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
-         "release-pages": release_pages}
+         "release-pages": release_pages, "module-certificates": module_certificates}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:

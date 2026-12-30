@@ -18,6 +18,23 @@ from pathlib import Path
 from . import settings as st
 
 
+def guard_sources(s, command: str):
+    """The sources setting may be the drill clones (DRILL-CLONES.txt in DRILL_ROOT, or links into it): the command says so, refuses to run while a drill leg
+    runs, and holds them to its end (drill/clones_lock.py). Returns the held lock, or None for clones of the release's own."""
+    if not s.sources:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drill"))
+    import clones_lock
+    root = clones_lock.drill_root_of(Path(s.sources))
+    if root is None:
+        return None
+    print(f"sources: {s.sources} are the drill clones in {root} ({root / clones_lock.NAME})")
+    try:
+        return clones_lock.hold(root, f"release {command}")
+    except clones_lock.Busy as e:
+        raise st.ReleaseError(str(e)) from None
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["lists", "plan", "dry-run", "publish", "after-publish", "rehearse"])
@@ -42,6 +59,7 @@ def main(argv=None) -> int:
         for k in ("sources", "work", "m2_seed", "py313", "journal", "index"):
             if getattr(s, k):
                 setattr(s, k, str(Path(getattr(s, k)).expanduser()))
+        held = guard_sources(s, a.command)      # kept open to the end of the command: no drill leg starts on the clones it reads or moves  # noqa: F841
         from . import steps
         if a.command == "lists":
             shas, cut = steps.make_lists(s, a.release, dict(b.split("=", 1) for b in a.branch), a.default_branch, a.index_branch)

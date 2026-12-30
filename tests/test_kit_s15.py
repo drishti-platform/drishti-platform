@@ -2,7 +2,9 @@
 # Drishti platform. Proprietary: see LICENSE.
 """The release kit's must-haves before the first rehearsal: a publication that goes on after the index was tagged (K1), a draft GitHub lists late (K2).
 Local git repositories and a fake GitHub only: nothing leaves the machine."""
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -144,10 +146,11 @@ def test_k3_every_clean_up_of_the_kit_removes_a_sealed_cache(tmp_path, monkeypat
 
 
 def test_k3_no_clean_up_of_the_kit_removes_a_tree_without_making_it_writable():
-    for f in ("release/rehearse.py", "release/after_publish.py", "drill/room.py", "drill/clean.py", "drill/rolling.py", "drill/hooks.py"):
+    for f in ("release/rehearse.py", "release/after_publish.py", "drill/room.py", "drill/rolling.py", "drill/hooks.py", "platform_lib.py"):
         assert "shutil.rmtree(" not in (ROOT / f).read_text(encoding="utf-8"), f
-    fs = (ROOT / "drill" / "fresh_start.py").read_text(encoding="utf-8")
-    assert fs.count("shutil.rmtree(") == 1 and "def remove_tree" in fs                   # its own copy: it runs alone in its sandbox
+    for f in ("drill/clean.py", "drill/fresh_start.py"):                                  # the one removal, and its copy in the file that runs alone in its sandbox
+        text = (ROOT / f).read_text(encoding="utf-8")
+        assert text.count("shutil.rmtree(") == 1 and "def remove_tree" in text, f
     text = (ROOT / "drill" / "release-i12.sh").read_text(encoding="utf-8")
     assert 'chmod -R u+w "$OUT"; rm -rf "$OUT"' in text
 
@@ -340,3 +343,160 @@ def test_k4_gate0_names_a_stale_index_page_and_renders_the_organisation_page_for
     assert rows == {"index pages current": False, "organisation page": True}
     rows = {n: (ok, why) for n, ok, why in gate0.release_pages(types.SimpleNamespace(root=ix.parent, release="r9"))}
     assert not rows["organisation page"][0] and "no release row r9" in rows["organisation page"][1]
+
+
+# ----------------------------------------------------------------------------------------------------------- K5, K6: the homes leg
+def lib_sh(tmp_path: Path, script: str) -> subprocess.CompletedProcess:
+    """drill/legs/lib.sh sourced as a leg sources it, then the script."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(tmp_path / "t"), "DRILL_BENCH_ROOT": str(tmp_path / "b"), "DRILL_ROOT": str(tmp_path / "root"),
+           "DRILL_LOG_DIR": str(tmp_path / "logs"), "DRILL_STATE": str(tmp_path / "state")}
+    return subprocess.run(["bash", "-c", f'. "{ROOT}/drill/legs/lib.sh"; {script}'], capture_output=True, text=True, env=env)
+
+
+def test_k5_a_home_has_the_tags_of_its_checkout(tmp_path):
+    w = tmp_path / "root" / "drishti"
+    w.mkdir(parents=True)
+    sh("git", "init", "-q", str(w))
+    (w / "a.txt").write_text("a")
+    sh(*G, "-C", str(w), "add", "-A")
+    sh(*G, "-C", str(w), "commit", "-q", "-m", "a")
+    sh(*G, "-C", str(w), "tag", "-a", "v2.9.11.i_2_3", "-m", "old release")
+    sh(*G, "-C", str(w), "commit", "-q", "--allow-empty", "-m", "b")
+    sha = sh("git", "-C", str(w), "rev-parse", "HEAD")
+    home = tmp_path / "home1"
+    home.mkdir()
+    (home / "a.txt").write_text("a")
+    r = lib_sh(tmp_path, f'home_git "{home}" "{w}" {sha}')
+    assert r.returncode == 0, r.stderr
+    assert sh("git", "-C", str(home), "tag", "-l") == "v2.9.11.i_2_3" and sh("git", "-C", str(home), "describe", "--tags", "--abbrev=0") == "v2.9.11.i_2_3"
+    assert not (home / ".git" / "objects" / "pack").exists() or not any((home / ".git" / "objects" / "pack").iterdir())      # refs only: the objects are borrowed
+
+
+def test_k6_the_api_javadoc_survives_the_sdk_build_of_the_homes_leg(tmp_path):
+    w = tmp_path / "root" / "drishti"
+    doc = w / "java" / "drishti-api" / "target" / "reports" / "apidocs"
+    doc.mkdir(parents=True)
+    (doc / "index.html").write_text("<html>api</html>")
+    (w / "data" / "x" / "target" / "reports" / "apidocs").mkdir(parents=True)                # the data folder is no module
+    r = lib_sh(tmp_path, f'keep_apidocs "$ST/k" && rm -rf "{w}/java/drishti-api/target" && put_apidocs "$ST/k"')       # the clean of the sdk build in between
+    assert r.returncode == 0, r.stderr
+    assert (doc / "index.html").read_text() == "<html>api</html>" and not (tmp_path / "state" / "k").exists()
+    text = (ROOT / "drill" / "legs" / "homes.sh").read_text(encoding="utf-8")
+    assert text.index('keep_apidocs "$ST/homes-apidocs"') < text.index("build sdk --framework") < text.index('put_apidocs "$ST/homes-apidocs"') < text.index("rsync -a")
+
+
+# ----------------------------------------------------------------------------------------------------------- K7: the legs modules, events and containment
+def test_k7_the_new_legs_are_legs_everywhere_the_kit_counts_them():
+    sys.path.insert(0, str(ROOT / "drill"))
+    import run_id
+    import stages
+    chain = (ROOT / "drill" / "chain.sh").read_text(encoding="utf-8")
+    par = (ROOT / "drill" / "parallel.sh").read_text(encoding="utf-8")
+    budgets = (ROOT / "drill" / "budgets.tsv").read_text(encoding="utf-8")
+    order = re.search(r"^LEGS=\((.*)\)", chain, re.M).group(1).split()
+    for leg in ("events", "modules", "containment"):
+        f = ROOT / "drill" / "legs" / f"{leg}.sh"
+        assert os.access(f, os.X_OK) and subprocess.run(["bash", "-n", str(f)]).returncode == 0, leg
+        assert leg in run_id.LEGS and leg in stages.READS and leg in order and f"leg\t{leg}\t" in budgets, leg
+        assert f"grp {leg} 1 --only {leg}" in par, leg
+    assert stages.READS["events"] == {"drishti-events": stages.ALL} and "drishti-modules" in stages.READS["modules"]
+    # one browser leg at a time: containment once on has ended, app1 after containment; events beside the framework leg (after libs)
+    assert par.index('wait "$pon"') < par.index("grp containment") < par.index('wait "$ppr" $pa2 $pct') < par.index("--only app1")
+    assert par.index("green_here spine libs") < par.index("grp events") < par.index("--only framework")
+    assert "run_containment.py --target \"sandbox:" in (ROOT / "drill" / "legs" / "containment.sh").read_text(encoding="utf-8")
+    assert "tools/conformance.py" in (ROOT / "drill" / "legs" / "modules.sh").read_text(encoding="utf-8")
+
+
+def test_k7_gate0_holds_every_module_certificate_to_the_hosts_engine_api(tmp_path):
+    sys.path.insert(0, str(ROOT / "drill"))
+    import types
+    import gate0
+    (tmp_path / "drishti-api" / "java").mkdir(parents=True)
+    (tmp_path / "drishti-api" / "java" / "pom.xml").write_text("<p><engine.api.contract.version>0.1.12</engine.api.contract.version></p>\n")
+    mods = tmp_path / "drishti-modules"
+    (mods / "modules" / "risk" / "engines").mkdir(parents=True)
+    (mods / "catalogue.yaml").write_text("modules: [risk]\n")
+    cert = mods / "modules" / "risk" / "engines" / "var.certificate.json"
+    cert.write_text('{"api": "0.1.12", "tck": "1.2.0"}')
+    c = types.SimpleNamespace(root=tmp_path)
+    assert gate0.module_certificates(c) == [("module certificates", True, "1 certificate(s) on the engine API 0.1.12")]
+    cert.write_text('{"api": "0.1.11", "tck": "1.2.0"}')
+    (name, ok, why), = gate0.module_certificates(c)
+    assert not ok and "risk/var.certificate.json: 0.1.11" in why and "recertify" in why
+    assert "module-certificates" in gate0.DRILL
+
+
+# ----------------------------------------------------------------------------------------------------------- K8: a release never reads clones a leg runs on
+def drill_clones(tmp_path: Path) -> tuple[Path, Path]:
+    """DRILL_ROOT with one clone and its note, and a release sources folder of links into it."""
+    sys.path.insert(0, str(ROOT / "drill"))
+    import clones_lock
+    root = tmp_path / "lanes" / "drill-t1"
+    (root / "drishti").mkdir(parents=True)
+    clones_lock.note(root, "t1")
+    src = tmp_path / "sources"
+    src.mkdir()
+    (src / "drishti").symlink_to(root / "drishti")
+    return root, src
+
+
+def test_k8_a_release_says_its_sources_are_the_drill_clones_and_refuses_while_a_leg_holds_them(tmp_path, capsys):
+    import fcntl
+    from release import cli
+    root, src = drill_clones(tmp_path)
+    assert "drill clones of release t1" in (root / "DRILL-CLONES.txt").read_text()
+    leg = (root / "DRILL-CLONES.txt").open("a")                          # what chain.sh holds while a leg runs
+    fcntl.flock(leg, fcntl.LOCK_SH)
+    try:
+        rc = cli.main(["plan", "--release", "t1", "--shas", str(tmp_path / "none.txt"), "--sources", str(src), "--work", str(tmp_path / "w")])
+    finally:
+        leg.close()
+    out = capsys.readouterr()
+    assert rc == 1 and f"are the drill clones in {root}" in out.out and "a drill leg runs on the clones" in out.err, out
+    # no leg: it goes on (to its own next stop, here the missing list) and holds the clones while it runs
+    s = types_settings(src)
+    held = cli.guard_sources(s, "plan")
+    try:
+        probe = (root / "DRILL-CLONES.txt").open("a")
+        with pytest.raises(BlockingIOError):
+            fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        probe.close()
+    finally:
+        held.close()
+    assert cli.guard_sources(types_settings(tmp_path / "w"), "plan") is None     # clones of the release's own: nothing said, nothing held
+
+
+def types_settings(src: Path):
+    import types
+    return types.SimpleNamespace(sources=str(src))
+
+
+def test_k8_no_leg_starts_while_a_release_holds_the_clones_and_the_rolling_proof_does_not_move_them(tmp_path):
+    import fcntl
+    import shutil
+    from test_testkit3 import chain_env
+    d = tmp_path / "idx"
+    shutil.copytree(ROOT / "drill", d / "drill", ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "quick.py").write_text("import sys\n", encoding="utf-8")
+    ran = tmp_path / "ran"
+    (d / "drill" / "legs" / "libs.sh").write_text(f'#!/usr/bin/env bash\necho libs >> "{ran}"\n', encoding="utf-8")
+    root = tmp_path / "lanes" / "drill-t1"
+    clone = root / "drishti"
+    clone.mkdir(parents=True)
+    sh("git", "-C", str(clone), "init", "-q")
+    sh(*G, "-C", str(clone), "commit", "-q", "--allow-empty", "-m", "x")
+    env = {**os.environ, **chain_env(tmp_path)}
+    cmd = ["bash", str(d / "drill" / "chain.sh"), "--release", "t1", "--only", "libs"]
+    assert subprocess.run(cmd, capture_output=True, text=True, env=env).returncode == 0 and ran.read_text() == "libs\n"
+    assert (root / "DRILL-CLONES.txt").is_file()                          # the drill folder says what it is
+    release = (root / "DRILL-CLONES.txt").open("a")
+    fcntl.flock(release, fcntl.LOCK_EX)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        sys.path.insert(0, str(ROOT / "drill"))
+        import rolling
+        with pytest.raises(rolling.Stop, match="a drill leg runs on the clones"):
+            rolling.update({"DRILL_ROOT": str(root)})
+    finally:
+        release.close()
+    assert r.returncode != 0 and "a release reads the drill clones" in r.stdout and ran.read_text() == "libs\n", r.stdout + r.stderr

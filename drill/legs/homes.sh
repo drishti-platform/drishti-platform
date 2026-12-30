@@ -3,14 +3,18 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg homes: the home copies (rupaka, app1, app2, proof) of the ONE install: sdk built against the framework jar, then a full copy of the checkout; every .dmod is verified against the jar.
 # Each home gets a git folder of its own at the checkout's commit (objects borrowed from the checkout, index from HEAD, nothing checked out), so the
-# checks that ask git (tracked files, the documents' links) read the home as the commit it is a copy of. The lake cache of a home goes with the old copy.
+# checks that ask git (tracked files, the documents' links, the release tags) read the home as the commit it is a copy of. The lake cache of a home goes with the old copy.
+# The sdk build cleans the modules it builds: the API Javadoc of the checkout is kept aside and put back (lib.sh keep_apidocs), never wiped.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=homes; RED=0
 # makes: DRILL_FW_HOME_RUPAKA DRILL_FW_HOME_APP1 DRILL_FW_HOME_APP2 DRILL_FW_HOME_PROOF
 cd "$W" || exit 2
 JAR=$(ls "$DRILL_FW_LIB"/drishti-server-*-exec.jar 2>/dev/null | head -1); FWK=$DRILL_FW_LIB/leg-keys/framework.key      # the framework leg's jar and its key (drill/legkeys.py)
 if smoke; then [ -n "$JAR" ] || { echo "no exec jar in $W/lib: home copies NOT made"; exit 1; }      # a smoke run checks a built set: its jar predates the chain
 else [ -n "$JAR" ] && [ -f "$FWK" ] && ! [ "$JAR" -nt "$FWK" ] || { echo "no exec jar in $DRILL_FW_LIB that the framework leg of the current key made (its stamp $FWK, the jar not newer): home copies NOT made"; exit 1; }; fi
-python3 tools/drishti.py build sdk --framework || exit 1
+keep_apidocs "$ST/homes-apidocs" || { echo "the API Javadoc could not be kept aside ($ST/homes-apidocs)"; exit 1; }
+python3 tools/drishti.py build sdk --framework; rc=$?
+put_apidocs "$ST/homes-apidocs" || { echo "the API Javadoc could not be put back from $ST/homes-apidocs"; exit 1; }
+[ $rc = 0 ] || exit 1
 SHA=$(git -C "$W" rev-parse HEAD) || exit 1
 [ -n "${DRILL_APP1_LAKE_CACHE:-}" ] && rm -rf "$DRILL_APP1_LAKE_CACHE"      # built from the old app1 home: never reused by the new copy
 for h in "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"; do

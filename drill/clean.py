@@ -24,8 +24,6 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import platform_lib as pl  # noqa: E402  (remove_tree: the one removal of a work folder that may hold read-only parts)
 
 TEXT = {".log", ".txt", ".tsv", ".out", ".md", ".csv", ".jsonl", ".json", ".sh", ".py", ".diff", ".yaml", ".yml", ".ini", ".xml", ".html"}
 MAX_TEXT = 20 * 2**20            # a text file over 20 MB is a data file in disguise
@@ -80,6 +78,27 @@ def drop_stamps(path: Path, only: set[str] | None = None, dry: bool = False) -> 
                 print(f"clean: {'would remove' if dry else 'removed'} the stamp {f}")
 
 
+def remove_tree(path: Path | str) -> None:
+    """Removes a folder that may hold read-only parts (an engine's sealed code cache: folders 555, files 444; the SDK's and Maven's trees): every folder is
+    made writable first (chmod -R u+w on folders is enough to unlink read-only files), then the tree goes. A link is removed, never followed; an absent path
+    is no error. The one removal of the kit's own work folders (rehearsal, clean room, after-publish, this file, the rolling proof, hooks; drill/fresh_start.py holds a copy:
+    it runs alone in its sandbox). platform_lib.remove_tree calls it."""
+    p = Path(path)
+    if p.is_symlink() or p.is_file():
+        p.unlink()
+        return
+    if not p.exists():
+        return
+    for dp, dn, _ in os.walk(p, followlinks=False):
+        for d in (dp, *(os.path.join(dp, n) for n in dn)):
+            if not os.path.islink(d):
+                try:
+                    os.chmod(d, os.stat(d).st_mode | 0o700)
+                except OSError:
+                    pass
+    shutil.rmtree(p)
+
+
 def remove(path: Path, roots: list[Path], dry: bool = False, stamps: set[str] | None = None) -> float:
     """Delete one folder, file or link; returns the GB freed (0 when it was absent or refused). The stamps of the folders it is part of go first (stamps: only those legs')."""
     if not (path.exists() or path.is_symlink()):
@@ -96,7 +115,7 @@ def remove(path: Path, roots: list[Path], dry: bool = False, stamps: set[str] | 
     gb = tree_gb(path)
     if not dry:
         try:
-            pl.remove_tree(path)                                       # the SDK, copied Maven trees and sealed engine caches are read-only
+            remove_tree(path)                                       # the SDK, copied Maven trees and sealed engine caches are read-only
         except OSError as e:
             print(f"clean: NOT all removed {path}: {e}", file=sys.stderr)
     print(f"clean: {'would remove' if dry else 'removed'} {path} ({gb:.1f} GB)")

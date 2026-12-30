@@ -21,8 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import platform_lib as pl  # noqa: E402  (remove_tree: the one removal of a work folder that may hold read-only parts)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clean import remove_tree  # noqa: E402  (the one removal of a work folder that may hold read-only parts)
 
 UNPACKED = "IdeaProjects/drishti-platform"     # where drill/fresh_start.py unpacks the zip in its home
 HEAVY_PREFIX = "env HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=150m"
@@ -93,7 +93,7 @@ def empty(room: Path, bench: Path) -> None:
     if bench.resolve() not in room.resolve().parents:
         raise Stop(f"DRILL_ROOM_DIR {room} is not inside DRILL_BENCH_ROOT {bench}: not removed")
     if room.exists():
-        pl.remove_tree(room)
+        remove_tree(room)
     room.mkdir(parents=True)
 
 
