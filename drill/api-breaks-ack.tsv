@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+# Callers of the Elements API breaks (drishti-elements/docs/api-breaks.tsv) that have been read: symbol, caller, verdict, reason (tab separated). drill/gate0.py reads it.
+selectElement / <drishti-select name>	drishti/drishti-console/tests/conftest.py	checked: ok	installs the select_helpers shim; mention only
+selectElement / <drishti-select name>	drishti/drishti-console/tests/select_helpers.py	checked: ok	drives the select through its component; the hidden-input branch is for Form fields drawn inside span.di-names and reads nothing else
+selectElement / <drishti-select name>	drishti/drishti-console/tests/test_form_associated_guard.py	checked: ok	static guard of the form-associated contract; its sample strings are the detectors' own input
+selectElement / <drishti-select name>	drishti/drishti-console/tests/test_native_select_guard.py	checked: ok	static guard against native selects; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/tests/test_rupaka_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/elements/drishti-insight/drishti_insight.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/elements/drishti-insight/src/drishti_insight-approvals.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_adddata.js	checked: ok	selectElement gets the name once or none; value read from the element; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_configuration.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_data-view.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_designer-grid.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_designer-modes.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_designer.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_editors.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_functions.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_history.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_pivot-functions.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_pivot.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_rupaka-layer.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_rupaka-lib.js	checked: ok	selectElement gets the name once or none; value read from the element; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_rupaka.js	checked: ok	selectElement gets the name once or none; value read from the element; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_table-chart.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/static/js/drishti_workspace.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/account.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/alerts.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/approvals.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/build/design.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/build/new.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/designer/_modes.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/designer/grid.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/help/configuration.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/reports.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/role_home.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/rupaka/layer_dataset.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/rupaka/notebook.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/rupaka/settings.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/rupaka/transform.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/subscribe.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/_calc.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/_discussion.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/data.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/form.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/functions.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/terminal/pivot.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti/drishti-console/web/templates/workspace/workspace.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/static/css/drishti_var.css	checked: ok	mention in a CSS comment only
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/static/js/drishti_frtb-sa.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/static/js/drishti_stress-window.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/static/js/drishti_var-explorer.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/static/js/drishti_var-playground.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/_mr_panes.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/frtb.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/play.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/smat.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/stress_window.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/var.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-banking/console-plugin/banking/templates/terminal/var_statistics.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_exposure_explorer_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_frtb_select_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_play_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_predeal_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_stress_window_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_var_currency_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_var_explorer_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_var_lens_browser.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-banking/tests/console/test_var_regulatory_browser.py	checked: ok	reads the element value and the submitted URL (its comment still speaks of a hidden input)
+selectElement / <drishti-select name>	drishti-banking/tools/docs/shots/_var.py	checked: ok	drives or reads the element (component, value); no hidden input read
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/static/js/drishti_rupaka-env.js	checked: ok	reads the element or its component (or names it in a comment); no hidden input read
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/catalogue.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/design.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/designer.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/environments.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/item.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/report.html	checked: ok	selects without a name, read through the element; no form field involved
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/runs_admin.html	checked: ok	the element is the form's field under its name; no hidden input read
+selectElement / <drishti-select name>	drishti-rupaka/console-plugin/rupaka/templates/rupaka/workspace.html	checked: ok	the element is the form's field under its name; no hidden input read
+DesignerShell.label	drishti/drishti-console/tests/test_board_designer.py	checked: ok	source or class-name check; no assertion on the shell host role or name
+DesignerShell.label	drishti/drishti-console/tests/test_editors_console.py	checked: ok	source or class-name check; no assertion on the shell host role or name
+DesignerShell.label	drishti/drishti-console/web/static/js/drishti_editors.js	checked: ok	builds the shell with no label option, so the host element is left as it was
+DesignerShell.label	drishti/drishti-console/web/templates/build/tables.html	checked: ok	names the shell in a comment only
+DesignerShell.label	drishti-rachana/js/packages/rachana-studio/bundle/drishti_rachana-studio.js	checked: ok	builds the shell with no label option, so the host element is left as it was
+DesignerShell.label	drishti-rachana/js/packages/rachana-studio/src/rachana_studio.js	checked: ok	builds the shell with no label option, so the host element is left as it was
+DesignerShell.label	drishti-rachana/js/packages/rachana-studio/test/studio_check.py	checked: ok	source or class-name check; no assertion on the shell host role or name
+DesignerShell.label	drishti-rupaka/console-plugin/rupaka/static/css/drishti_rupaka-studio.css	checked: ok	names the shell in a comment only
+DesignerShell.label	drishti-rupaka/console-plugin/rupaka/static/js/drishti_rupaka-studio.js	checked: ok	builds the shell with no label option, so the host element is left as it was
+DesignerShell.label	drishti-rupaka/console-plugin/rupaka/templates/rupaka/design.html	checked: ok	names the shell in a comment only
+DesignerShell.label	drishti-rupaka/console-plugin/rupaka/templates/rupaka/design_theme.html	checked: ok	names the shell in a comment only
+DesignerShell.label	drishti-rupaka/console-plugin/rupaka/templates/rupaka/studio_canvas.html	checked: ok	names the shell in a comment only
+fixed-size float list cell	drishti/drishti-console/tests/arrow_bench.py	checked: ok	the console's own Drishti.table.fromArrow, not the Elements reader
+fixed-size float list cell	drishti/drishti-console/web/static/js/drishti_table.js	checked: ok	the console's own Drishti.table.fromArrow, not the Elements reader
