@@ -10,9 +10,15 @@
     cut.py check  --parent DIR                       the scans alone: no old version, no family version the table doesn't know, every pending
                                                      application row of platform.yaml on the release key
     cut.py wheels --parent DIR                       both pinned wheels, built twice from the committed checkouts; sha256 into the pins
-    cut.py redate --parent DIR --date DAY [--commit] another day: the CHANGELOG headings and the release row (and COMPATIBILITY, made from it), nothing else
+    cut.py redate --parent DIR --date DAY [--commit] the publish day (or another day): the CHANGELOG headings and the release row of platform.yaml (and
+                                                     COMPATIBILITY and README, made from it), nothing else; the old value is a day or `unreleased`
+    cut.py dates  --parent DIR [--final]             every dated line of the cut: all `unreleased` (a cut made at sprint start) or all one day; --final: one day
     cut.py later                                     the steps that need a build, by name
-    options: --table FILE, --only repo,repo, --date YYYY-MM-DD (default today), --out DIR (one patch per repository and group)
+    options: --table FILE, --only repo,repo, --date YYYY-MM-DD or unreleased (default today; `unreleased` when the table says cut_at_start), --out DIR
+
+A cut at sprint start (release process R4; the table says `cut_at_start = true` and `branch = "develop"`): the flip runs on develop on the sprint's first day, every
+@DATE@ becomes `unreleased`, and the release row of platform.yaml says `date: unreleased`. From then on develop carries the release's versions, and a lane that brings
+an old number back is red at its merge (gate0 `version literals`). The publish day is written once, by redate: documents only, no leg runs again.
 
 Nothing is written unless every repository passes. The flip stops when a place in the table is not there exactly as often as it says, when an old
 version is left anywhere that [[stays]] does not name, when a pom holds a family version under a name or with a value the table doesn't know, when a
@@ -42,6 +48,9 @@ PAST = re.compile(r"(^|/)(CHANGELOG|RELEASE_NOTES|MIGRATION)[^/]*\.md$|(^|/)vend
                   r"|\.(jsonl|csv|svg|html|ipynb|lock|gz|xml\.txt)$|package-lock\.json$|merge_log|^(platform\.yaml|COMPATIBILITY\.md)$")
 POM_PROPERTY = re.compile(r"<((?:[a-z][a-z-]*\.)*version)>\s*([^<$\s]+)\s*</\1>")
 POM_ARTEFACT = re.compile(r"<groupId>([^<]+)</groupId>\s*<artifactId>[^<]+</artifactId>\s*<version>([^<$]+)</version>")
+PENDING = "unreleased"          # the date of a cut made at sprint start, until redate writes the publish day
+DAY = re.compile(r"\d{4}-\d\d-\d\d")
+DATED = rf"(?:\d{{4}}-\d\d-\d\d|{PENDING})"
 VERSIONISH = re.compile(r"v?\d+(?:\.[0-9i_]+)+(?:-SNAPSHOT|-ide\d)?|\d{4}-\d\d-\d\d")
 
 
@@ -384,14 +393,21 @@ def commit(cut: Cut, a, name: str, repo: Path, group: str) -> None:
         print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
 
 
-def cmd_redate(cut: Cut, a) -> int:
-    """Another day for the release: the dated lines of the table (CHANGELOG headings and the release row) and what is generated from them; nothing else."""
-    if not re.fullmatch(r"\d{4}-\d\d-\d\d", a.date):
-        raise Stop(f"--date {a.date}: not YYYY-MM-DD")
+def release_row_date(text: str, release: str) -> re.Match | None:
+    """The ``date:`` line of the release's row in platform.yaml (group 2 is its value), or None."""
+    m = re.search(rf"(?m)^releases:\n(?:(?: .*)?\n)*?  {re.escape(release)}:\n((?:    .*\n)*)", text)
+    if not m:
+        return None
+    d = re.compile(r"(?m)^(    date:[ \t]*)(\S+)[ \t]*$").search(text, m.start(1), m.end(1))
+    return d
+
+
+def dated_lines(cut: Cut, a) -> list[tuple[str, Path, str, str, str, object]]:
+    """Every dated line of the cut outside the early repositories: (repository, checkout, file, text, its date (a day or `unreleased`), DAY -> the text with that day)."""
     early = [] if a.only else [n for n in cut.t.get("early", []) if n in cut.repos]
     for n in early:
         print(f"{n}: has its own date, left alone (name it in --only to change it)")
-    work = []
+    out = []
     for e in cut.t["edit"]:
         name = e["repo"]
         line = next((x for x in e.get("put", "").splitlines() if "@DATE@" in x), None)
@@ -399,20 +415,41 @@ def cmd_redate(cut: Cut, a) -> int:
             continue
         repo = cut.folder(name)
         if not cut.flipped(name):
-            raise Stop(f"{name}: is not flipped yet: cut.py flip --date {a.date}")
-        dirty = [x for x in git(repo, "status", "--porcelain").splitlines() if not x.startswith("??")]
-        if dirty:
-            raise Stop(f"{name}: the checkout has changes: {dirty[0]}")
+            raise Stop(f"{name}: is not flipped yet: cut.py flip")
         head, tail = (re.escape(cut.fill(x, 1)) for x in line.split("@DATE@"))
         f = e["files"][0]
         with open(repo / f, encoding="utf-8", newline="") as h:
             text = h.read()
-        pat = re.compile("(?m)^(" + head + r")\d{4}-\d\d-\d\d(" + tail + ")$")
-        found = pat.findall(text)
+        pat = re.compile("(?m)^(" + head + ")(" + DATED + ")(" + tail + ")$")
+        found = [m[2] for m in pat.finditer(text)]
         # the release row comes first in its file, and older rows have the same form; a CHANGELOG heading names its version and is there once
         if not found or (len(found) > 1 and f != "platform.yaml"):
             raise Stop(f"{name}: {f}: the dated line is there {len(found)} time(s), expected 1: {line}")
-        work.append((name, repo, f, text, pat.sub(lambda m: m.group(1) + a.date + m.group(2), text, count=1)))
+        out.append((name, repo, f, text, found[0], lambda day, pat=pat, text=text: pat.sub(lambda m: m.group(1) + day + m.group(3), text, count=1)))
+    if "drishti-platform" in cut.repos and "drishti-platform" not in early:
+        repo = cut.folder("drishti-platform")
+        f = repo / "platform.yaml"
+        text = f.read_text(encoding="utf-8") if f.is_file() else ""
+        if (m := release_row_date(text, cut.t["release"])) is None:
+            raise Stop(f"drishti-platform: platform.yaml: the row of {cut.t['release']} has no date line (write it with the row: date: {PENDING})")
+        if not re.fullmatch(DATED, m[2]):
+            raise Stop(f"drishti-platform: platform.yaml: the row of {cut.t['release']} says date: {m[2]} (a day or {PENDING})")
+        if not any(x[1] == repo and x[2] == "platform.yaml" for x in out):         # a table that dates the row itself has it above
+            out.append(("drishti-platform", repo, "platform.yaml", text, m[2], lambda day, m=m, text=text: text[:m.start(2)] + day + text[m.end(2):]))
+    return out
+
+
+def cmd_redate(cut: Cut, a) -> int:
+    """The publish day (or another day) for the release: the dated lines of the table (CHANGELOG headings), the release row of platform.yaml and what is
+    generated from it; nothing else. A line may hold a day or `unreleased` (a cut made at sprint start)."""
+    if not DAY.fullmatch(a.date):
+        raise Stop(f"--date {a.date}: not YYYY-MM-DD")
+    work = []
+    for name, repo, f, text, _, redo in dated_lines(cut, a):
+        dirty = [x for x in git(repo, "status", "--porcelain").splitlines() if not x.startswith("??")]
+        if dirty:
+            raise Stop(f"{name}: the checkout has changes: {dirty[0]}")
+        work.append((name, repo, f, text, redo(a.date)))
     for name, repo, f, old, new in work:
         print(f"{name}: {f}: {'dated ' + a.date if old != new else 'has that date already'}")
         if a.dry_run or old == new:
@@ -423,6 +460,20 @@ def cmd_redate(cut: Cut, a) -> int:
             cut.generate(name)
         commit(cut, a, name, repo, f"dated {a.date}")
     return 0
+
+
+def cmd_dates(cut: Cut, a) -> int:
+    """Every dated line in one state: all `unreleased` (sprint) or all one day (after redate); --final: one day, no `unreleased` (before any tag)."""
+    lines = dated_lines(cut, a)
+    seen: dict[str, list[str]] = {}
+    for name, _, f, _, value, _ in lines:
+        seen.setdefault(value, []).append(f"{name}:{f}")
+    for value, where in sorted(seen.items()):
+        print(f"dates: {value}: {len(where)} line(s): {', '.join(where[:6])}{' ...' if len(where) > 6 else ''}")
+    bad = "no dated line" if not seen else f"{len(seen)} different dates" if len(seen) > 1 else \
+        f"still {PENDING}: cut.py redate --date DAY --commit before any tag" if a.final and PENDING in seen else ""
+    print(f"dates: {'FAIL, ' + bad if bad else 'PASS, ' + next(iter(seen))}")
+    return 1 if bad else 0
 
 
 def cmd_check(cut: Cut) -> int:
@@ -506,12 +557,13 @@ def cmd_wheels(cut: Cut) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "later"])
+    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "dates", "later"])
     ap.add_argument("--table", default=str(HERE / "cut-s13.toml"))
     ap.add_argument("--parent", help="the folder that holds the repositories")
     ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
     ap.add_argument("--only", default="")
-    ap.add_argument("--date", default=datetime.date.today().isoformat())
+    ap.add_argument("--date", default=None)
+    ap.add_argument("--final", action="store_true", help="dates: one day, no `unreleased` (the publish step, before any tag)")
     ap.add_argument("--out", help="the patches go here instead of the screen")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--commit", action="store_true")
@@ -521,13 +573,17 @@ def main(argv: list[str] | None = None) -> int:
         for i, s in enumerate(table["later"], 1):
             print(f"{i}. {s['name']}: {s['do']}")
         return 0
+    a.date = a.date or (PENDING if table.get("cut_at_start") else datetime.date.today().isoformat())
+    if a.command == "flip" and not (DAY.fullmatch(a.date) or a.date == PENDING):
+        ap.error(f"--date {a.date}: YYYY-MM-DD or {PENDING}")
     if not a.parent or (a.command == "trees" and not a.source):
         ap.error("--parent is needed" + (", and --from" if a.command == "trees" else ""))
     try:
         cut = Cut(table, Path(a.parent).resolve(), a.date, {x for x in a.only.split(",") if x} or None)
         if cut.unknown:
             raise Stop(f"--only: the table has no {', '.join(cut.unknown)}")
-        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a)}[a.command]()
+        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a),
+                "dates": lambda: cmd_dates(cut, a)}[a.command]()
     except Stop as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 1
