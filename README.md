@@ -214,6 +214,9 @@ typed. In order:
    clean room on the published zip.
 6. **Close.** The row moves to `status: released`, `make_compatibility.py` regenerates the tables, and the commit is pushed.
 
+How the drill kit works (gate 0 and the pre-push hook, leg keys and resume, evidence, the rolling proof, shards and heavy slots,
+cut dates): [drill/README.md](drill/README.md).
+
 The command set: [release/README.md](release/README.md). The checklist each release copies:
 [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). The pre-release check: [drill/DRILL_READY.md](drill/DRILL_READY.md).
 

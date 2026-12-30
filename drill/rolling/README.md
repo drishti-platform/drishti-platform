@@ -7,7 +7,7 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
    `drishti-engines`, with the link `drishti-platform-engines` beside it. Place the two pinned wheels in `drill/drishti/lib/wheels`.
 2. In the scratch folder, link what `drill.env` expects there: the pinned overlay (`i9b-pyoverlay`), `minio`, and, for the side legs,
    `release.ini` (from `release/release.example.ini`) and `stack-snapshot` (made with `drill/stack_snapshot.sh`).
-3. Write the site file: `python3 drill/gate0.py --write-site ~/drishti-roll/site.env --bench-root ... --lanes-root ~/drishti-roll --platform-root ... --python ...`
+3. Write the site file: `python3 drill/gate0.py --release s15roll --write-site ~/drishti-roll/site.env --bench-root ... --lanes-root ~/drishti-roll --platform-root ... --python ... --owner-dir /the/installation` (or `--owner-dir none`)
    and check that its `DRILL_ROOT` and Maven repository are those of step 1.
 4. `~/.config/drishti-rolling/rolling.env`, one `NAME=value` a line, absolute paths:
 
@@ -29,6 +29,6 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
    `systemctl --user daemon-reload` and `systemctl --user enable --now drishti-rolling.timer`.
 6. Try it by hand once: `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
 
-The unit runs every leg but `upgrade`, which starts a copy of the owner's stack: that one runs by hand (`rolling.py --release s15roll --with-upgrade`, under `systemd-run --user -p InaccessiblePaths=...` where there is an installation) or in a drill.
+The unit runs every leg but `upgrade`, which starts a copy of a running installation: that one runs by hand (`rolling.py --release s15roll --with-upgrade`, under `systemd-run --user -p InaccessiblePaths=...` where there is an installation) or in a drill.
 
 Remove: `systemctl --user disable --now drishti-rolling.timer` and delete the two files.

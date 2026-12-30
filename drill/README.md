@@ -1,0 +1,122 @@
+<!--
+Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
+Drishti platform. Proprietary: see LICENSE.
+-->
+# The drill kit
+
+What proves a release before it is tagged. In the commands, `<name>` is the release, `<parent>` the folder that holds the repositories,
+`<bench>` the scratch folder of the drill (`DRILL_BENCH_ROOT`) and `<index>` this repository. Each script describes its options in its
+header. The pre-release check `drill_ready.py` has its own page: [DRILL_READY.md](DRILL_READY.md). The release itself:
+[release checklist](../docs/RELEASE_CHECKLIST.md).
+
+## Gate 0 and the pre-push hook
+
+| Command | What it does |
+|---|---|
+| `python3 drill/gate0.py --release <name> [--start]` | every gate check in minutes, before any heavy leg; reads only; exit 0 only when no line fails. `parallel.sh` runs it itself; a `chain.sh` run by hand does not |
+| `python3 drill/gate0.py --tree --repo <folder of one repository>` | the sources alone: no site, no machine |
+| `python3 drill/gate0.py --release <name> --write-site <site.env> --bench-root <bench> --lanes-root <folder> --platform-root <folder> --python <interpreter> --owner-dir <folder>\|none` | writes the drill's site file; `--owner-dir` is the live installation the drill must never read, or `none` |
+| `python3 drill/hooks.py install --parent <parent> --bench <bench>` | every push to develop runs `gate0 --tree` on the pushed commit; run it from a lasting develop checkout of this repository, because the hook holds its path |
+| `python3 drill/hooks.py lane-done --m2 <folder> --parent <parent> [--dry]` | at the close of a lane, removes its Maven repository once its branches are merged and nothing uses it |
+
+A check that needs the server jar is judged after the framework leg (the jar gate). Of the numbers that are no product version, only
+those of `contract-literals.tsv` are judged.
+
+The `api-breaks` check reads `docs/api-breaks.tsv` of Drishti Elements and looks for callers of each row in the other repositories: a
+caller of a removed name fails, callers of changed behaviour are listed for the consumers' tests. In a drill the list must be there.
+
+## Running the drill
+
+Every command reads the site file named by `DRILL_SITE_ENV`, then `drill.env`. The site file is written by `gate0.py --write-site`, never
+by hand ([site.example.env](site.example.env) shows its shape); it names `DRISHTI_MODULES_HOME`, where the preflight looks for
+`modules/sa_ccr_py/module.yaml`, and `DRILL_OWNER_DIR`, the live installation or `none`. Run the drill as one systemd user unit named
+`drishti-drill`, with that installation closed to it (`-p InaccessiblePaths=$DRILL_OWNER_DIR`): `parallel.sh` refuses to start while it
+is readable. `parallel.sh` and `chain.sh` show the full `systemd-run` line in their headers.
+
+| Command | What it does |
+|---|---|
+| `drill/parallel.sh --release <name> [--smoke]` | the whole drill in waves, the side legs beside them, then the verdict and the evidence file |
+| `drill/parallel.sh --release <name> --resume` | only the legs whose key has no green line (below) |
+| `drill/chain.sh --release <name> [--keep-going] [--resume] [--from LEG] [--to LEG] [--only LEG] [--with-extras] [--smoke] [--dry]` | the legs in `legs/`, one after another, one journal line each |
+
+Legs: `libs`, `framework`, `homes`, `p1b`, `rupaka`, `on`, `app1`, `stores`, `app2`, `ai`, `cluster`, `extras`, and the side legs
+`cleanroom` and `upgrade`. Every leg runs on one JDK: 25, or the one `DRILL_JAVA_HOME` names.
+
+## Leg keys and resume
+
+A leg's **key** is a hash of exactly what it reads: the repository trees, the kit files, the environment, the tools and the keys of the
+legs whose artefacts it uses. A leg with a green line for its current key in the **evidence store** (`DRILL_EVIDENCE`, by default
+`<bench>/evidence/legs.tsv`; one per machine, for every release) is not repeated, whichever run proved it. So after a fix only the legs
+whose key moved run again. A changed or untracked file under a read path refuses the key; a red line after a green one on the same key is
+named as an unstable leg.
+
+| Command (with `DRILL_SITE_ENV` set) | What it prints |
+|---|---|
+| `python3 drill/legkeys.py --load <name> plan` | the legs still to run, in order |
+| `python3 drill/legkeys.py --load <name> why <leg>` | every input of the leg's key, and what moved since its last green key |
+| `python3 drill/legkeys.py --load <name> keys` | each leg's key and the legs upstream of it |
+| `python3 drill/legkeys.py --load <name> verdict` | exit 0 when every leg is green for its current key |
+
+## The evidence file
+
+`python3 drill/evidence.py --logs <bench>/logs/<name>/drill --root <drill root> --out <file>` writes the gate's evidence from what the run
+left: each leg with its key and latest store line, the slow tests and the time budgets per part (`budgets.tsv`). `--notes <file>` adds
+known limitations and rulings word for word. `parallel.sh` writes `<bench>/logs/<name>/g4-evidence.md` at its end.
+
+## Clean room and upgrade proof
+
+Both are legs, started by `parallel.sh` from minute 0, one after the other (`chain.sh --only cleanroom`, `--only upgrade` by hand).
+
+- `cleanroom` runs the [release rehearsal and clean room](../release/README.md) on the drill's commits. Its settings file is
+  `DRILL_RELEASE_INI` (copy `release/release.example.ini` and fill it in) and the release row `DRILL_ROOM_RELEASE`.
+- `upgrade` upgrades a copy of a snapshot of an installation to the clean room's build, starts it on ports 28xxx and checks it. Take the
+  snapshot beforehand, outside the drill unit: `drill/stack_snapshot.sh --framework <folder> --envs <folder> --app <folder> --out <bench>/stack-snapshot`.
+  It holds the installation's secrets, so the output folder is private and may not be inside a git tree.
+- `python3 drill/room.py check` says what the two legs still need.
+
+Parts that belong to one repository and to no leg run by `drill/side.sh --release <name> [--plan] [--only PART]`.
+
+## Rolling proof
+
+`drill/rolling.py` runs stale legs on develop's heads while the machine is free, so that most keys are already green at code complete.
+[rolling/README.md](rolling/README.md) installs it.
+
+## Shards and heavy slots
+
+- `stores` starts with wave 2 (it needs only the framework leg), beside `app2`, the Rupaka homes and the proof legs, and may overlap `app1`.
+- `app1` runs its Java side (start, goldens, integration tests) beside its lake, console and browser side, then the application's `timing`
+  part alone. A load that stays at or above the core count for 30 minutes reds `app1` with its reason; it never starts anyway.
+- The framework's Java tests are two parts, `N-java-1` and `N-java-2`; `--parts=N-java` selects both.
+- Slots: the clean room counts as one, so the chain runs on 2 until the side legs (the upgrade copy too) have ended, then on 3; `stores`
+  starts only then. The chain's legs take no heavy slot themselves.
+- Heavy jobs go through `heavy.sh`: `HEAVY_SLOTS`, else the number in `heavy-slots`, else 3 slots; it holds its own jobs at 2 for as long
+  as a drill or rehearsal unit is active, so a third waits. Lane jobs wait for the drill (`HEAVY_DURING_DRILL=1` is for the drill's own jobs).
+
+## Homes and reruns
+
+- `legs/homes.sh` copies each checkout to its home with a git folder at the same commit (objects borrowed, nothing copied), so every check
+  that asks git works there. The application's lake cache is removed with its home.
+- The stores leg writes the build logs of the files the stores refused to `<log folder>/files-run`.
+- The `on` leg packs the module again when the framework's jar is newer than the packed module. A red test file is run again alone, once;
+  green on that rerun is flaky (logged in `on-again/flakes.log`) and does not fail the leg; red twice does.
+- The judge reads each leg's known reds and refused files only from that leg's own run folder.
+- The index tests run with `DRISHTI_OWNER_ENVS` pointing at an empty folder.
+
+## Cutting a release
+
+`drill/cut.py` flips every version from one table, `cut-<release>.toml`; every command needs `--table`: there is no default (Python 3.11 or later). It never pushes
+and never tags. `--only repo,repo` limits it; its header lists every option.
+
+| Command | What it does |
+|---|---|
+| `python3 drill/cut.py trees --from <folder> --parent <parent> --table <table>` | a worktree per repository on the cut's branch |
+| `python3 drill/cut.py flip --parent <parent> --table <table> --dry-run` / `--commit` | every version, pin and manifest, and the generators that need no JVM; stops before writing if a file holds a version the table does not know |
+| `... check` | no old version anywhere; every pending application row names the release key |
+| `... wheels` | both pinned wheels, built twice, their sha256 into the pins |
+| `... redate --date <day> --commit` | writes the publish day into the CHANGELOG headings and the release row |
+| `... dates [--final]` | every dated line holds the same value; `--final`: one day, no `unreleased` |
+| `... later` | names the steps that need a build |
+
+A table with `cut_at_start = true` is flipped on develop on the sprint's first day with every date `unreleased`, so that an old number
+brought back by a later merge is red at once. `redate` writes the publish day once: documents only, no leg runs again. A tag is refused
+while a line still says `unreleased`.
