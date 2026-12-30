@@ -102,7 +102,7 @@ genui = "(?i)genui"
 [vendored]
 product = "elements"
 repo = "drishti-elements"
-tag = "66b1a2ba"      # the commit v5.0.0 will be tagged on (the tag does not exist before the release): set it to the frozen commit of Elements
+tag = "d541b6e2"      # the commit v5.0.0 will be tagged on (the tag does not exist before the release): the frozen commit of Elements (G2)
 reference = "drishti"
 [vendored.places]
 drishti = "vendor/drishti-elements"
