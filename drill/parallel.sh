@@ -33,6 +33,8 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
   python3 "$HERE/../evidence_check.py" "$BASE" > "$BASE/../evidence-check.txt" 2>&1 || { echo "== EVIDENCE: $(tail -1 "$BASE/../evidence-check.txt") (list: $BASE/../evidence-check.txt; delete those files, the legs' results stand)"; rc=1; }
+  # the gate's evidence file (release process R8), written from what this run left; it never changes the run's verdict
+  [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/evidence.py" --logs "$BASE" --root "$ROOT_OF" --out "$BASE/../g4-evidence.md" || echo "== EVIDENCE FILE not written (drill/evidence.py)"
   echo "== parallel end $(date '+%F %T') failed=$rc (journal $out)"; exit $rc; }
 # the owner's installation is closed to the drill by the kernel, not by a promise: whatever opens a file there gets "Permission denied" at that very place. Nothing changes for the owner
 OWNER="$HOME/IdeaProjects/drishti-platform"

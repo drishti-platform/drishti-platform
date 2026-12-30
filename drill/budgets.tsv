@@ -1,0 +1,33 @@
+# Time budgets of the drill (release process R7). Advisory: a part over budget is a carry-in item, never a drill stop. Tab separated: kind, name, seconds, note.
+# kind leg | part (a framework part or gate) | test (a test allowed over 60 s: the note is its written reason).
+# Proposed from the S14 run-5 times plus about 15 %; app1 and stores had no finished run in those logs (the redesign's plan figures).
+leg	libs	780	run 5: 684
+leg	extras	1440	run 5: 1252
+leg	framework	2700	run 5: 2896-3059; target 1800 once N-java runs in two shards
+leg	homes	240	run 5: 164-216
+leg	app2	360	run 5: 310-335
+leg	rupaka	360	run 5: 274-307
+leg	p1b	120	run 5: 64-71
+leg	ai	180	run 5: 131-136
+leg	cluster	900	run 5: 773-814
+leg	on	660	run 5: 546 (2458 with a broken page: every browser test waited out its limit)
+leg	app1	2400	plan figure
+leg	stores	1200	plan figure
+part	gate-java	180	run 5: 145
+part	gate-static	210	run 5: 167
+part	gate-docs	240	run 5: 189
+part	gate-checks	240	run 5: 214
+part	N-java	1500	the existing budget; run 5: 2149 (over: two shards, R7)
+part	O-console	720	run 5: 618
+part	N-console	600	run 5: 535
+part	E-console	600	run 5: 510
+part	L-tools	600	run 5: 505
+part	O-java	480	run 5: 425
+part	C-containers	480	run 5: 411
+part	N-tools	360	run 5: 320
+part	E-pristine	180	run 5: 160
+part	O-anywhere	180	run 5: 144
+part	O-tools	150	run 5: 118
+part	X-console	120	run 5: 82
+part	T-java	60	run 5: 41
+part	O-dropin	60	run 5: 10
