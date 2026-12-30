@@ -8,7 +8,8 @@
 #   images and hot files this run wrote itself (after a fix chain.sh refuses those of before it); a new folder starts a new run. rc 0 = every leg green for its current key.
 # From minute 0, beside every wave: the clean room, then the upgrade proof (drill/legs/cleanroom.sh, upgrade.sh).
 # wave 1: libs (beside it: extras) -> framework (after extras ended) -> homes;  wave 2: stores | app2 | rupaka -> (on | p1b -> ai -> cluster) -> app1 (after on, the proof legs
-# and app2; its load guard waits while the load is above the core count). stores needs the framework leg alone (its checkout and jar, ports 18900 up): it starts with wave 2 (R7).
+# and app2; its load guard waits while the load is above the core count). stores needs the framework leg alone (its checkout and jar, ports 18900 up): it is a wave 2 leg (R7).
+# Slots (owner 12-30): the clean room counts as one, so the chain has 2 until the side legs ended (the upgrade copy counts too), then 3: stores starts only then.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"; REL=""; SMOKE=""; RESUME="";
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --smoke) SMOKE=--smoke;; --resume) RESUME=1;; *) echo "parallel: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -60,6 +61,7 @@ if [ -z "$SMOKE" ]; then
   # one tool fingerprint for every group of this run; the legs to run on a resume: those whose key has no green line
   DRILL_TOOLS_PRINT=$(python3 "$HERE/legkeys.py" --load "$REL" tools) || { echo "== parallel: NOT STARTED (no tool fingerprint)"; exit 4; }; export DRILL_TOOLS_PRINT
   if [ -n "$RESUME" ]; then TODO=$(python3 "$HERE/legkeys.py" --load "$REL" plan) || { echo "== parallel: NOT STARTED (--resume: no plan, drill/legkeys.py plan)"; exit 4; }; [ -z "$SIDE" ] || TODO="$TODO $(python3 "$HERE/legkeys.py" --load "$REL" plan $SIDE)" || { echo "== parallel: NOT STARTED (--resume: no plan of the side legs)"; exit 4; }
+    TODO=$(echo $TODO)      # one space between, none at the end: an empty plan of the side legs adds nothing
     echo "== parallel: still to run: ${TODO:-nothing}"; fi
 fi
 [ "${DRILL_PREFLIGHT:-1}" = 0 ] || python3 "$HERE/gate0.py" --release "$REL" $([ -n "$SMOKE" ] || echo --start) ${GOON:+--run "$BASE"} | tee "$BASE/preflight.txt"; [ "${PIPESTATUS[0]}" = 0 ] || { echo "== parallel: NOT STARTED (gate0)"; exit 4; }
@@ -73,7 +75,9 @@ fi
 [ -n "$GOON" ] || : > "$BASE/parallel-start.mark"      # side.sh: the app1 log of THIS run is the one written after it
 echo "== parallel start $(date '+%F %T') release $REL logs $BASE"
 room_legs() { local l; for l in $SIDE; do todo "$l" || continue; grp room 1 --only "$l"; green_here room "$l" || break; done; }
-[ -z "$SIDE" ] || { ( room_legs ) > "$BASE/room.out" 2>&1 & }      # finish waits for it
+pside=""; rm -f "$BASE/room.done"
+[ -z "$SIDE" ] || { ( room_legs; : > "$BASE/room.done" ) > "$BASE/room.out" 2>&1 & pside=$!; }      # finish waits for it
+side_ended() { while [ -n "$pside" ] && [ ! -e "$BASE/room.done" ] && kill -0 "$pside" 2>/dev/null; do sleep 1; done; }      # the slot the clean room and the upgrade copy hold
 px=""; ! todo extras || { ( grp extras 1 --with-extras --only extras ) > "$BASE/extras.out" 2>&1 & px=$!; }
 ! todo libs || grp spine "" --only libs > "$BASE/spine.out" 2>&1
 green_here spine libs || { echo "== libs red: nothing later runs"; finish; }
@@ -85,7 +89,7 @@ pj=""; [ -z "$RESUME" ] || todo framework || jar_gate
 if todo framework; then grp spine "" --only framework >> "$BASE/spine.out" 2>&1; jar_gate; grp spine "" --only homes >> "$BASE/spine.out" 2>&1
 elif todo homes; then grp spine "" --only homes >> "$BASE/spine.out" 2>&1; fi
 green_here spine homes || { echo "== homes red: no home copies, wave 2 not run"; finish; }
-pst=""; ! todo stores || { ( grp stores 1 --only stores ) > "$BASE/stores.out" 2>&1 & pst=$!; }   # the whole stack on every store (a server and containers of its own)
+pst=""; ! todo stores || { ( side_ended; grp stores 1 --only stores ) > "$BASE/stores.out" 2>&1 & pst=$!; }   # the whole stack on every store (a server and containers of its own)
 pa2=""; ! todo app2 || { ( grp app2 1 --only app2 ) > "$BASE/app2.out" 2>&1 & pa2=$!; }
 ! todo rupaka || grp apps "" --only rupaka > "$BASE/apps.out" 2>&1
 pon=""; ! todo on || { ( grp on 1 --only on ) > "$BASE/on.out" 2>&1 & pon=$!; }

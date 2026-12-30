@@ -56,8 +56,10 @@ def test_stores_runs_beside_app1_in_wave_2(tmp_path):
 def test_the_app1_leg_runs_its_two_sides_at_once_in_two_out_folders():
     leg = (ROOT / "drill" / "legs" / "app1.sh").read_text(encoding="utf-8")
     java, ui = leg.index("--parts start,goldens,it"), leg.index("$DU --parts console,browser")
-    assert leg.index("--parts pack,install ") < java < leg.index("\nlake\n") < ui < leg.index('wait "$PJ"')
-    assert ') & PJ=$!' in leg[java:leg.index("\nlake\n")] and 'DU="$D0 --out $DRILL_APP1_STATE/out/ui"' in leg
+    assert leg.index("--parts pack,install ") < java < leg.index("$DU --parts install") < ui < leg.index('wait "$PJ"') < leg.index("$D1 --parts timing")
+    assert ') & PJ=$!' in leg[java:ui] and 'DU="$D0 --out $DRILL_APP1_STATE/out/ui"' in leg
+    for own in ("DRISHTI_APP_HOME=$UI/app", "DRISHTI_ENVS=$UI/envs", "DRISHTI_LAKE_CACHE=$UI/lake-cache"):         # nothing written is shared between the sides
+        assert own in leg[java:ui], own
     assert '"$DRILL_APP1_STATE/out/ui"' in (ROOT / "drill" / "leg_verdict.sh").read_text(encoding="utf-8")    # its skips are judged too
 
 
@@ -81,5 +83,18 @@ def test_the_judge_reads_the_console_side_of_app1_from_its_own_journal(tmp_path)
 
 def test_app1_and_stores_peaks_add_up_now_that_they_may_overlap():
     legs = list(run_id.LEGS)
-    assert run_id.need_gb(legs) == run_id.FLOOR_GB + sum(run_id.LEAVES.values()) + run_id.PEAK["app1"] + run_id.PEAK["stores"] == 150
+    assert run_id.need_gb(legs) == run_id.FLOOR_GB + sum(run_id.LEAVES.values()) + run_id.PEAK["app1"] + run_id.PEAK["stores"] == 155
     assert run_id.need_gb(["app1"]) == run_id.LEAST_GB
+
+
+def test_a_load_that_stays_up_reds_the_leg_with_its_reason_and_never_starts_it(tmp_path):
+    load = tmp_path / "load"
+    load.write_text(f"{os.cpu_count() + 5}.00 1 1 1/1 1\n")
+    leg = (ROOT / "drill" / "legs" / "app1.sh").read_text(encoding="utf-8")
+    fn = leg[leg.index("low_load() {"):leg.index('low_load "the leg"')]
+    r = subprocess.run(["bash", "-c", fn + 'low_load "the leg" && echo STARTED'], env={**os.environ, "DRILL_LOADAVG": str(load), "DRILL_APP1_LOAD_WAITS": "1"},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "STARTED" not in r.stdout and "app1 LOAD" in r.stdout and "the leg NOT started" in r.stdout, r.stdout
+    load.write_text("0.10 1 1 1/1 1\n")
+    r = subprocess.run(["bash", "-c", fn + 'low_load "the leg" && echo STARTED'], env={**os.environ, "DRILL_LOADAVG": str(load)}, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "STARTED" in r.stdout

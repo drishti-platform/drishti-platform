@@ -234,7 +234,7 @@ def test_the_evidence_file_masks_what_looks_like_a_secret():
 
 
 def test_the_disk_a_drill_needs_counts_the_side_legs_beside_the_waves():
-    assert run_id.need_gb([*run_id.LEGS, *run_id.SIDE_LEGS]) == run_id.need_gb(list(run_id.LEGS)) + 40 == 190
+    assert run_id.need_gb([*run_id.LEGS, *run_id.SIDE_LEGS]) == run_id.need_gb(list(run_id.LEGS)) + 40 == 195
 
 
 def site_env(tmp_path, root):
@@ -264,7 +264,9 @@ def test_parallel_starts_the_clean_room_beside_libs_and_the_upgrade_proof_after_
     for leg in (*run_id.LEGS, *run_id.SIDE_LEGS):
         more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
                 "libs": f'for i in $(seq 100); do grep -q cleanroom "{ran}" && break; sleep 0.1; done; grep -q cleanroom "{ran}" || exit 1\n',   # beside libs, not after it
-                "cleanroom": '# makes: DRILL_ROOM_DIR\nmkdir -p "$DRILL_ROOM_DIR"\n', "upgrade": ': "$DRILL_ROOM_DIR"\n'}.get(leg, "")
+                "cleanroom": ('# makes: DRILL_ROOM_DIR\nmkdir -p "$DRILL_ROOM_DIR"\n'      # ends only after app2 started (wave 2 is not held), then takes a while
+                              f'for i in $(seq 300); do grep -qx app2 "{ran}" && break; sleep 0.1; done; grep -qx app2 "{ran}" || exit 1\nsleep 2; echo cleanroom-end >> "{ran}"\n'),
+                "upgrade": f': "$DRILL_ROOM_DIR"\nsleep 2; echo upgrade-end >> "{ran}"\n'}.get(leg, "")
         put(kit / "drill" / "legs" / f"{leg}.sh", f'#!/usr/bin/env bash\necho {leg} >> "{ran}"\n{more}')
     root = tmp_path / "lanes" / "drill-t1"
     repo(root / "drishti")
@@ -272,5 +274,7 @@ def test_parallel_starts_the_clean_room_beside_libs_and_the_upgrade_proof_after_
     r = subprocess.run(["bash", str(kit / "drill" / "parallel.sh"), "--release", "t1"], capture_output=True, text=True, env=env, timeout=120)
     order = ran.read_text().split()
     assert order.index("cleanroom") < order.index("upgrade") and "libs" in order and "framework" in order, r.stdout + r.stderr
+    # the slot rule (owner 12-30): the third leg of wave 2 waits for the clean room and for the upgrade copy
+    assert order.index("cleanroom-end") < order.index("upgrade-end") < order.index("stores"), order
     journal = (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text()
     assert [x.split("\t")[3] for x in journal.splitlines() if x.split("\t")[1] in run_id.SIDE_LEGS] == ["0", "0"], journal

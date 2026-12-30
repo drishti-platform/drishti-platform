@@ -40,6 +40,8 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from platform_lib import release_row_date  # noqa: E402  (the index's own module: the release row's date line)
 AUTHOR = ["-c", "user.name=ajsinha", "-c", "user.email=ajsinha" + "@" + "gmail.com"]
 GENERATED = "documents written by their generators"
 GROUPS = {"versions": "versions, pins and manifests", "landing": "every module names its start page (kernel API 1.0)"}
@@ -48,7 +50,7 @@ PAST = re.compile(r"(^|/)(CHANGELOG|RELEASE_NOTES|MIGRATION)[^/]*\.md$|(^|/)vend
                   r"|\.(jsonl|csv|svg|html|ipynb|lock|gz|xml\.txt)$|package-lock\.json$|merge_log|^(platform\.yaml|COMPATIBILITY\.md)$")
 POM_PROPERTY = re.compile(r"<((?:[a-z][a-z-]*\.)*version)>\s*([^<$\s]+)\s*</\1>")
 POM_ARTEFACT = re.compile(r"<groupId>([^<]+)</groupId>\s*<artifactId>[^<]+</artifactId>\s*<version>([^<$]+)</version>")
-PENDING = "unreleased"          # the date of a cut made at sprint start, until redate writes the publish day
+from platform_lib import PENDING  # noqa: E402,F811  the date of a cut made at sprint start, until redate writes the publish day
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 DATED = rf"(?:\d{{4}}-\d\d-\d\d|{PENDING})"
 VERSIONISH = re.compile(r"v?\d+(?:\.[0-9i_]+)+(?:-SNAPSHOT|-ide\d)?|\d{4}-\d\d-\d\d")
@@ -63,6 +65,19 @@ def git(repo: Path, *args: str) -> str:
     if r.returncode:
         raise Stop(f"{repo.name}: git {args[0]}: {r.stderr.strip()[-300:]}")
     return r.stdout
+
+
+def cut_commit(repo: Path, release: str, name: str, own: bool) -> str:
+    """The subject of the repository's cut commit (its versions group), or "": `<release> cut (<name> <any version>): versions`, or `<release> cut: versions` for a
+    repository without a number of its own. The version is not matched: a number changed in the sprint after the cut keeps the cut found (dates, redate, gate0)."""
+    want = re.compile(rf"^{re.escape(release)} cut{rf' \({re.escape(name)} [^)]+\)' if own else ''}: {re.escape(GROUPS['versions'])}$")
+    r = subprocess.run(["git", "-C", str(repo), "log", "--fixed-strings", "--grep", f"{release} cut", "--format=%s"], capture_output=True, text=True)
+    return next((x for x in r.stdout.splitlines() if want.match(x)), "") if r.returncode == 0 else ""
+
+
+def olds(entry: list[str]) -> list[str]:
+    """The numbers of a product scanned as left over: the one before the cut, and those it had in the sprint after it (entries after the new one)."""
+    return [entry[0], *entry[2:]]
 
 
 class Cut:
@@ -86,8 +101,7 @@ class Cut:
         return f"{self.t['release']} cut{' (' + name + ' ' + self.versions[own][1] + ')' if own else ''}: {GROUPS.get(group, group)}"
 
     def flipped(self, name: str) -> bool:
-        m = self.message(name, "versions")
-        return m in git(self.folder(name), "log", "--fixed-strings", "--grep", m, "--format=%s").splitlines()
+        return bool(cut_commit(self.folder(name), self.t["release"], name, bool(self.t["repos"][name]["own"])))
 
     def files(self, name: str) -> list[str]:
         if name not in self._files:
@@ -135,14 +149,14 @@ class Cut:
         own = self.t["repos"][name]["own"]
         used = {v for e in self.t["edit"] if e["repo"] == name for k in ("text", "find", "put", "sub") for v in re.findall(r"@([a-z]+)@", e.get(k, ""))}
         moved = {v for v in used if self.versions[v][0] != self.versions[v][1]}
-        old = sorted({self.versions[v][0] for v in moved})
+        old = sorted({o for v in moved for o in olds(self.versions[v]) if o != self.versions[v][1]})
         names = {v: re.compile(p) for v, p in self.t["names"].items()}
 
         def is_left(line: str) -> bool:
             """An old number of a product the line names (in its own repository: of any line), unless it is the new number of one the line names."""
             for got in left.findall(line):
-                if not any(new == got and names[v].search(line) for v, (_, new) in self.versions.items() if v in names) \
-                        and any(self.versions[v][0] == got and (v == own or v not in names or names[v].search(line)) for v in moved):
+                if not any(e[1] == got and names[v].search(line) for v, e in self.versions.items() if v in names) \
+                        and any(got in olds(self.versions[v]) and (v == own or v not in names or names[v].search(line)) for v in moved):
                     return True
             return False
         left = re.compile(r"(?<![\w.])v?(" + "|".join(map(re.escape, old)) + r")(?![\w]|\.\d|-rc)") if old else None
@@ -393,15 +407,6 @@ def commit(cut: Cut, a, name: str, repo: Path, group: str) -> None:
         print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()}")
 
 
-def release_row_date(text: str, release: str) -> re.Match | None:
-    """The ``date:`` line of the release's row in platform.yaml (group 2 is its value), or None."""
-    m = re.search(rf"(?m)^releases:\n(?:(?: .*)?\n)*?  {re.escape(release)}:\n((?:    .*\n)*)", text)
-    if not m:
-        return None
-    d = re.compile(r"(?m)^(    date:[ \t]*)(\S+)[ \t]*$").search(text, m.start(1), m.end(1))
-    return d
-
-
 def dated_lines(cut: Cut, a) -> list[tuple[str, Path, str, str, str, object]]:
     """Every dated line of the cut outside the early repositories: (repository, checkout, file, text, its date (a day or `unreleased`), DAY -> the text with that day)."""
     early = [] if a.only else [n for n in cut.t.get("early", []) if n in cut.repos]
@@ -476,10 +481,29 @@ def cmd_dates(cut: Cut, a) -> int:
     return 1 if bad else 0
 
 
+def stray_unreleased(cut: Cut, name: str) -> list[str]:
+    """A heading that says unreleased above the cut's dated heading of a CHANGELOG (a lane merged after the cut opened a section of its own): its entries
+    belong under the release heading."""
+    out = []
+    for e in cut.t["edit"]:
+        line = next((x for x in e.get("put", "").splitlines() if "@DATE@" in x), None)
+        if e["repo"] != name or line is None or not e["files"][0].endswith(".md"):
+            continue
+        f = cut.folder(name) / e["files"][0]
+        text = f.read_text(encoding="utf-8") if f.is_file() else ""
+        head, tail = (re.escape(cut.fill(x, 1)) for x in line.split("@DATE@"))
+        m = re.search("(?m)^" + head + DATED + tail + "$", text)
+        if m and (x := re.search(r"(?mi)^#+ .*\bunreleased\b.*$", text[:m.start()])):
+            out.append(f"{name}: {e['files'][0]}: a heading above the release heading says unreleased (move its entries under the release): {x[0][:100]}")
+    return out
+
+
 def cmd_check(cut: Cut) -> int:
     cut.vendored()
     for name in cut.repos:
         cut.scan(name, {})
+        if cut.flipped(name):
+            cut.problems += stray_unreleased(cut, name)
         if name == "drishti-platform" and (cut.folder(name) / "platform.yaml").is_file():
             cut.problems += app_row_problems((cut.folder(name) / "platform.yaml").read_text(encoding="utf-8"), cut.t["release"])
     for p in cut.problems:

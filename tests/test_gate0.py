@@ -133,7 +133,8 @@ def test_a_repository_without_gates_is_named(tmp_path):
 
 def test_the_version_row_follows_the_cut(tmp_path, monkeypatch):
     seen = []
-    monkeypatch.setattr(gate0, "run", lambda cmd, **k: seen.append(cmd) or (0, "") if "cut.py" in str(cmd) else (0, "x" if cmd[-1] == "--format=%h" and done else ""))
+    monkeypatch.setattr(gate0, "run", lambda cmd, **k: seen.append(cmd) or (0, ""))
+    monkeypatch.setattr(gate0.cutpy, "cut_commit", lambda *a: "s14 cut (drishti 1.0): versions, pins and manifests" if done else "")
     (tmp_path / "drishti" / ".git").mkdir(parents=True)
     done = False
     assert gate0.versions(ctx(tmp_path, release="s14"))[0][1] and "flip" in seen[-1] and "--dry-run" in seen[-1]

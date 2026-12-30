@@ -28,6 +28,24 @@ def _scalar(text: str):
     return text
 
 
+#: the date of a release whose cut was made at sprint start, until the publish day is written (drill/cut.py redate)
+PENDING = "unreleased"
+
+
+def release_row_date(text: str, release: str) -> "re.Match | None":
+    """The ``date:`` line of the release's row in platform.yaml's text (group 2 is its value), or None."""
+    m = re.search(rf"(?m)^releases:\n(?:(?: .*)?\n)*?  {re.escape(release)}:\n((?:    .*\n)*)", text)
+    if not m:
+        return None
+    return re.compile(r"(?m)^(    date:[ \t]*)(\S+)[ \t]*$").search(text, m.start(1), m.end(1))
+
+
+def publish_date_only(old: str, new: str, release: str) -> bool:
+    """True when platform.yaml changed from ``old`` to ``new`` in exactly one thing: the release row's date, from ``unreleased`` to a day (cut.py redate)."""
+    a, b = release_row_date(old, release), release_row_date(new, release)
+    return bool(a and b and a[2] == PENDING and re.fullmatch(r"\d{4}-\d\d-\d\d", b[2]) and new[:b.start(2)] + PENDING + new[b.end(2):] == old)
+
+
 def parse_yaml(text: str) -> dict:
     """Nested maps by indentation, scalars, # comment lines. Nothing else is supported (on purpose)."""
     root: dict = {}

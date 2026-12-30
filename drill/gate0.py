@@ -30,6 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 INDEX = HERE.parent
 sys.path[:0] = [str(HERE), str(INDEX)]
+import cut as cutpy  # noqa: E402
 import preflight  # noqa: E402
 
 BUDGET_S = 300
@@ -424,18 +425,18 @@ def versions(c) -> list[tuple[str, bool, str]]:
     def checkout(r: dict) -> Path | None:
         return next((c.root / d for d in r["dirs"] if (c.root / d / ".git").exists()), None)
 
-    def cut_done(r: dict) -> bool:
+    def cut_done(n: str, r: dict) -> bool:          # the repository's own cut commit, whatever number it named (drill/cut.py cut_commit)
         repo = checkout(r)
-        return repo is not None and bool(git(repo, "log", "--fixed-strings", f"--grep={t['release']} cut", "-1", "--format=%h"))
+        return repo is not None and bool(cutpy.cut_commit(repo, t["release"], n, bool(r["own"])))
 
-    done = any(cut_done(r) for r in t["repos"].values())        # one repository holds the cut's commit: the cut is made, and check finds one that was passed over
+    done = any(cut_done(n, r) for n, r in t["repos"].items())        # one repository holds the cut's commit: the cut is made, and check finds one that was passed over
     cmd = [sys.executable, str(HERE / "cut.py"), "check" if done else "flip", "--table", str(table), "--parent", str(c.root), *([] if done else ["--dry-run"])]
     rc, out = run(cmd)
     bad = [x for x in out.splitlines() if x.startswith("STOP") or ": " in x and not x.startswith(("+", "-", "@", " "))]
     rows = [("version literals", rc == 0, f"cut.py {'check' if done else 'flip --dry-run'} passes" if rc == 0 else " | ".join(bad[-6:])[:600] or tail(out))]
     if t.get("cut_at_start"):
         early = set(t.get("early", []))
-        left = [n for n, r in t["repos"].items() if n not in early and not cut_done(r)]
+        left = [n for n, r in t["repos"].items() if n not in early and not cut_done(n, r)]
         rows.append(("cut at sprint start", not left, f"develop carries the {t['release']} cut in {len(t['repos']) - len(early)} repositories" if not left else
                      f"no {t['release']} cut commit in {', '.join(left[:6])}{' ...' if len(left) > 6 else ''}: cut.py flip --commit on develop (drill/cut.py, R4)"))
     if done:

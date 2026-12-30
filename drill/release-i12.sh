@@ -28,6 +28,7 @@ fi
 B=${DRILL_BENCH_ROOT:-$HOME/drishti-bench-scratch}; export TMPDIR=${TMPDIR:-$B/tmp} PYTHONDONTWRITEBYTECODE=1; mkdir -p "$TMPDIR"
 SRC_ROOT=${SRC_ROOT:-${DRILL_LANES_ROOT:?set SRC_ROOT (the clones) or DRILL_LANES_ROOT}/drill-$IX_TAG}; OUT=${OUT:-$B/release-$IX_TAG-$MODE}; TAG_DATE=${TAG_DATE:-$(date +%F)}
 case "$(basename "$OUT")" in *release*) ;; *) stop "--out $OUT: the folder is emptied first, so its name must hold 'release'";; esac
+IDX_HOME=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)      # this index checkout (the cut table, cut.py, platform_lib)
 PY=${DRISHTI_PYTHON:?DRISHTI_PYTHON is not set: the test interpreter}; G="git -c user.name=ajsinha -c user.email=ajsinha@gmail.com"; ORG=drishti-platform; INDEX=drishti-platform
 rm -rf "$OUT"; mkdir -p "$OUT/notes" "$OUT/parent" "$OUT/bundles"; PAR=$OUT/parent; IX=$OUT/ix
 step() { echo "== $* ($(date '+%T'))"; }
@@ -99,7 +100,10 @@ for d in "${REPOS[@]}" "$INDEX"; do
   git -C "$c" merge-base --is-ancestor origin/main "$s" || stop "$d: main does not fast-forward to ${s:0:10}"
   if [ -n "$CUT" ]; then k=${CUTSHA[$d]:-}; [ -n "$k" ] || stop "$CUT has no line for $d"
     if [ "$k" != "$s" ]; then git -C "$c" merge-base --is-ancestor "$k" "$s" || stop "$d: ${s:0:10} does not follow the drill's ${k:0:10}"
-      other=$(git -C "$c" diff --name-only "$k" "$s" | grep -vE '\.(md|pdf|pptx|png|svg|jpg)$' || true); [ -z "$other" ] || stop "$d: more than documents changed since the drill: $(echo $other | cut -c1-300)"; fi; fi
+      other=$(git -C "$c" diff --name-only "$k" "$s" | grep -vE '\.(md|pdf|pptx|png|svg|jpg)$' || true)
+      # the index's platform.yaml may carry the publish day of the release row and nothing else (drill/cut.py redate; platform_lib.publish_date_only)
+      [ "$d$other" != "${INDEX}platform.yaml" ] || ! "$PY" -c 'import subprocess as s, sys; sys.path.insert(0, sys.argv[1]); import platform_lib as p; g = lambda r: s.run(["git", "-C", sys.argv[2], "show", r + ":platform.yaml"], capture_output=True, text=True).stdout; sys.exit(0 if p.publish_date_only(g(sys.argv[3]), g(sys.argv[4]), sys.argv[5]) else 1)' "$IDX_HOME" "$c" "$k" "$s" "$IX_TAG" || other=""
+      [ -z "$other" ] || stop "$d: more than documents changed since the drill: $(echo $other | cut -c1-300)"; fi; fi
   had=$(remote_sha "$c" "refs/tags/$t^{}"); [ -n "$had" ] || had=$(remote_sha "$c" "refs/tags/$t")
   if [ -n "$had" ]; then [ "$d" != "$INDEX" ] || stop "the index tag $t exists: the release was cut already"
     [ "$had" = "$s" ] || stop "$d: tag $t exists on ${had:0:10}, not on ${s:0:10} (a tag is never moved: give the product its next version)"; DONE="$DONE$d "; fi
@@ -137,6 +141,8 @@ open(out, "w", encoding="utf-8").write(body)
 P
   echo "  . $d $t ${s:0:10}$([[ "$DONE" == *" $d "* ]] && echo ' (tagged already, on this commit)')"
 done
+# a release cut at sprint start: every dated line on the publish day before any tag (drill/cut.py dates --final; the release page prints the date)
+[ ! -f "$IDX_HOME/drill/cut-$IX_TAG.toml" ] || "$PY" "$IDX_HOME/drill/cut.py" dates --final --table "$IDX_HOME/drill/cut-$IX_TAG.toml" --parent "$SRC_ROOT" || stop "the release's dated lines are not all on one publish day (cut.py redate --date DAY --commit)"
 
 # ---------------------------------------------------------------- 3. throwaway clones with the tags, the product documents
 step "3. throwaway clones with the release's tags (no remote: nothing can be pushed from them)"

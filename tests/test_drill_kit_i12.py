@@ -575,7 +575,7 @@ def test_a_stopped_run_goes_on_without_its_green_legs_takes_its_own_images_and_r
         "row = p.kept_row(p.load_env('t1')[0], run)\nprint('need', run_id.need_gb(run_id.todo(run) if run else list(run_id.LEGS)))\nprint(row)\nsys.exit(0 if row[1] else 1)\n")
     ran = tmp_path / "ran"
     nap = 90000 + os.getpid() % 9000                 # a marker of this test run alone: two checkouts testing at once never match each other's leg
-    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras"):
+    for leg in ("libs", "framework", "homes", "p1b", "rupaka", "on", "app1", "stores", "app2", "ai", "cluster", "extras", "cleanroom", "upgrade"):
         more = {"homes": 'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n',
                 "rupaka": 'mkdir -p "$DRILL_STATE/r"; echo x > "$DRILL_STATE/r/own.kept"\n', "app1": f'[ -e "{tmp_path}/go" ] || sleep {nap}\n'}.get(leg, "")
         (d / "drill" / "legs" / f"{leg}.sh").write_text(f'#!/usr/bin/env bash\necho {leg} >> "{ran}"\n{more}', encoding="utf-8")
@@ -618,10 +618,10 @@ def stopped_run_goes_on(run, again, ran, tmp_path, clone, base, nap):
     assert second.returncode == 3 and "still alive" in second.stderr                            # never two at once
     run.send_signal(signal.SIGTERM)                                                             # this one PID
     out = run.communicate(timeout=60)[0]
-    assert run.returncode == 130 and "need 150" in out and "go on with --resume" in out, out
+    assert run.returncode == 130 and "need 155" in out and "go on with --resume" in out, out
     assert subprocess.run(["pgrep", "-fx", f"sleep {nap}"], capture_output=True).returncode != 0  # its leg ended with it
     first = ran.read_text().split()
-    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "stores", "app1"))
+    assert sorted(first) == sorted(("libs", "extras", "framework", "homes", "rupaka", "app2", "on", "p1b", "ai", "cluster", "stores", "app1", "cleanroom", "upgrade"))
     r = again()
     assert r.returncode == 4 and "holds a run already" in r.stderr                              # a new start over it
     # a file of another run: in the shared lakes, or in the drill's folder but not from the time the run was alive
