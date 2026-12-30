@@ -3,6 +3,8 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg rupaka: Rupaka hosted: build (its jar goes to the Maven repository, where Banking's build finds it) + pack against its home copy's exec jar, then the hosted tests (app.py it). ONE server. Every step runs; the leg's rc is red when any failed.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=rupaka; RED=0
+# makes: DRILL_RUPAKA_M2 DRILL_RUPAKA_DMOD
+: "${DRILL_FW_M2:?DRILL_FW_M2 is not set: this leg copies it, and cp -a of an empty name copies the root folder}"
 rm -rf "$DRILL_RUPAKA_M2"; mkdir -p "$(dirname "$DRILL_RUPAKA_M2")"; cp -a "$DRILL_FW_M2" "$DRILL_RUPAKA_M2" || exit 1
 cd "$DRILL_RUPAKA_HOME" || exit 2
 export DRISHTI_FRAMEWORK=$DRILL_FW_HOME_RUPAKA DRISHTI_HOME=$DRILL_FW_HOME_RUPAKA DRISHTI_LOCAL_MAVEN_REPO=$DRILL_RUPAKA_M2

@@ -64,13 +64,27 @@ def safe(path: Path, roots: list[Path]) -> bool:
     return any(root != r and root in r.parents for root in roots)
 
 
-def remove(path: Path, roots: list[Path], dry: bool = False) -> float:
-    """Delete one folder, file or link; returns the GB freed (0 when it was absent or refused)."""
+STAMPS = "leg-keys"      # drill/legkeys.py: <folder>/leg-keys/<leg>.key says which key made the folder
+
+
+def drop_stamps(path: Path, only: set[str] | None = None, dry: bool = False) -> None:
+    """Before any part of a stamped folder goes, its stamps go (only: of these legs): a folder deleted half way, or a group taken out of it, must not carry a key."""
+    for d in (path, *path.parents):
+        for f in sorted((d / STAMPS).glob("*.key")) if (d / STAMPS).is_dir() else []:
+            if only is None or f.stem in only:
+                if not dry:
+                    f.unlink(missing_ok=True)
+                print(f"clean: {'would remove' if dry else 'removed'} the stamp {f}")
+
+
+def remove(path: Path, roots: list[Path], dry: bool = False, stamps: set[str] | None = None) -> float:
+    """Delete one folder, file or link; returns the GB freed (0 when it was absent or refused). The stamps of the folders it is part of go first (stamps: only those legs')."""
     if not (path.exists() or path.is_symlink()):
         return 0.0
     if not safe(path, roots):
         print(f"clean: REFUSED {path}: not inside an allowed root", file=sys.stderr)
         return 0.0
+    drop_stamps(path, stamps, dry)
     if path.is_symlink() or path.is_file():
         if not dry:
             path.unlink()
@@ -188,7 +202,7 @@ def main(argv: list[str]) -> int:
         else:
             paths = [p for p in (env_path("DRISHTI_LOCAL_MAVEN_REPO"), env_path("DRILL_FW_M2")) if p]      # the lake caches stay: one per kind, keyed by hash inside
         for p in dict.fromkeys(paths):
-            freed += remove(p, roots, a.dry)
+            freed += remove(p, roots, a.dry, {"framework"} if a.cmd == "fw-installs" else None)
     print(f"clean: {a.cmd}: {freed:.1f} GB {'would be ' if a.dry else ''}freed; {free_gb():.0f} GB free")
     return 0
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
-"""Which drill run a log folder belongs to, so that only THIS run can be started again and go on (drill/parallel.sh --resume).
+"""Which drill run a log folder belongs to: its release, its commits at the start, the windows in which it was alive (drill/parallel.sh). Whether a leg runs again is the
+key's business (drill/legkeys.py plan): a run goes on after a fix too, and only the legs whose key moved run.
 
   drill/run_id.py start   <logs> <root> <release>    a new run: writes <logs>/run.json (the commit of every clone, the start); rc 1 when the folder holds a run already
-  drill/run_id.py restart <logs> <root> <release>    the same run again: the release and every commit must be those of run.json, the journals one set; rc 1 otherwise
+  drill/run_id.py restart <logs> <root> <release> [folder...]   the run goes on: the release must be the one of run.json (rc 1 otherwise). After a fix (commits moved)
+                                                     no folder may hold an engine image or a hot file of before it (rc 1, named); then run.json takes the new commits
   drill/run_id.py go-on   <logs>                     its next part begins (after the preflight)
-  drill/run_id.py todo    <logs>                     the legs without a green line in the journals, in order, one line
+  drill/run_id.py todo    <logs>                     the legs without a green line in the journals, in order, one line (the preflight's disk estimate; the legs to run: legkeys.py plan)
   drill/run_id.py kept    <logs> <root> <folder>...  after a fix (a commit is not the one of run.json): rc 1 when a folder still holds an engine image or a hot file
 
 While parallel.sh runs it touches <logs>/run.alive: the time between a start and the last touch is the time in which the run's own servers wrote files."""
@@ -81,19 +83,26 @@ def start(logs: Path, root: Path, release: str) -> int:
     return 0
 
 
-def restart(logs: Path, root: Path, release: str, write: bool = True) -> int:
+def restart(logs: Path, root: Path, release: str, write: bool = True, folders: list[str] | None = None) -> int:
     f = logs / "run.json"
     if not f.is_file():
         print(f"{logs} holds no run to go on with (no run.json)")
         return 1
     run, now = json.loads(f.read_text(encoding="utf-8")), commits(root)
+    if run["release"] != release:
+        print(f"not the same run: release {run['release']}, not {release}")
+        return 1
     moved = sorted(x for x in {*now, *run["commits"]} if now.get(x) != run["commits"].get(x))
-    if run["release"] != release or moved:
-        print(f"not the same run: release {run['release']}, other commits in {', '.join(moved) or 'none'}: after a fix run the affected legs with chain.sh --only")
-        return 1
-    if len({r[2] for r in journal(logs)}) > 1:
-        print("the journals hold legs of other commits: run the affected legs with chain.sh --only")
-        return 1
+    if moved:
+        old = kept(folders or [])
+        for x in old[:8]:
+            print(f"made before the fix in {', '.join(moved)}, or nobody can tell: {x}")
+        if old:
+            print("not started: move those files away; then the legs whose key moved run (drill/legkeys.py plan)")
+            return 1
+        print(f"the run goes on after a fix in {', '.join(moved)}: the legs whose key moved run (drill/legkeys.py plan)")
+        run.setdefault("fixes", []).append(run["commits"])
+        run["commits"] = now
     if write:
         alive = logs / "run.alive"
         if not run["parts"][-1][1]:
@@ -115,7 +124,7 @@ def main(a: list[str]) -> int:
     if a[0] == "start":
         return start(logs, Path(a[2]), a[3])
     if a[0] == "restart":
-        return restart(logs, Path(a[2]), a[3])
+        return restart(logs, Path(a[2]), a[3], folders=a[4:])
     if a[0] == "go-on":
         go_on(logs)
         return 0

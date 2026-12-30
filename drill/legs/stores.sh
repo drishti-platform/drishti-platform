@@ -7,6 +7,7 @@
 # $DRILL_LOG_DIR/stores.tsv: time, store, rc, seconds; store files also leaves the log of a failed lake build in $DRILL_LOG_DIR/files-run). A store that is red makes the leg red; the other stores still run. Docker unusable = red for the database stores.
 # Uses the framework checkout of the drill ($W) and its exec jar; no home copy. Ports 18900 up (never the owner's stack ports).
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=stores; RED=0
+: "${DRILL_FW_LIB:?DRILL_FW_LIB is not set: the exec jar of the framework leg, which store_stack.py starts from $W/lib}"
 : > "$PL/$LEG.transcript"
 STORES=${DRILL_STORES:-iceberg,files,postgres,aerospike}
 SS=$ST/stores; rm -rf "$SS"; mkdir -p "$SS"; TSV=$DRILL_LOG_DIR/stores.tsv

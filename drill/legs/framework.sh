@@ -3,6 +3,8 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg framework: the framework's own drill (tools/drill.sh), one run. DRILL_FW_MODE: --full (default), --resume, or words for some parts (--parts=N-java,O-java --resume: there only what has not passed at this commit). The framework drill is the owner of its parts, journal and -rs.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=framework
+# makes: DRILL_FW_M2 DRILL_FW_LIB
+# state: DRILL_FW_DRILL_STATE
 cd "$W" || exit 2
 if smoke; then
   # fresh clones hold no built framework and no lake: both are made once, or the smoke proves nothing beyond this leg (homes copies the install, every later leg starts from it)

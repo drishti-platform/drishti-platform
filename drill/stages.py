@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
-"""A drill in stages: every leg notes the commits it ran on, and the end judges them against the final commits.
+"""A drill in stages: every leg notes the commits and the key it ran on, and the end judges every leg by its key at the final commits.
 
-  drill/stages.py begin <logs> <root> <leg>        (chain.sh) the commit of every clone at the leg's start
+  drill/stages.py begin <logs> <root> <leg> [key]  (chain.sh) the commit of every clone at the leg's start, and its key (drill/legkeys.py)
   drill/stages.py end   <logs> <root> <leg> <rc>   (chain.sh) one line in <logs>/legs-shas.jsonl; rc 1 when a clone the leg reads moved, or held changed files, meanwhile
-  drill/stages.py judge <base> <root> <shas> [--docs-ok]      (DRILL_COUNTED names the side parts' file)
-        <shas> is the cut's file (folder repository branch commit). For each leg the LAST line of <base>/*/legs-shas.jsonl counts: it is green, and every
-        repository the leg reads (READS) is at the final commit, or differs from it only outside the paths the leg reads. A difference in documents alone
-        (*.md, docs/) is named, and is red without --docs-ok. rc 0 = every leg is green for the final commits.
+  drill/stages.py judge <base> <root> <shas> [--docs-ok] [--release R]      (DRILL_COUNTED names the side parts' file; R or DRILL_RELEASE names the legs' environment)
+        <shas> is the cut's file (folder repository branch commit); every clone must be at it. Each leg's key is computed at those commits in the legs' environment
+        (the site file and drill.env sourced: drill/legkeys.py --load); a key that cannot be computed is red, never skipped. A leg counts when the LATEST line of the
+        evidence store (this host) for that key is green, from any run; a red line after a green one on the same key is an unstable leg, named and red. With
+        --docs-ok a green line of the doc-free key counts too (only documents, *.md and docs/, moved since), and is named. rc 0 = every leg is green for the final commits.
         Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
         lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines.
         One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
@@ -17,8 +18,8 @@
         <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
         app1 may end red and stand all the same (app1_open), read from its own run (DRILL_APP1_STATE): at its last build every part passed, but for its integration tests, whose
         only red is APP1_KNOWN with its words (the owner's decision), counted against the part's own log; that one is listed as known red.
-        A repository may move once between the legs for a correction that was decided to need one leg only: drill/moved-between-legs.tsv (repository, commit before, commit after, the leg that
-        runs again, one changed file a line). The other legs stand when they ran on the commit before, the final one is the commit after, and what changed is exactly those files."""
+        The exceptions read the runs in <base> whose line in legs-shas.jsonl carries the leg's current key. A move that needs no run of a leg is settled by narrowing READS,
+        reviewed, never by a line per move."""
 import json
 from datetime import datetime
 import os
@@ -29,14 +30,13 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import legkeys
 from run_id import LEGS, commits
-
-MOVES = Path(__file__).with_name("moved-between-legs.tsv")
 
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
 ON_HEADING = "Known red, not green (the lead, 2026-12-20; drill/on_reds.py): a known issue of the release notes"
-MOVED_HEADING = "Moved between the legs by decision (drill/moved-between-legs.tsv): exactly these files, proven by the leg that ran again"
+DOCS_HEADING = "Documents alone moved since the green line (--docs-ok): the doc-free key is green"
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
 APP1_KNOWN_HEADING = "Known red, not green (owner, 2026-12-20): a known limitation, handled in i13"
@@ -48,9 +48,10 @@ _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
 # the framework's own tests read the Rupaka checkout beside it: its console part, its controllers and its pages' tests
 _FW = {**_LIBS, "drishti": ALL, "drishti-rupaka": ("console-plugin", "modules")}
-_KIT = ("drill/chain.sh", "drill/drill.env", "drill/legs/lib.sh")
-#: leg -> repository -> the paths the leg reads there ("" = all of it). A repository that is not named is not read
+#: leg -> repository -> the paths the leg reads there ("" = all of it). A repository that is not named is not read. wave0 (drill/wave0.py) is the producer of Tools and Rachana
+#: in the drill's Maven repository: keyed like a leg (drill/legkeys.py), never judged here
 READS = {
+    "wave0": {"drishti-tools": ALL, "drishti-rachana": ALL},
     "libs": {**_LIBS, "drishti-banking": ("testdata/market-risk", "testdata/counterparty-risk", "modules/banking/packs/market-risk")},
     "extras": {**_BASE, "drishti-genui-sample": ALL},
     **{x: _FW for x in ("framework", "homes", "stores", "p1b", "ai", "cluster")},
@@ -62,15 +63,16 @@ READS = {
 
 
 def reads(leg: str) -> dict[str, tuple[str, ...]]:
-    return {**READS[leg], "drishti-platform": (*_KIT, f"drill/legs/{leg}.sh", *(f"drill/{leg}_reds.py" for x in ("app1", "on") if x == leg))}
+    """READS plus the kit files of the leg's closure (drill/legkeys.py: found by reading the kit, never listed by hand)."""
+    return {**READS[leg], "drishti-platform": tuple(legkeys.closure(leg)[0])}
 
 
 def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
 
 
-def begin(logs: Path, root: Path, leg: str) -> int:
-    (logs / f"leg-start-{leg}.shas").write_text(json.dumps({"at": time.strftime("%F %T"), "commits": commits(root)}), encoding="utf-8")
+def begin(logs: Path, root: Path, leg: str, key: str = "") -> int:
+    (logs / f"leg-start-{leg}.shas").write_text(json.dumps({"at": time.strftime("%F %T"), "commits": commits(root), "key": key}), encoding="utf-8")
     return 0
 
 
@@ -81,58 +83,12 @@ def end(logs: Path, root: Path, leg: str, rc: int) -> int:
             bad.append(f"{r} moved from {str(was['commits'].get(r))[:10]} to {str(now.get(r))[:10]}")
         elif r in now and (ch := git(root / r, "status", "--porcelain", "--untracked-files=no").stdout.split("\n")[0]):
             bad.append(f"{r} holds changed files ({ch.strip()})")
-    line = {"leg": leg, "rc": rc or (1 if bad else 0), "start": was["at"], "end": time.strftime("%F %T"), "commits": was["commits"], "bad": bad}
+    line = {"leg": leg, "rc": rc or (1 if bad else 0), "start": was["at"], "end": time.strftime("%F %T"), "commits": was["commits"], "bad": bad, "key": was.get("key", "")}
     with (logs / "legs-shas.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
     for b in bad:
         print(f"== leg {leg}: {b} while it ran: it proves no commit")
     return 1 if bad else 0
-
-
-def changed(repo: Path, a: str, b: str, paths: tuple[str, ...]) -> list[str]:
-    r = git(repo, "diff", "--name-only", "--no-renames", a, b, "--", *(p for p in paths if p))
-    if r.returncode:
-        raise SystemExit(f"{repo}: git cannot compare {a[:10]} with {b[:10]}: {r.stderr.strip()[-200:]}")
-    return r.stdout.split("\n")[:-1]
-
-
-def is_doc(path: str) -> bool:
-    return path.endswith(".md") or path.startswith("docs/")
-
-
-def decisions() -> list[list[str]]:
-    """The lines of moved-between-legs.tsv: repository, commit before, commit after, the leg that runs again, one changed file."""
-    rows = [x.split("\t") for x in MOVES.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")] if MOVES.is_file() else []
-    if any(len(r) != 5 for r in rows):
-        raise SystemExit(f"{MOVES}: a line needs five words, separated by tabs")
-    return rows
-
-
-def decided(root: Path, repo: str, a: str, b: str, leg: str) -> set[str]:
-    """The files whose change from a to the final commit b was decided to need no run of this leg. The decision names its own commit after; a final commit beyond it (a merge, documents)
-    keeps the decision only when it changes no code but the files named, and these are as they were decided."""
-    for to in dict.fromkeys(m[2] for m in decisions() if m[:2] == [repo, a] and m[3] != leg):
-        named = {m[4] for m in decisions() if m[:3] == [repo, a, to] and m[3] != leg}
-        code = {f for f in changed(root / repo, a, b, ALL) if not is_doc(f)}
-        if named == set(changed(root / repo, a, to, ALL)) and code == {f for f in named if not is_doc(f)} and not code & set(changed(root / repo, to, b, ALL)):
-            return named
-    return set()
-
-
-def moved(root: Path, row: dict, leg: str, final: dict[str, str], decisions_count: bool = True) -> tuple[list[str], list[str]]:
-    """What changed between the commits of a run and the final ones, in what the leg reads: (code, documents)."""
-    code, docs = [], []
-    for r, paths in reads(leg).items():
-        a, b = row["commits"].get(r), final.get(r)
-        if not a or not b:
-            code.append(f"{r}: no commit noted" if not a else f"{r}: no final commit")
-        elif a != b:
-            named = decided(root, r, a, b, leg) if decisions_count else set()
-            files = [f for f in changed(root / r, a, b, paths) if f not in named]
-            for into, some in ((code, [f for f in files if not is_doc(f)]), (docs, [f for f in files if is_doc(f)])):
-                if some:
-                    into.append(f"{r} {a[:10]}..{b[:10]} {len(some)} file(s): {', '.join(some[:4])}")
-    return code, docs
 
 
 def by_store(base: Path, rows: list[dict]) -> dict[str, dict]:
@@ -247,46 +203,77 @@ def own_rows(row: dict | None, name: str) -> list[list[str]]:
     return [x.split("\t") for x in f.read_text(encoding="utf-8").splitlines() if x.strip()] if f and f.is_file() else []
 
 
-def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted: Path | None = None) -> int:
-    last, red = {}, 0
+def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted: Path | None = None, env: dict | None = None) -> int:
+    env = dict(os.environ) if env is None else env
+    legkeys.reset()
+    red = 0
     # each row keeps the folder of its run: what a leg wrote beside it (its known reds, the files run) is read from there alone, never from another run's folder
     rows = [{**json.loads(x), "_dir": str(f.parent)} for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
-    for row in sorted(rows, key=lambda r: r["end"]):
-        last[row["leg"]] = row
     here = commits(root)
     for r, sha in final.items():
         if here.get(r) != sha:
             print(f"RED  {r}: the clone is at {str(here.get(r))[:10]}, the final commit is {sha[:10]}")
             red = 1
-    stores = by_store(base, rows)
-    known, refused = [], ""
-    state = Path(os.environ["DRILL_APP1_STATE"]) if os.environ.get("DRILL_APP1_STATE") else None
-    app1, app1_known, app1_left = app1_open(root, state) if last.get("app1", {}).get("rc") else ([], [], [])
-    for name, leg, row in [(x, x, last.get(x)) for x in LEGS if x != "stores"] + [(f"stores/{x}", "stores", stores.get(x)) for x in (*BLOCKING, *KNOWN)]:
-        by_name = name == "app1" and row and row["rc"] != 0 and not app1_left
-        code, docs = moved(root, row, leg, final) if row and (row["rc"] == 0 or by_name) else ([], [])
-        bad = not row or (row["rc"] != 0 and not by_name) or bool(code) or (bool(docs) and not docs_ok)
-        said = ("not run" if not row else f"rc {row['rc']} {row['end']}") + (f"; run again for {'; '.join(code)}" if code else "") + (f"; documents moved since: {'; '.join(docs)}" if docs else "")
-        if bad and name.removeprefix("stores/") in KNOWN:
+    if red:
+        raise SystemExit("the keys are computed at the final commits: check them out first")
+    store, keys = legkeys.rows(env), {}
+    for leg in LEGS:
+        try:
+            keys[leg] = legkeys.key_of(leg, env)
+        except legkeys.KeyError_ as e:
+            keys[leg] = None
+            print(f"RED  {leg}: its key cannot be computed: {e}")
+            red = 1
+    # the runs of this folder on each leg's current key: what the exceptions read
+    last = {}
+    for row in sorted(rows, key=lambda r: r["end"]):
+        if keys.get(row["leg"]) and row.get("key") == keys[row["leg"]][0]:
+            last[row["leg"]] = row
+    stores = by_store(base, [r for r in rows if r["leg"] == "stores" and keys.get("stores") and r.get("key") == keys["stores"][0]])
+    known, refused, docs = [], "", []
+    state = Path(env["DRILL_APP1_STATE"]) if env.get("DRILL_APP1_STATE") else None
+    app1_line = legkeys.latest(store, "app1", keys["app1"][0]) if keys.get("app1") else None
+    app1, app1_known, app1_left = app1_open(root, state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
+    for leg in LEGS:
+        if leg == "stores" or not keys.get(leg):
+            continue
+        k, dockey = keys[leg][0], keys[leg][1]
+        line = legkeys.latest(store, leg, k)
+        if legkeys.green(store, leg, k):
+            print(f"OK   {leg}: key {k} green {line['time']} ({line['run']})")
+            continue
+        if docs_ok and legkeys.green(store, leg, dockey, "dockey"):
+            d = legkeys.latest(store, leg, dockey, "dockey")
+            docs.append(f"     {leg}: doc-free key {dockey} green {d['time']} ({d['run']}), key {d['key']}")
+            continue
+        if leg == "app1" and line and not app1_left:
+            app1.insert(0, f"rc {line['rc']} {line['time']} key {k}")
+            continue
+        said = f"rc {line['rc']} {line['time']}" if line else "not run"
+        if legkeys.unstable(store, leg, k):
+            said += "; UNSTABLE: green earlier on the same inputs, red since"
+        print(f"RED  {leg}: key {k}: {said}")
+        red = 1
+    for x in (*BLOCKING, *KNOWN):
+        row, name = stores.get(x), f"stores/{x}"
+        bad = not row or row["rc"] != 0
+        said = "not run on its key" if not row else f"rc {row['rc']} {row['end']}"
+        if bad and x in KNOWN:
             known.append(f"     {name}: {said}")
             continue
-        if name == "stores/files" and row and not moved(root, row, leg, final)[0] and (n := files_refused(base, row)):
+        if x == "files" and row and (n := files_refused(base, row)):
             refused = f"     {name}: RED {said}; every one of {n} tables refused with: {REFUSED}"
             continue
         red |= bad
-        if by_name and not bad:
-            app1.insert(0, said)
-            continue
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
     for x in app1_left:
         print(f"RED  app1: {x}")
+        red = 1
     settled, open_ = framework_open(base, root, last.get("framework"))
     for x in open_:
         print(f"RED  framework: {x}: red or not passed in its own drill, and no repeat shows it")
         red = 1
     reds = own_rows(last.get("app1"), "app1-known-red.tsv")
-    ran_on = {(r, c) for row in last.values() for r, c in row["commits"].items()}
-    moves = [m for m in decisions() if (m[0], m[1]) in ran_on and final.get(m[0]) and m[4] in decided(root, m[0], m[1], final[m[0]], "")]
     on = own_rows(last.get("on"), "on-known-red.tsv")
     rc = counted_rc(counted, "lake-containers", final.get("drishti-lake", ""))
     if rc == "0":
@@ -299,8 +286,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print("\n".join([APP1_HEADING, *(f"     app1: {x}" for x in app1)]))
     if app1_known and not app1_left:
         print("\n".join([APP1_KNOWN_HEADING, *(f"     app1: {x}" for x in app1_known)]))
-    if moves:
-        print("\n".join([MOVED_HEADING, *(f"     {m[0]} {m[1][:10]}..{m[2][:10]}: {m[4]} (leg {m[3]})" for m in moves)]))
+    if docs:
+        print("\n".join([DOCS_HEADING, *docs]))
     if on:
         print("\n".join([ON_HEADING, *(f"     on: RED {' | '.join(r)}" for r in on)]))
     if refused:
@@ -314,12 +301,21 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
 
 def main(a: list[str]) -> int:
     if a[0] == "begin":
-        return begin(Path(a[1]), Path(a[2]), a[3])
+        return begin(Path(a[1]), Path(a[2]), a[3], a[4] if len(a) > 4 else "")
     if a[0] == "end":
         return end(Path(a[1]), Path(a[2]), a[3], int(a[4]))
     if a[0] == "judge":
         from wave0 import read_shas                     # here only: begin and end, which the chain calls, need nothing but git
-        return judge(Path(a[1]), Path(a[2]), read_shas(Path(a[3])), "--docs-ok" in a, Path(os.environ["DRILL_COUNTED"]) if os.environ.get("DRILL_COUNTED") else None)
+        release = a[a.index("--release") + 1] if "--release" in a else os.environ.get("DRILL_RELEASE", "")
+        try:
+            env = legkeys.load_env(release, dict(os.environ)) if release else None
+        except legkeys.KeyError_ as e:
+            env = None
+            print(f"RED  the legs' environment: {e}")
+        if env is None:
+            print("RED  no release named (--release or DRILL_RELEASE): the keys are computed in the legs' environment, and a key that cannot be computed is red")
+            return 1
+        return judge(Path(a[1]), Path(a[2]), read_shas(Path(a[3])), "--docs-ok" in a, Path(env["DRILL_COUNTED"]) if env.get("DRILL_COUNTED") else None, env)
     print(__doc__)
     return 2
 

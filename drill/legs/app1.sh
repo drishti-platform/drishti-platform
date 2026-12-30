@@ -3,6 +3,8 @@
 # Drishti platform. Proprietary: see LICENSE.
 # leg app1: the first application (Banking): tools/drill.py parts preflight..it, then console and browser. Its own journal (--resume) and -rs live in drill.py.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"; LEG=app1; RED=0
+# state: DRILL_APP1_STATE DRILL_APP1_M2
+: "${DRILL_FW_M2:?DRILL_FW_M2 is not set: this leg copies it, and cp -a of an empty name copies the root folder}"
 clean_building() { local d f; for d in "$@"; do [ -d "$d" ] || continue; for f in "$d"/*.building; do [ -d "$f" ] && { echo "removing stale lake build $f"; rm -rf -- "$f"; }; done; done; return 0; }
 clean_building "$DRISHTI_LAKE_CACHE" "$DRILL_APP1_LAKE_CACHE"
 cd "$DRILL_APP1_HOME" || exit 2

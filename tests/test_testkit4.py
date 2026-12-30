@@ -242,15 +242,20 @@ def test_resume_with_nothing_left_to_run_exits_zero(tmp_path):
 
 def test_a_green_leg_deletes_its_homes_a_red_one_keeps_them_and_resume_remakes_the_homes(tmp_path):
     d, env = chain_setup(tmp_path, {"app2": 1}, clean_on=True)
+    (d / "drill" / "legs" / "homes.sh").write_text("#!/usr/bin/env bash\n# makes: DRILL_FW_HOME_RUPAKA DRILL_FW_HOME_APP1 DRILL_FW_HOME_APP2 DRILL_FW_HOME_PROOF\n"
+                                                    'mkdir -p "$DRILL_FW_HOME_RUPAKA" "$DRILL_FW_HOME_APP1" "$DRILL_FW_HOME_APP2" "$DRILL_FW_HOME_PROOF"\n')
+    for leg, home in (("app1", "APP1"), ("app2", "APP2")):
+        (d / "drill" / "legs" / f"{leg}.sh").write_text(f'#!/usr/bin/env bash\necho "$DRILL_FW_HOME_{home}"\nexit {int(leg == "app2")}\n')
     b = tmp_path / "b"
     r = run_chain(d, env, "--keep-going", "--to", "app2")
     assert r.returncode == 1, r.stdout + r.stderr
     assert not (b / "drill-t1-home-rupaka").exists() and not (b / "drill-t1-home-app1").exists()       # deleted after their green legs
     assert (b / "drill-t1-home-app2").exists()                                                          # the red leg's home is kept
+    (d / "drill" / "legs" / "app1.sh").write_text((d / "drill" / "legs" / "app1.sh").read_text() + "# changed\n")
     r = run_chain(d, env, "--keep-going", "--from", "app1", "--to", "app1")
-    assert r.returncode == 3 and "home copies are gone" in r.stderr                                      # a later leg alone cannot find its home
+    assert r.returncode == 1 and "NOT run" in r.stderr and "homes" in r.stderr                         # a later leg alone cannot find its home (homes' stamp went with it)
     r = run_chain(d, env, "--keep-going", "--resume", "--to", "app1")
-    assert r.returncode == 0 and "leg homes start" in r.stdout and "leg libs skipped" in r.stdout        # resume re-makes the homes, skips the rest
+    assert r.returncode == 0 and "leg homes start" in r.stdout and "leg app1 start" in r.stdout and "leg libs skipped" in r.stdout, r.stdout + r.stderr
 
 
 # ------------------------------------------------------------------------------------------------------------------- the cluster leg
@@ -286,7 +291,8 @@ def test_the_rupaka_on_leg_refuses_a_home_without_what_the_group_reads_and_says_
     (rup / "target" / "dmod").mkdir(parents=True)
     (rup / "target" / "dmod" / "rupaka-1.0.0.dmod").write_bytes(b"x")
     env = {**os.environ, "DRILL_BENCH_ROOT": str(tmp_path), "DRILL_ROOT": str(tmp_path / "root"), "DRILL_FW_M2": str(tmp_path / "m2"), "DRILL_LOG_DIR": str(tmp_path / "log"),
-           "DRILL_STATE": str(tmp_path / "state"), "TMPDIR": str(tmp_path), "DRILL_FW_HOME_RUPAKA": str(home), "DRILL_RUPAKA_HOME": str(rup), "DRISHTI_PYTHON": sys.executable}
+           "DRILL_STATE": str(tmp_path / "state"), "TMPDIR": str(tmp_path), "DRILL_FW_HOME_RUPAKA": str(home), "DRILL_RUPAKA_HOME": str(rup), "DRISHTI_PYTHON": sys.executable,
+           "DRILL_RUPAKA_DMOD": str(rup / "target" / "dmod")}
     r = subprocess.run(["bash", str(ROOT / "drill" / "legs" / "on.sh")], capture_output=True, text=True, env=env, timeout=60)
     assert r.returncode == 1 and "lacks config/tables/bi/region-economics.model.yaml" in r.stdout, r.stdout + r.stderr
 
