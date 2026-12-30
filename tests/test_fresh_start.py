@@ -228,3 +228,22 @@ def test_the_var_answer_waits_while_the_date_is_prepared_and_a_wrong_or_missing_
         says(answer)
         with pytest.raises(F.Stop, match="production-var"):
             r.production_var(tmp_path / "a.yaml", {})
+
+
+def test_a_module_s_own_lakes_are_what_its_build_command_loads(tmp_path):
+    """Each Python module's data is loaded by its own `build --lake` before the start: its lakes whole, a kind kept in another lake with --only."""
+    def module(name, cli, lakes):
+        (tmp_path / name / "cli").mkdir(parents=True)
+        (tmp_path / name / "cli" / f"{name}_cli.py").write_text(cli, encoding="utf-8")
+        (tmp_path / name / "lakes").mkdir()
+        for lake in lakes:
+            (tmp_path / name / "lakes" / f"{lake}.yaml").write_text(f"# a lake\nlake: {lake}\nformat: delta\n", encoding="utf-8")
+        return tmp_path / name
+    usage = '''"""    drishti.py m build --lake <name or folder> [--only <kind>]"""\n'''
+    assert F.module_lakes(module("store", usage, ["store"])) == [("store", "", "")]
+    tables = usage + 'TABLES = {"k-1": {"lake": "demo", "domain": "credit"}}\n'
+    assert F.module_lakes(module("both", tables, ["both"])) == [("both", "", ""), ("demo", "k-1", "credit/k-1")]
+    assert F.module_lakes(module("derived", '"""kinds and lookup only"""\n', ["derived"])) == [], "no build command: nothing is loaded"
+    assert F.module_lakes(tmp_path / "absent") == []
+    with pytest.raises(F.Stop, match="one-line literal"):
+        F.module_lakes(module("split", usage + 'TABLES = {\n    "k-1": {"lake": "demo"}}\n', ["split"]))
