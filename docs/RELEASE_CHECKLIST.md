@@ -59,6 +59,7 @@ Rules the plan enforces:
 - [ ] Changelog and release notes per product, in customer voice, no internal names, no paths of any machine.
 - [ ] `COMPATIBILITY.md`, `ROADMAP.md`'s current-release line, the START_HERE pages and the index README regenerated from `platform.yaml` (`--check` clean; gate0 row `release-pages`).
 - [ ] Every application row of `platform.yaml`, pending ones too, names a release key as its framework (`cut.py check`, `release plan`).
+- [ ] The redate was rehearsed on scratch copies (`cut.py rehearse --parent DIR --date DAY --out DIR2`) with no FAIL.
 - [ ] Every dated line of the release has the publish day, and no `unreleased` is left (`cut.py redate --date DAY --commit`, then `cut.py dates --final`), before any tag.
 - [ ] Decks, posts and help pages that quote a version or a figure are updated.
 - [ ] Jira workbook rebuilt with the new items, `ids.json` committed with it (never renumbered), Jira keys carried over.

@@ -237,6 +237,33 @@ def test_the_cut_points_every_pending_application_row_at_the_release_key_and_che
 def test_the_newest_table_regenerates_the_generated_files_and_the_application_rows():
     newest = max((ROOT / "drill").glob("cut-s*.toml"), key=lambda p: int(p.stem.removeprefix("cut-s")))
     runs = [(r["repo"], r.get("cmd") or r["builtin"]) for r in tomllib.loads(newest.read_text(encoding="utf-8"))["run"]]
-    assert ("drishti", "{py} tools/sizing_planner.py") in runs and ("drishti", "{py} tools/test_tags.py --write") in runs
+    assert ("drishti", "{py} tools/drishti.py admin capacity-workbook") in runs and ("drishti", "{py} tools/test_tags.py --write") in runs
     index = [c for r, c in runs if r == "drishti-platform"]
     assert index.index("app-rows") < index.index("{py} make_compatibility.py")
+
+
+def test_the_s15_table_dates_ai_and_elements_and_runs_the_capacity_command():
+    t = tomllib.loads((ROOT / "drill" / "cut-s15.toml").read_text(encoding="utf-8"))
+    assert {d["repo"]: d["file"] for d in t["date"]} == {"drishti-ai": "CHANGELOG.md", "drishti-elements": "CHANGELOG.md"}
+    assert all("@DATE@" in d["line"] for d in t["date"])
+    assert any(r["cmd"].endswith("tools/drishti.py admin capacity-workbook") for r in t["run"])
+
+
+def test_redate_dates_a_repository_the_flip_leaves_alone_and_rehearse_writes_only_its_copies(tmp_path, monkeypatch, capsys):
+    lab = tmp_path / "lab"
+    side = repo(lab / "drishti-side", {"CHANGELOG.md": "# Changelog\n\n## 3.0.0 (unreleased)\n"}, "main")
+    ix = repo(lab / "drishti-platform", {"platform.yaml": "releases:\n  t1:\n    date: unreleased\n"}, "main")
+    (tmp_path / "t.toml").write_text('release = "t1"\nbranch = "main"\n[versions]\nside = ["3.0.0", "3.0.0"]\n[repos]\ndrishti-platform = { dirs = ["drishti-platform"], own = "" }\n'
+                                     '[[edit]]\nrepo = "drishti-platform"\nfiles = ["platform.yaml"]\ntext = "x"\ncount = 0\n'
+                                     '[[date]]\nrepo = "drishti-side"\nfile = "CHANGELOG.md"\nline = "## @side@ (@DATE@)"\n', encoding="utf-8")
+    git(ix, "commit", "-q", "--allow-empty", "-m", "t1 cut: versions, pins and manifests")
+    sys.path.insert(0, str(ROOT))
+    from release import docs_gate
+    seen = []
+    monkeypatch.setattr(docs_gate, "run_rows", lambda ctx, only: seen.append((ctx.sources, only)) or [("D4", "notes", True, "")])
+    out = tmp_path / "copies"
+    rc = cut.main(["rehearse", "--table", str(tmp_path / "t.toml"), "--parent", str(lab), "--date", "2026-01-09", "--out", str(out)])
+    assert rc == 0, capsys.readouterr()
+    assert "## 3.0.0 (2026-01-09)" in (out / "drishti-side" / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 3.0.0 (unreleased)" in (side / "CHANGELOG.md").read_text(encoding="utf-8") and seen == [(out.resolve(), ["D4", "D5", "D6"])]
+    assert cut.main(["rehearse", "--table", str(tmp_path / "t.toml"), "--parent", str(lab), "--date", "2026-01-09", "--out", str(out)]) == 1      # never over old copies
