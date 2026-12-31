@@ -19,6 +19,10 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
        ROLL_NOT_BEFORE=2027-01-01
        ROLL_M2_SEED=/.../a third-party Maven repository
 
+   Optional: `ROLL_PARALLEL=2` runs up to that many legs at once (default 1, one after the other). A leg starts only when the legs whose artefacts it reads are
+   green, and never beside one that `drill/parallel.sh` keeps it apart from; a red `libs` or `homes` stops further starts. `app1` may run beside `stores`, so the
+   scratch disk must hold both peaks (`drill/run_id.py`, `PEAK`).
+
 5. Copy `drishti-rolling.service` and the timer to `~/.config/systemd/user/`. Where the machine has an installation that the proof must not read, name it in the
    site file (`DRILL_OWNER_DIR`, `gate0.py --write-site --owner-dir`; else `none`) and close it in `drishti-rolling.service.d/owner.conf` beside the unit:
 

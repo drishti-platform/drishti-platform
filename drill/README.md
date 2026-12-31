@@ -67,7 +67,7 @@ three browsers, after `on` and before `app1`), and the side legs `cleanroom` and
 
 `DRILL_ROOT/DRILL-CLONES.txt` says that the folder holds the drill clones. A leg holds a shared lock on it while it runs. A release whose
 `sources` setting is that folder (or links into it) says so, refuses to run while a leg runs, and holds the clones until it ends, so no leg
-starts under it. The rolling proof does not move the clones while a leg runs (`drill/clones_lock.py`).
+starts under it. The `lists` and `rehearse` of leg `cleanroom` on these clones run under the leg's own hold and share them. The rolling proof does not move the clones while a leg runs (`drill/clones_lock.py`).
 
 ## The environment of a drishti checkout's tests
 
@@ -79,14 +79,14 @@ console and tools tests. Its contract, for the drishti test runs that call it be
 |---|---|---|
 | `JAVA_HOME` | `JAVA_HOME`, else `DRILL_JAVA_HOME`, else `/usr/lib/jvm/java-25-openjdk-amd64` | none of them is a JDK 25 |
 | `DRISHTI_PYTHON` | the variable (never guessed) | not set, or not executable |
-| `TMPDIR` | `TMPDIR`, else `<bench>/tmp` (`--bench`, default `DRILL_BENCH_ROOT`, else `~/drishti-bench-scratch`) | never: a `TMPDIR` under `/tmp` is replaced by `<bench>/tmp` |
+| `TMPDIR` | `TMPDIR`, else `<bench>/tmp` (`--bench`, default `DRILL_BENCH_ROOT`, else the site's default bench folder) | never: a `TMPDIR` under `/tmp` is replaced by `<bench>/tmp` |
 | `DRISHTI_ENGINES_HOME` | the variable, else `drishti-platform-engines` (or `drishti-engines`) beside the checkout or beside its main checkout | no folder with `python/worker/src` |
 | `DRISHTI_API_HOME` | the variable, else `drishti-api` beside the checkout or its main checkout (`tools/test_api_docs.py`, `tools/test_sdkbuild_folder.py`) | no folder with `java/drishti-api` |
 | `DRISHTI_RACHANA_HOME` | the variable, else `drishti-rachana` beside the checkout (`tools/realdata/tests/test_pipeline.py`) | no `spec/1/rachana.lang.json` |
 | `DRISHTI_TOOLS_HOME` | the variable, else `drishti-tools` beside the checkout (`tools/settings_catalogue.py`: the shared tls.* and proxy.* settings) | no `java/tools-net` |
-| `DRISHTI_LOCAL_MAVEN_REPO` | the variable, else `<bench>/<lane>-m2` (`--lane`, default the checkout's folder name) | under `~/.m2`, or no `drishti-kernel-api` at the `drishti.api.version` the checkout's pom pins |
+| `DRISHTI_LOCAL_MAVEN_REPO` | the variable, else `<bench>/<name>-m2` (`--lane`, default the checkout's folder name) | under `~/.m2`, or no `drishti-kernel-api` at the `drishti.api.version` the checkout's pom pins |
 | drishti-api built | `<DRISHTI_API_HOME>/java/drishti-kernel-api/target/drishti-kernel-api-<drishti.api.version>.jar`: the SDK test copies the kernel API from this build | absent (Maven then "cannot access drishti-kernel-api") |
-| server jar | `lib/drishti-server-*-exec.jar` in the checkout (`tools/test_schemapack.py`, the console tests) | absent. `--fix --jar FILE` copies one; `--fix` alone builds it with `tools/drishti.py build jar --offline --maven-repo <DRISHTI_LOCAL_MAVEN_REPO>` under `~/.cache/drishti-lanes/heavy.sh` (`--heavy` names another script, `''` none). A jar older than the checkout's HEAD commit is a `lane-env: WARNING` line |
+| server jar | `lib/drishti-server-*-exec.jar` in the checkout (`tools/test_schemapack.py`, the console tests) | absent. `--fix --jar FILE` copies one; `--fix` alone builds it with `tools/drishti.py build jar --offline --maven-repo <DRISHTI_LOCAL_MAVEN_REPO>` under the site's heavy-job gate (`--heavy` names another script, `''` none). A jar older than the checkout's HEAD commit is a `lane-env: WARNING` line |
 | platform engines built | `engine-capacity`, `engine-indicators` (`java/*/target`) and `engines-python` (`python/engine/target`) at the pom's `drishti.engines.version`, in `DRISHTI_ENGINES_HOME` (`--engines-home` names it) | one is absent |
 | module packages | `modules/<id>-*.dmod` for every `modules/*/module.yaml` (sutra design, `tools/test_schemapack.py` WithJar) | one is absent. `--fix` builds them after the jar with `tools/drishti.py build modules` (needs the engines built) |
 
@@ -132,6 +132,9 @@ Both are legs, started by `parallel.sh` from minute 0, one after the other (`cha
 
 Parts that belong to one repository and to no leg run by `drill/side.sh --release <name> [--plan] [--only PART]`.
 
+`drill/deferred.tsv` puts a part off for named releases (part, releases, date, reason, known-limitations line). For those releases the
+legs say DEFERRED, no verdict waits for the part, and the release page carries the line; every other release still owes it.
+
 ## Rolling proof
 
 `drill/rolling.py` runs stale legs on develop's heads while the machine is free, so that most keys are already green at code complete.
@@ -170,6 +173,7 @@ and never tags. `--only repo,repo` limits it; its header lists every option.
 | `... check` | no old version anywhere; every pending application row names the release key |
 | `... wheels` | both pinned wheels, built twice, their sha256 into the pins |
 | `... redate --date <day> --commit` | writes the publish day into the CHANGELOG headings and the release row |
+| `... rehearse --parent <parent> --date <day> --out <folder>` | the publish minute on scratch copies: redate, `dates --final`, docs rows D4, D5, D6 (run it before the drill's list is written) |
 | `... dates [--final]` | every dated line holds the same value; `--final`: one day, no `unreleased` |
 | `... later` | names the steps that need a build |
 

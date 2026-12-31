@@ -66,7 +66,7 @@ def rehearse(s: Settings, shas: str, cut: str | None, release: str, say=print) -
     from . import after_publish
     from . import steps
     t0 = time.time()
-    rc = steps.dry_run(s, shas, cut, release, say)
+    rc = steps.dry_run(s, shas, cut, release, say, rehearsal=True)
     summary = "dry run red" if rc else ""
     if rc == 0:
         out = s.work_dir / f"release-{release}-dry" / "bundles"

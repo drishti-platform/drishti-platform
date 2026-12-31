@@ -39,10 +39,10 @@ def last_green(s: Settings, command: str, release: str, shas: str) -> bool:
     return bool(mine) and "| rc=0 |" in mine[-1] and f"| list {digest(shas)} |" in mine[-1]
 
 
-def run_plan(s: Settings, shas: str, cut: str | None, release: str, say=print, fetch: bool = True):
+def run_plan(s: Settings, shas: str, cut: str | None, release: str, say=print, fetch: bool = True, rehearsal: bool = False):
     s.need("sources")
     rows, problems = planmod.plan(Path(s.sources).expanduser(), Path(shas).read_text(encoding="utf-8"), release,
-                                  Path(cut).read_text(encoding="utf-8") if cut else None, fetch)
+                                  Path(cut).read_text(encoding="utf-8") if cut else None, fetch, rehearsal)
     for r in rows:
         say(r.line())
     tagged = [r.dir for r in rows if r.already_tagged]
@@ -83,9 +83,9 @@ def first_stop(log: Path) -> str:
     return ""
 
 
-def dry_run(s: Settings, shas: str, cut: str | None, release: str, say=print) -> int:
-    """Nothing is tagged, pushed or published. The plan must be clean first."""
-    _, problems = run_plan(s, shas, cut, release, say)
+def dry_run(s: Settings, shas: str, cut: str | None, release: str, say=print, rehearsal: bool = False) -> int:
+    """Nothing is tagged, pushed or published. The plan must be clean first (in a rehearsal, its final dates are proven on scratch copies)."""
+    _, problems = run_plan(s, shas, cut, release, say, rehearsal=rehearsal)
     if problems:
         journal(s, "dry-run", release, 1, shas, f"STOP plan: {problems[0][:200]}")
         return 1

@@ -24,12 +24,26 @@ for _n,(_r,_e,_ty,_s,_d,_c) in enumerate((
     ('drishti','EMB','Task','Design of Drishti Events, a standalone events server','For applications on different origins; settles the overlap with the live channel.',''),
     ('drishti','QA','Task','Report browser tests wait for the chart to stop changing instead of pausing','Size, place, data and axes are waited for; every chart read waits the same way.','008a59caa4')),1000):
     I.append(dict(id=f'DRI-{ID0+_n:05d}',type=_ty,sum=_s,desc=_d,epic=_e,parent=ek[_e],status='Done',rel='s13',date=PEND_DATE,tag='s13',repo=_r,src=_r+'/git log',commit=_c,areas='',tests='',conf='High',theme=ED[_e][0],target='',nc=0))
+PENDING_RELS={(r[0],r[2]) for r in m['relinfo'] if not r[3]}
 fix=lambda t:scrub_words(t).replace('::',':') if '::' in t[:90] or scrub_words(t)!=t else t
 for k in I: k['sum']=fix(k['sum']);k['desc']=scrub_words(k['desc'])
 for c in CM: c['sub']=scrub_words(c['sub'])
 dt={c['sha'][:10]:c['date'] for c in CM}
 for k in I:
-    if k['status']=='Done' and not k['date']: k['date']=dt.get(k['commit'],'')
+    if k['status']=='Done' and not k['date'] and k['rel']!='s15' and not k.get('planned') and (k['repo'],k['rel']) not in PENDING_RELS: k['date']=dt.get(k['commit'],'')
+# s15 work of the repositories without a changelog (modules, index): (repo, epic, type, summary, detail, commit)
+_nx=len(I)
+for _n,(_r,_e,_ty,_s,_d,_c) in enumerate((
+    ('drishti-modules','REL-E','Task','Every module changed since s14 carries a new patch version','Each changed catalogue module has a new patch version, with its README change line, pins and catalogue row.','1b2dbb3'),
+    ('drishti-modules','ENT','Story','Public and reference tables of the modules declare rows: open','37 public and reference tables are readable by people a row rule limits; every other table stays closed to them.','408f860'),
+    ('drishti-modules','ENT','Story','Watch-list entries, aliases and identifiers stay closed to people a row rule limits','Each row is, or names a part of, a listed party, so these tables are not opened.','8ce74d2'),
+    ('drishti-modules','CONF','Story','Module doors declared, with acceptance proofs and PLAY measures','Every kind of the catalogue modules declares its acceptance proofs and how a menu entry picks its record; SA-CVA and SA-CCR declare PLAY measures.','b215d2e'),
+    ('drishti-modules','CONF','Story','Conformance refuses a module whose Help pages link out of its package','A module ships every page its Help links to.','743c6b3'),
+    ('drishti-modules','MCAT','Bug','Fixed: the large-exposures records menu entry has its own label','Each menu label names one door.','855cfa1'),
+    ('drishti-platform','REL-E','Story','A part of the release proof can be deferred for named releases, and the release page says so','The PostgreSQL and Aerospike Lake stores are not re-proven in s15 and s16; the release page names it.','db67137'),
+    ('drishti-platform','REL-E','Story','Rolling proof of the release on develop pushes','Test legs are proven as changes land, held back by the memory the machine has, and reused while their inputs are unchanged.','d411bef'),
+    ('drishti-platform','DOCS','Task','Jira traceability workbook carries the s15 release','Stories, bugs and tasks of the s15 changelogs, with the planned work delivered in s14 and s15.','')),1):
+    I.append(dict(id=f'DRI-{_nx+_n:05d}',type=_ty,sum=_s,desc=_d,epic=_e,parent=ek[_e],status='Done',rel='s15',date='',tag='s15',repo=_r,src=_r+'/git log',commit=_c,areas='',tests='',conf='High',theme=ED[_e][0],target='',nc=0))
 bad=re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
 def col(i):
     s=''
@@ -58,10 +72,10 @@ new={};occ=C.Counter();old=dict(ek)
 for c in m['order']: reg['epics'].setdefault(c,f"EPIC-{len(reg['epics'])+1:03d}"); ek[c]=reg['epics'][c]
 nx=max([int(v[4:]) for v in reg['items'].values()] or [0])
 for k in I:
-    b='|'.join(['plan' if k['status']=='To Do' else 'done',k['repo'],k['rel'],k['type'],k['sum']]); occ[b]+=1; b+=f'|{occ[b]}'
-    if b not in reg['items'] and k['status']!='To Do':          # a section that said "Unreleased" and now carries its release: the item keeps its id
+    b='|'.join(['plan',k['repo'],'',k['type'],k['sum']] if k.get('planned') else ['done',k['repo'],k['rel'],k['type'],k['sum']]); occ[b]+=1; b+=f'|{occ[b]}'
+    if b not in reg['items'] and k['status']!='To Do' and not k.get('planned'):          # a section that said "Unreleased" and now carries its release: the item keeps its id
         a_=b.replace('|'+k['rel']+'|','|Unreleased|',1)
-        if a_ in reg['items']: reg['items'][b]=reg['items'].pop(a_)
+        if a_ in reg['items']: reg['items'][b]=reg['items'][a_]                    # the old key stays: a key of the register is never removed
     if b not in reg['items']: nx+=1; reg['items'][b]=f'DRI-{nx:05d}'
     new[k['id']]=reg['items'][b]
 for k in I: k['parent']=new.get(k['parent']) or ek[k['epic']]; k['id']=new[k['id']]
@@ -92,7 +106,7 @@ RL=[['Repository','Release','Release date','Git tag','Tag commit','Items']]; q=l
 for i,(rp,h,n,d,t,s) in enumerate(sorted(m['relinfo'],key=lambda r:(r[0],r[3]),reverse=False),2): RL.append([rp,n,d,t,s,rc[rp,n]])
 COM=[['Commit','Date','Repository','Commit message','First release tag','Epic ID','Epic','Linked item','How it was linked','Code areas','Files','Test files']]+[[c['sha'][:10],c['date'],c['repo'],scrub_words(c['sub'])[:300],c['rel'],ek[c['epic']],ED[c['epic']][1],c['item'],c['how'],c['areas'],c['nf'],len(c['tests'])] for c in sorted(CM,key=lambda c:c['date'],reverse=True)]
 cnt=lambda s,c,v,n:F(f"COUNTIF('{s}'!{c}2:{c}{n},\"{v}\")",sum(1 for r in {'Jira items':J}[s][1:] if r[2 if c=='C' else 7]==v))
-R=[['Drishti: Jira traceability workbook'],['Built 29 December 2026 from the repositories at the tags of the s13 release and the forward plan.'],[''],
+R=[['Drishti: Jira traceability workbook'],['Built 31 December 2026 from the repositories at the tags of the released versions, the s15 release as it stands before its tags, and the forward plan.'],[''],
 ['Contents','Rows','What it holds'],
 ['Epics',F(f"COUNTA(Epics!A2:A{len(epr)})",len(epr)-1),'Capability areas, grouped by theme, with counts'],
 ['Jira items',F(f"COUNTA('Jira items'!A2:A{len(J)})",len(J)-1),'Every epic with its stories, bugs, tasks and sub-tasks beneath it: released work and planned work'],

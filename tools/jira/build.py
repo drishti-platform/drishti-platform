@@ -3,7 +3,7 @@
 import json,re,subprocess,os,math,glob,collections
 from classify import classify
 from epics import T,P
-from planned import A
+from planned import A,DELIVERED
 from jira_paths import SRC; R=str(SRC); C=collections
 sh=lambda *a:subprocess.run(a,capture_output=True,text=True,errors='replace').stdout
 D=json.load(open('items.json')); items=D['items']
@@ -19,10 +19,10 @@ def pending():
     row=re.search(r'^  ([\w.]+):\n    status: pending\n    date: (\S+)\n(.*?)(?=^  \S|\Z)',m.group(1),re.M|re.S)
     if not row: return {}
     keys={'tools':'drishti-tools','math':'drishti-math','rachana':'drishti-rachana','lake':'drishti-lake','elements':'drishti-elements','api':'drishti-api','ai':'drishti-ai',
-          'engines':'drishti-platform-engines','risk':'drishti-risk','drishti':'drishti','genui':'drishti-genui-sample','banking':'drishti-banking','genomics':'drishti-genomics','rupaka':'drishti-rupaka'}
+          'engines':'drishti-platform-engines','risk':'drishti-risk','drishti':'drishti','genui':'drishti-genui-sample','banking':'drishti-banking','genomics':'drishti-genomics','rupaka':'drishti-rupaka','events':'drishti-events'}
     out={}
     for k,v in re.findall(r'^    (\w+): (v\S+)$',row.group(3),re.M):
-        if k in keys: out[keys[k]]=(v[1:].replace('.i_','.i'),row.group(2),v)
+        if k in keys: out[keys[k]]=(v[1:].replace('.i_','.i'),'' if row.group(2)=='unreleased' else row.group(2),v)
     return out
 PENDING=pending()
 TOP={}
@@ -30,7 +30,7 @@ for _r,_h,_n in D['rel']:
     TOP.setdefault(_r,_h)           # only the first section of a changelog is the pending one; older "Unreleased" headings are history
 def rel_of(repo,h2):
     if (repo,h2) in relinfo: return relinfo[repo,h2]
-    if re.match(r'(?i)unreleased|.*\(unreleased\)',h2) and repo in PENDING and h2==TOP.get(repo):
+    if re.match(r'(?i)unreleased|.*\(unreleased\b',h2) and repo in PENDING and h2==TOP.get(repo):
         n,d,tg=PENDING[repo]; relinfo[repo,h2]=(n,d,tg,''); return relinfo[repo,h2]
     tg={t['tag']:t for t in D['tags'][repo]}
     m=re.search(r'`(v[^`]+)`',h2) if repo=='drishti' else None
@@ -44,7 +44,7 @@ def rel_of(repo,h2):
     r=(name,t['date'] if t else (d.group(1) if d else ''),t['tag'] if t else '',(t['c'] or t['o'])[:10] if t else '')
     relinfo[repo,h2]=r; return r
 # --- commits
-REPOS='drishti drishti-rachana drishti-elements drishti-lake drishti-risk drishti-math drishti-platform-engines drishti-rupaka drishti-banking drishti-genomics drishti-genui-sample drishti-api drishti-ai drishti-tools drishti-modules drishti-platform drishti-publication'.split()
+REPOS='drishti drishti-rachana drishti-elements drishti-lake drishti-risk drishti-math drishti-platform-engines drishti-rupaka drishti-banking drishti-genomics drishti-genui-sample drishti-api drishti-ai drishti-tools drishti-events drishti-modules drishti-platform drishti-publication'.split()
 commits=[];seen=set();by={}
 for repo in REPOS:
     p=f'{R}/{repo}'; first={}
@@ -108,7 +108,9 @@ for x,code,sc,ty in prep:
     for t,b,l,c,k in kids: add(type=k,sum=short(t),desc=b[:1000],epic=code,parent=i,status='Done',rel=r[0],date=r[1],tag=r[2],repo=x['repo'],src=f"{x['repo']}/CHANGELOG.md, line {l}",commit=(c or '')[:10],areas='',tests='',conf='',theme=ED[code][0],target='')
 rp=lambda c:next((r for a,_,_,_,_,r in P if a==c),'drishti-banking' if ED[c][0]=='Risk and capital' else 'drishti-modules' if c in('MCAT','MSDK') else 'drishti')
 pk=[]
-for e,ty,s,d,tg,src in pl: pk.append(add(type=ty,sum=short(s),desc=d[:1500],epic=e,parent=ek[e],status='To Do',rel='',date='',tag='',repo=rp(e),src=src,commit='',areas='',tests='',conf='',theme=ED[e][0],target=tg))
+for e,ty,s,d,tg,src in pl:
+    r=DELIVERED.get(s,'')
+    pk.append(add(type=ty,sum=short(s),desc=d[:1500],epic=e,parent=ek[e],status='Done' if r else 'To Do',rel=r,date='2026-12-30' if r=='s14' else '',tag=r,repo=rp(e),src=src,commit='',areas='',tests='',conf='',theme=ED[e][0],target=tg,planned=True))
 # --- link commits to items
 tok=lambda s:[w for w in re.findall(r'[a-zA-Z][a-zA-Z0-9_]{2,}',s.lower()) if w not in STOP]
 STOP=set('the and for with from that this its are was not one new now into every each all can has have docs test tests fixed added changed drishti merge'.split())

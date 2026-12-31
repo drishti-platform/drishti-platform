@@ -212,6 +212,8 @@ def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
         counted.write_text(line)
         capsys.readouterr()
         assert judge(root, logs, counted=counted) == 0 and word in capsys.readouterr().out
+    assert stages.judge(logs.parent, root, stages.commits(root), False, counted, {**ENV, "DRILL_RELEASE": "s15roll", "DRILL_ROOM_RELEASE": "s15"}) == 0
+    assert "     lake-containers: deferred (owner decision" in capsys.readouterr().out
 
 
 def test_the_accepted_red_of_app1_stands_under_its_own_heading(lab, capsys):

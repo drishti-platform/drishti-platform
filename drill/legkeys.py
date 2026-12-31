@@ -75,6 +75,8 @@ KEYED = (
 RELAX = ("DRILL_SKIPS", "DRILL_SMOKE", "DRILL_FW_MODE", "DRILL_STORES", "DRILL_LIBS_COMPILE")
 SECRET = re.compile(r"SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|_KEY$")
 STAMPS = "leg-keys"                  # <folder>/leg-keys/<leg>.key: never an input (our own)
+#: an untracked file under a data/tmp folder is a build's own scratch (a JVM's temp folder, surefire's streams), never an input: a leg beside writes there
+SCRATCH = "data/tmp"
 KIT_EXT = r"(?:sh|py|txt|tsv|toml|env)"
 PATHCH = r"[A-Za-z0-9_.${}*/-]"
 SH_ANCHORS = (
@@ -319,7 +321,8 @@ def repo_lines(leg: str, env: dict) -> tuple[list[str], list[str]]:
                 st = git(repo, "status", "--porcelain=v1", "--untracked-files=all", "--", *spec)
                 if st.returncode:
                     raise KeyError_(f"{r}: git status failed: {st.stderr.strip()[-200:]}")
-                bad = [x for x in st.stdout.splitlines() if x.strip() and f"/{STAMPS}/" not in f"/{x[3:]}"]
+                bad = [x for x in st.stdout.splitlines() if x.strip() and f"/{STAMPS}/" not in f"/{x[3:]}"
+                       and not (x.startswith("??") and f"/{SCRATCH}/" in f"/{x[3:]}")]
                 if bad:
                     raise KeyError_(f"{r} holds changed or untracked files under what leg {leg} reads: {'; '.join(x.strip() for x in bad[:4])}")
                 lines = []

@@ -6,8 +6,8 @@
 #
 # A cut at sprint start: the flip is made on a branch of develop (`branch`), every dated line says `unreleased`, and develop is fast-forwarded to it,
 # so develop carries the s15 numbers from then on; `cut.py redate` writes the publish day once (documents only).
-# A repository with no change since its s14 tag keeps its number and is not flipped: Tools 1.3.1 (it pins no other product). Drishti AI keeps 0.10.2:
-# its change since the tag is documents and a settings example, and the builds give it the API version beside it (platform.yaml follows_api).
+# A repository with no change since its s14 tag keeps its number and is not flipped: Tools 1.3.1 (it pins no other product). Drishti AI 0.10.3 and
+# Elements 5.1.0 are not flipped either (the builds give AI the API version beside it, platform.yaml follows_api): [[date]] dates their CHANGELOGs.
 # They stay in [versions] with the same number twice: a pom elsewhere that names them is still checked against it.
 # The platform engines and Drishti Risk have no code change, but they pin the API, Rachana, Math and Lake, whose numbers move here: built offline
 # against the s15 libraries they are another package, so they take a patch number (0.7.1) for the pins alone.
@@ -745,7 +745,7 @@ cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD --ref api=HEAD --ref l
 writes = ["docs/products/*"]
 [[run]]
 repo = "drishti"
-cmd = "{py} tools/sizing_planner.py"          # the sizing planner workbook, the server's capacity template and its test vectors carry the jar name
+cmd = "{py} tools/drishti.py admin capacity-workbook"          # the sizing planner workbook, the server's capacity template and its test vectors carry the jar name
 writes = ["docs/architecture/Drishti-Sizing-Planner.xlsx", "kernel/drishti-server/src/main/resources/capacity/*", "kernel/drishti-server/src/test/resources/capacity/*"]
 [[run]]
 repo = "drishti"
@@ -851,6 +851,17 @@ files = ["docs-design/kernel-and-modules/examples/genomics/pom.xml"]
 line = "kernel-api"
 why = "the design example: the lowest kernel API it compiles against"
 
+# ---- CHANGELOG headings that redate writes in repositories the flip does not touch
+[[date]]
+repo = "drishti-ai"
+file = "CHANGELOG.md"
+line = "## @ai@ (@DATE@)"
+
+[[date]]
+repo = "drishti-elements"
+file = "CHANGELOG.md"
+line = "## @elements@ (@DATE@)"
+
 # ---- what needs a build or a server: merger B, in this order, after the flip is committed
 [[later]]
 name = "compile-chain"
@@ -884,4 +895,4 @@ name = "pdf"
 do = "START_HERE and every guide whose Markdown changed: tools/docs/md_to_pdf.py"
 [[later]]
 name = "elements-date"
-do = "drishti-elements, before its freeze: the CHANGELOG heading 5.1.0 takes the release date (the cut does not flip Elements); 5.1.0 is tagged on the vendored commit"
+do = "drishti-elements: redate dates the CHANGELOG heading 5.1.0 ([[date]]; the cut does not flip Elements). The vendored trees are the commit of [vendored] tag; say in the text where 5.1.0 is tagged"

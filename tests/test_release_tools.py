@@ -306,3 +306,11 @@ def test_jira_rebuild_writes_the_keys_back(tmp_path):
     assert run().returncode == 0
     assert keys.read_keys(out) == {item_id: "PROJ-9"}
     assert json.loads(ids.read_text())["items"] == reg["items"]            # ids never renumbered
+
+
+def test_plan_takes_the_jira_workbook_and_ids_of_the_index_as_documents_and_nowhere_else():
+    for path in ("docs/Drishti_Jira_Traceability.xlsx", "tools/jira/ids.json"):
+        assert plan.INDEX_DOC.search(path) and not plan.DOC.search(path)
+    for path in ("docs/a/b.xlsx", "tools/jira/build.py", "platform.yaml"):
+        assert not plan.INDEX_DOC.search(path)
+    assert 'e.dir == "drishti-platform" and INDEX_DOC' in (ROOT / "release" / "plan.py").read_text(encoding="utf-8")

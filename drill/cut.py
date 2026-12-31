@@ -14,6 +14,7 @@
                                                      COMPATIBILITY and README, made from it), nothing else; the old value is a day or `unreleased`
     cut.py dates  --parent DIR [--final]             every dated line of the cut: all `unreleased` (a cut made at sprint start) or all one day; --final: one day
     cut.py later                                     the steps that need a build, by name
+    cut.py rehearse --parent DIR --date DAY --out DIR2   redate on scratch copies of DIR, then `dates --final` and docs rows D4 and D6 on them (D5 reads the build: the gate judges it at publish)
     options: --table FILE, --only repo,repo, --date YYYY-MM-DD or unreleased (default today; `unreleased` when the table says cut_at_start), --out DIR
 
 A cut at sprint start (release process R4; the table says `cut_at_start = true` and `branch = "develop"`): the flip runs on develop on the sprint's first day, every
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import shutil
 import difflib
 import fnmatch
 import hashlib
@@ -86,18 +88,19 @@ class Cut:
         self.versions = table["versions"]
         self.repos = {n: r for n, r in table["repos"].items() if not only or n in only}
         self.problems: list[str] = []
-        self.unknown = sorted((only or set()) - set(table["repos"]))
+        self.unknown = sorted((only or set()) - set(table["repos"]) - {d["repo"] for d in table.get("date", [])})
         self._files: dict[str, list[str]] = {}
 
     # ---- the repositories
     def folder(self, name: str) -> Path:
-        for d in self.t["repos"][name]["dirs"]:
+        dirs = self.t["repos"].get(name, {}).get("dirs", [name])      # a [[date]] repository need not be flipped, so need not be in [repos]
+        for d in dirs:
             if (self.parent / d / ".git").exists():
                 return self.parent / d
-        raise Stop(f"{name}: no checkout in {self.parent} (tried {', '.join(self.t['repos'][name]['dirs'])})")
+        raise Stop(f"{name}: no checkout in {self.parent} (tried {', '.join(dirs)})")
 
     def message(self, name: str, group: str) -> str:
-        own = self.t["repos"][name]["own"]
+        own = self.t["repos"].get(name, {}).get("own")
         return f"{self.t['release']} cut{' (' + name + ' ' + self.versions[own][1] + ')' if own else ''}: {GROUPS.get(group, group)}"
 
     def flipped(self, name: str) -> bool:
@@ -438,6 +441,18 @@ def dated_lines(cut: Cut, a) -> list[tuple[str, Path, str, str, str, object]]:
         if not found or (len(found) > 1 and f != "platform.yaml"):
             raise Stop(f"{name}: {f}: the dated line is there {len(found)} time(s), expected 1: {line}")
         out.append((name, repo, f, text, found[0], lambda day, pat=pat, text=text: pat.sub(lambda m: m.group(1) + day + m.group(3), text, count=1)))
+    for d in cut.t.get("date", []):              # a heading of a repository the flip leaves alone: no cut commit is asked for
+        name, f = d["repo"], d["file"]
+        if a.only and name not in a.only.split(","):
+            continue
+        repo = cut.folder(name)
+        head, tail = (re.escape(cut.fill(x, 1)) for x in d["line"].split("@DATE@"))
+        text = (repo / f).read_text(encoding="utf-8") if (repo / f).is_file() else ""
+        pat = re.compile("(?m)^(" + head + ")(" + DATED + ")(" + tail + ")$")
+        found = [m[2] for m in pat.finditer(text)]
+        if len(found) != 1:
+            raise Stop(f"{name}: {f}: the dated line is there {len(found)} time(s), expected 1: {d['line']}")
+        out.append((name, repo, f, text, found[0], lambda day, pat=pat, text=text: pat.sub(lambda m: m.group(1) + day + m.group(3), text, count=1)))
     if "drishti-platform" in cut.repos and "drishti-platform" not in early:
         repo = cut.folder("drishti-platform")
         f = repo / "platform.yaml"
@@ -486,6 +501,33 @@ def cmd_dates(cut: Cut, a) -> int:
         f"still {PENDING}: cut.py redate --date DAY --commit before any tag" if a.final and PENDING in seen else ""
     print(f"dates: {'FAIL, ' + bad if bad else 'PASS, ' + next(iter(seen))}")
     return 1 if bad else 0
+
+
+def cmd_rehearse(table: dict, a) -> int:
+    """The publish minute on scratch copies: every repository of --parent cloned into --out, redate committed there, `dates --final`, then the documents rows
+    D4 and D6 of release/docs_gate.py on the copies. Nothing is written outside --out and nothing is pushed: a red here would be a red at publish."""
+    parent, out = Path(a.parent).resolve(), Path(a.out).resolve()
+    if out.exists() and any(out.iterdir()):
+        raise Stop(f"--out {out} is not empty")
+    out.mkdir(parents=True, exist_ok=True)
+    for d in sorted(parent.iterdir()):
+        if (d / ".git").exists():
+            git(out, "clone", "-q", str(d), str(out / d.name))
+    for jar in (parent / "drishti" / "lib").glob("drishti-server*exec.jar*"):      # lib/ is not tracked
+        (out / "drishti" / "lib").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(jar, out / "drishti" / "lib" / jar.name)
+    cut = Cut(table, out, a.date)
+    cmd_redate(cut, argparse.Namespace(date=a.date, only="", dry_run=False, commit=True))
+    bad = cmd_dates(cut, argparse.Namespace(only="", final=True))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from release import docs_gate
+    # D5 judges what a build leaves (the server jar of this commit, the settings catalogue through Java): the clean room rehearses from minute 0, beside
+    # the waves (release process R1), when that build is not there yet or is still being made. The documents gate judges D5 at publish
+    rows = docs_gate.run_rows(docs_gate.Ctx(table["release"], out), ["D4", "D6"])
+    print("rehearse: D5 not judged here (it reads the build; the documents gate judges it at publish)")
+    failed = [f"{rid} {name}" for rid, name, ok, _ in rows if not ok]
+    print(f"rehearse: {'FAIL, ' + ', '.join(failed) if failed else 'dates FAIL' if bad else 'PASS'} (copies in {out})")
+    return 1 if bad or failed else 0
 
 
 def stray_unreleased(cut: Cut, name: str) -> list[str]:
@@ -588,14 +630,14 @@ def cmd_wheels(cut: Cut) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "dates", "later"])
+    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "dates", "later", "rehearse"])
     ap.add_argument("--table", required=True, help="the release's cut table (drill/cut-<release>.toml): never a default")
     ap.add_argument("--parent", help="the folder that holds the repositories")
     ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
     ap.add_argument("--only", default="")
     ap.add_argument("--date", default=None)
     ap.add_argument("--final", action="store_true", help="dates: one day, no `unreleased` (the publish step, before any tag)")
-    ap.add_argument("--out", help="the patches go here instead of the screen")
+    ap.add_argument("--out", help="flip: the patches go here instead of the screen; rehearse: the folder of the scratch copies (empty or new)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--commit", action="store_true")
     a = ap.parse_args(argv)
@@ -610,6 +652,10 @@ def main(argv: list[str] | None = None) -> int:
     if not a.parent or (a.command == "trees" and not a.source):
         ap.error("--parent is needed" + (", and --from" if a.command == "trees" else ""))
     try:
+        if a.command == "rehearse":
+            if not (a.out and DAY.fullmatch(a.date)):
+                ap.error("rehearse needs --out and --date YYYY-MM-DD")
+            return cmd_rehearse(table, a)
         cut = Cut(table, Path(a.parent).resolve(), a.date, {x for x in a.only.split(",") if x} or None)
         if cut.unknown:
             raise Stop(f"--only: the table has no {', '.join(cut.unknown)}")

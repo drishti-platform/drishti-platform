@@ -62,10 +62,11 @@ stop_copy() { step j-stop run "$PY" "${S[@]}" stop cluster "${C[@]}"; }
 trap 'stop_copy; exit 1' INT TERM
 step g-start run "$PY" "${S[@]}" start cluster "${C[@]}"; src=$?
 step h-doctor run "$PY" "${S[@]}" doctor --acceptance --console http://127.0.0.1:27480 --server http://127.0.0.1:28480 --wait 300; drc=$?
+step h-doors run "$PY" "${S[@]}" doors --console http://127.0.0.1:27480 --server http://127.0.0.1:28480 --json "$E/doors-upgrade.json"; orc=$?
 step i-status run "$PY" "${S[@]}" status "${C[@]}"
 run env P="$P" E="$E" T0="$T0" OWNERS="$OWN:$ENVDIR:$APPDIR" "$PY" "$HERE/upgrade_checks.py" > "$E/checks.log" 2>&1; crc=$?
 run env PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" "$PY" "$HERE/upgrade_var_page.py" http://127.0.0.1:27480 drishti-dev-admin "$E/var-page.png" >> "$E/checks.log" 2>&1 || crc=1
 stop_copy; sleep 3; ss -ltnH | grep -qE ':(28480|28791|28792|27480) ' && echo "FAIL a port of the copy is still open" >> "$E/checks.log"
 grep -E '^(PASS|FAIL)' "$E/checks.log"; f=$(grep -c '^FAIL' "$E/checks.log")
-note "END upgrade proof start rc=$src, doctor rc=$drc, checks rc=$crc: $(grep -c '^PASS' "$E/checks.log") passed, $f failed"
-[ "$src" = 0 ] && [ "$drc" = 0 ] && [ "$crc" = 0 ] && [ "$f" = 0 ]
+note "END upgrade proof start rc=$src, doctor rc=$drc, doors rc=$orc, checks rc=$crc: $(grep -c '^PASS' "$E/checks.log") passed, $f failed"
+[ "$src" = 0 ] && [ "$drc" = 0 ] && [ "$orc" = 0 ] && [ "$crc" = 0 ] && [ "$f" = 0 ]

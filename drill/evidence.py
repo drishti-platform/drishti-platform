@@ -4,7 +4,7 @@
 """evidence.py: writes the gate's evidence file from what a drill run left behind (release process R8). Nothing in it is typed by hand but the file given with --notes.
 
     python3 drill/evidence.py --logs <bench>/logs/<release>/drill [--root DRILL_ROOT] [--clones DIR] [--journal FILE] [--parts DIR] [--moved FILE] [--store legs.tsv] [--host H|any]
-        [--clean-room LOG]... [--judge FILE] [--notes FILE]... [--budgets drill/budgets.tsv] [--top 20] [--release R] [--out FILE]
+        [--clean-room LOG]... [--judge FILE] [--notes FILE]... [--budgets drill/budgets.tsv] [--top 20] [--release R] [--out FILE] [--release-dir DIR]
 
 --logs     the run's log folder: <group>/{chain.journal.tsv, legs-shas.jsonl, skips-<leg>.txt, proof-legs/}
 --root     the drill's clones: stands for --clones, --journal and --parts (--moved: the file beside the drill folder, when it is there)
@@ -15,7 +15,9 @@
 --host     the store lines of this host only (default: this machine, as the judge reads them; any = every host)
 --judge    the saved output of drill/stages.py judge
 --notes    known limitations and rulings, taken over word for word
-It reads and writes only the --out file (stdout without it). rc 0 = written (the file says what is red); rc 3 = no journal under --logs."""
+--release-dir  the release folder; by default the parent of `work` in the release settings file DRILL_RELEASE_INI names
+It writes the --out file (stdout without it) and copies the run's doors tables (doors*.json under --logs) into <release folder>/evidence/drill, where the
+documents gate (D10) reads them; tables there from an earlier run are removed. rc 0 = written (the file says what is red); rc 3 = no journal under --logs."""
 from __future__ import annotations
 
 import argparse
@@ -285,6 +287,33 @@ def build(a: argparse.Namespace) -> str | None:
     return masked("\n".join(out).replace(str(Path.home()) + os.sep, "~/")) + "\n"
 
 
+def keep_doors(logs: Path, release_dir: Path | None) -> list[str]:
+    """The run's doors tables into <release folder>/evidence/drill (release/docs_gate.py D10 reads them), named by their folder under logs."""
+    if release_dir is None:
+        ini = os.environ.get("DRILL_RELEASE_INI")
+        if not (ini and Path(ini).is_file()):
+            return []
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from release import settings
+        try:
+            release_dir = settings.load(ini).work_dir.parent
+        except Exception as e:
+            print(f"evidence: doors tables not copied: {e}", file=sys.stderr)
+            return []
+    found = sorted(logs.rglob("doors*.json"))
+    if not found:
+        return []
+    to = release_dir / "evidence" / "drill"
+    to.mkdir(parents=True, exist_ok=True)
+    for old in to.glob("doors*.json"):
+        old.unlink()
+    names = []
+    for f in found:
+        names.append("doors-" + "-".join(f.relative_to(logs).parts))      # <group>-...-doors-<module>.json: two legs never share a name
+        (to / names[-1]).write_bytes(f.read_bytes())
+    return names
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="evidence.py", description="Write the gate's evidence file from a drill run's journals and logs.")
     ap.add_argument("--logs", type=Path, required=True)
@@ -297,6 +326,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--release", default="")
     ap.add_argument("--host", default=socket.gethostname())
     ap.add_argument("--root", type=Path)
+    ap.add_argument("--release-dir", type=Path)
     a = ap.parse_args(argv)
     if a.root:
         data = a.root / "drishti" / "data" / "drill"
@@ -315,6 +345,8 @@ def main(argv: list[str]) -> int:
         print(f"evidence: written to {a.out}")
     else:
         sys.stdout.write(text)
+    if kept := keep_doors(a.logs, a.release_dir):
+        print(f"evidence: {len(kept)} doors table(s) kept for the documents gate", file=sys.stderr)
     return 0
 
 

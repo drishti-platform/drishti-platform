@@ -45,6 +45,14 @@ def units_env(tmp_path, units=""):
     return {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HEAVY_HOME": str(tmp_path / "heavy"), "ROLL_IDLE_MIN": "0", "ROLL_MAX_LOAD": "100000", "ROLL_LOAD_WAIT_MIN": "0"}
 
 
+
+@pytest.fixture(autouse=True)
+def roomy_machine(monkeypatch):
+    """The leg-order tests do not depend on this machine's free memory (the memory gate has its own test)."""
+    import rolling as R
+    monkeypatch.setattr(R, "mem_available_gb", lambda: 1e9)
+
+
 def test_busy_names_a_drill_a_hold_a_held_slot_and_a_waiting_job(tmp_path):
     env = units_env(tmp_path)
     assert R.busy(env) == ""
@@ -194,3 +202,130 @@ def test_a_tick_by_hand_plans_and_gates_but_runs_no_leg_and_counts_no_start(tmp_
     put(tmp_path / "red-gate", "")
     r = run("--plan")
     assert r.returncode == 1 and "gate0 RED, 1 line(s)" in (folder / "status.txt").read_text() and not ran.exists()
+
+
+def side_by_side(tmp_path, monkeypatch, legs, n, red=(), seconds=0.6, **env):
+    """run_legs with fake leg commands: (result, the (start|end, leg) events in the order they happened)."""
+    events = tmp_path / "events"
+    events.write_text("")
+
+    def command(leg, release, env, raw):
+        return ["bash", "-c", f"echo start {leg} >> '{events}'; sleep {seconds}; echo end {leg} >> '{events}'; exit {int(leg in red)}"], {"PATH": os.environ["PATH"]}
+
+    monkeypatch.setattr(R, "leg_command", command)
+    env = {**units_env(tmp_path), "ROLL_PARALLEL": str(n), **env}
+    out = R.run_legs(list(legs), "r", env, {}, tmp_path, tmp_path / "logs")
+    return out, [tuple(x.split()) for x in events.read_text().splitlines()]
+
+
+def most_at_once(events):
+    now = top = 0
+    for what, _ in events:
+        now += 1 if what == "start" else -1
+        top = max(top, now)
+    return top
+
+
+def test_one_leg_at_a_time_is_the_default_and_a_red_reader_does_not_hold_the_others(tmp_path, monkeypatch):
+    legs = ["libs", "events", "framework", "stores"]
+    (ran, red, left, gave), ev = side_by_side(tmp_path, monkeypatch, legs, 1, red=("events",), seconds=0.05)
+    assert ev == [(w, x) for x in legs for w in ("start", "end")] and (ran, red, left, gave) == (["libs", "framework", "stores"], ["events"], [], "")
+
+
+def test_two_legs_at_most_and_a_leg_only_after_its_producers(tmp_path, monkeypatch):
+    legs = ["libs", "extras", "events", "framework", "homes", "stores"]
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, legs, 2)
+    assert most_at_once(ev) == 2 and sorted(ran) == sorted(legs) and not red and not left
+    at = {e: i for i, e in enumerate(ev)}
+    for reader, producer in (("events", "libs"), ("framework", "libs"), ("homes", "framework"), ("stores", "framework")):
+        assert at["end", producer] < at["start", reader]
+    assert at["end", "extras"] < at["start", "framework"]          # kept apart
+
+
+def test_a_producer_green_for_its_key_holds_nothing_and_a_red_one_keeps_its_readers_back(tmp_path, monkeypatch):
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["events", "stores"], 2, seconds=0.3)
+    assert most_at_once(ev) == 2 and sorted(ran) == ["events", "stores"]
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["framework", "stores", "events"], 2, red=("framework",), seconds=0.1)
+    assert (ran, red, left) == (["events"], ["framework"], ["stores"]) and ("start", "stores") not in ev
+
+
+def test_the_legs_parallel_sh_keeps_apart_never_overlap_and_app1_may_run_beside_stores(tmp_path, monkeypatch):
+    for pair in (("on", "containment"), ("p1b", "ai"), ("app1", "app2")):
+        _, ev = side_by_side(tmp_path, monkeypatch, pair, 2, seconds=0.2)
+        assert most_at_once(ev) == 1, pair
+    _, ev = side_by_side(tmp_path, monkeypatch, ["app1", "stores"], 2, seconds=0.3)
+    assert most_at_once(ev) == 2
+
+
+def test_a_red_libs_stops_further_starts_and_the_leg_in_flight_is_waited_for(tmp_path, monkeypatch):
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["libs", "cleanroom", "extras", "upgrade"], 2, red=("libs",), seconds=0.4)
+    assert red == ["libs"] and ran == ["cleanroom"] and left == ["extras", "upgrade"] and ("end", "cleanroom") in ev and len(ev) == 4
+
+
+def test_the_slots_and_tickets_of_its_own_legs_do_not_make_the_machine_busy(tmp_path):
+    env = units_env(tmp_path)
+    with put(tmp_path / "heavy" / "locks" / "heavy-1.lock", "").open("a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        assert R.busy(env) == "held: heavy-1" and R.busy(env, 1) == ""
+    put(tmp_path / "heavy" / "queue" / f"5-1-{os.getpid()}", "")
+    assert "waits" in R.busy(env) and R.busy(env, 1) == ""
+
+
+def test_a_run_whose_update_moved_the_kit_starts_again_on_it_once(tmp_path, monkeypatch):
+    import rolling as R
+    (tmp_path / "a.py").write_text("x = 1\n")
+    before = R.kit_digest(tmp_path)
+    assert R.kit_digest(tmp_path) == before
+    (tmp_path / "a.py").write_text("x = 2\n")
+    assert R.kit_digest(tmp_path) != before
+    calls = []
+    monkeypatch.setattr(R, "locked", lambda a, env, folder: (_ for _ in ()).throw(R.Again()))
+    monkeypatch.setattr(R.os, "execv", lambda exe, args: calls.append(args) or 0)
+    monkeypatch.setattr(R.legkeys, "load_env", lambda release, env: {"DRILL_BENCH_ROOT": str(tmp_path), "DRILL_OWNER_DIR": "none"})
+    monkeypatch.setenv(R.REEXEC, "")
+    monkeypatch.delenv(R.REEXEC)
+    R.main(["--release", "x"])
+    assert calls and calls[0][-2:] == ["--release", "x"] and R.os.environ[R.REEXEC] == "1"
+
+
+def test_the_clean_rooms_release_commands_share_the_clones_their_own_leg_holds(tmp_path, monkeypatch):
+    import types
+    import clones_lock
+    import room
+    from release import cli
+    root = tmp_path / "drill"
+    root.mkdir()
+    note = clones_lock.note(root, "r")
+    s = types.SimpleNamespace(sources=str(root))
+    monkeypatch.delenv("DRILL_CLONES_HELD", raising=False)
+    with note.open("a") as leg:
+        fcntl.flock(leg, fcntl.LOCK_SH)                        # as chain.sh holds it while the leg runs
+        with pytest.raises(cli.st.ReleaseError):
+            cli.guard_sources(s, "lists")                      # a release from outside still refuses
+        monkeypatch.setenv("DRILL_CLONES_HELD", room.clean_env({"DRILL_ROOT": str(root)})["DRILL_CLONES_HELD"])
+        for command in ("lists", "rehearse"):
+            cli.guard_sources(s, command).close()
+        with pytest.raises(cli.st.ReleaseError):
+            cli.guard_sources(s, "publish")
+    with cli.guard_sources(s, "rehearse"), pytest.raises(clones_lock.Busy):
+        clones_lock.hold(root, "the rolling proof")            # still no moving the clones under it
+
+
+def test_the_status_file_names_every_leg_in_flight(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(R, "status", lambda folder, verdict, lines: seen.append(verdict))
+    side_by_side(tmp_path, monkeypatch, ["libs", "extras"], 2, seconds=0.3)
+    assert seen[:2] == ["running libs", "running libs, extras"]
+
+
+def test_a_leg_starts_beside_others_only_when_memory_covers_its_peak_and_the_young_legs_peaks(tmp_path):
+    import rolling as R
+    (tmp_path / "meminfo").write_text("MemTotal: 64000000 kB\nMemAvailable:   41943040 kB\n")
+    assert round(R.read_mem_gb(str(tmp_path / "meminfo"))) == 40
+    assert R.read_mem_gb(str(tmp_path / "none")) > 1000                     # unreadable: no gate
+    assert R.peak_gb("stores") == 12 and R.peak_gb("libs") == 4                  # memory, not run_id's disk figures
+    env = {"ROLL_MIN_MEM_GB": "12"}
+    assert R.roomy("stores", env, [], avail=40)                                    # app1 in flight for a while: 12 + 12 <= 40
+    assert R.roomy("stores", env, ["app1"], avail=40)                              # app1 just started: 12 + 12 + 16 = 40
+    assert not R.roomy("stores", env, ["app1", "libs"], avail=40)
+    assert not R.roomy("app1", env, [], avail=20)                                  # 12 + 16 > 20

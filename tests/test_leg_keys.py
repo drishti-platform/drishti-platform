@@ -204,6 +204,17 @@ def test_an_untracked_or_changed_file_under_a_read_path_refuses_the_key_our_stam
     assert keys(env, "libs")
 
 
+def test_a_builds_scratch_under_data_tmp_is_no_input_but_a_tracked_change_there_still_is(world):
+    root, env = world
+    before = keys(env, "framework")
+    (root / "drishti" / "java" / "data" / "tmp" / "maven").mkdir(parents=True)
+    (root / "drishti" / "java" / "data" / "tmp" / "maven" / "libjansi.so").write_text("x")   # a leg beside builds here
+    assert keys(env, "framework") == before
+    (root / "drishti" / "data-tmp-stray.txt").write_text("x")
+    with pytest.raises(L.KeyError_, match="untracked"):
+        keys(env, "framework")
+
+
 def test_a_checkout_a_leg_names_outside_the_drill_root_refuses_the_key(world, tmp_path):
     root, env = world
     out = tmp_path / "elsewhere"

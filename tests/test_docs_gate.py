@@ -363,3 +363,30 @@ def test_live_mode_fails_while_the_index_readme_on_main_names_another_release(mo
     assert pp.live_readme_release(get) == "r1"
     page["README.md"] = mc.current(pl.parse_yaml(YAML.replace("status: pending", "status: released")))
     assert pp.live_readme_release(get) == "r2"
+
+
+def test_d10_fails_on_a_screenshot_placeholder_and_leaves_copied_product_documents_out(world):
+    world.memo["fw"] = []
+    core = world.sources / "r-core"
+    commit(core, {"docs/products/other/SPEC.md": "see plans/copied-design.md\n*(screenshot filled in the heavy run)*\n"})
+    r = rows(dg.d10(world))
+    assert r["no plan code"][0] and r["no screenshot placeholder"][0], r
+    commit(core, {"docs/tutorial.md": "# T\n\n*(screenshot filled in the heavy run: `tool`)*\n"})
+    r = rows(dg.d10(world))
+    assert not r["no screenshot placeholder"][0] and "r-core/docs/tutorial.md:3" in r["no screenshot placeholder"][1]
+
+
+def test_d5_accepts_a_jar_of_the_commit_before_a_changelog_only_commit_and_no_other(world):
+    import jar_stamp
+    fw = repo(world.sources, "drishti")
+    commit(fw, {".gitignore": "lib/\n", "code.java": "1", "CHANGELOG.md": "## 1 (unreleased)\n"})
+    built = sh("git", "-C", str(fw), "rev-parse", "HEAD")
+    jar = fw / "lib" / "drishti-server-exec.jar"
+    jar.parent.mkdir()
+    jar.write_bytes(b"jar")
+    jar_stamp.stamp_of(jar).write_text(json.dumps({"commit": built, "clean": True, "sha256": jar_stamp.sha256(jar)}))
+    commit(fw, {"CHANGELOG.md": "## 1 (2026-01-09)\n"})
+    head = sh("git", "-C", str(fw), "rev-parse", "HEAD")
+    assert jar_stamp.judge(jar, head, fw) == "" and "was built from" in jar_stamp.judge(jar, head)
+    commit(fw, {"code.java": "2"})
+    assert "was built from" in jar_stamp.judge(jar, sh("git", "-C", str(fw), "rev-parse", "HEAD"), fw)

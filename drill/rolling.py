@@ -6,7 +6,11 @@
     DRILL_SITE_ENV=<...> python3 drill/rolling.py --release s15roll --plan     one tick by hand: the clones to the heads, the plan by key, gate0; no leg, no wave0
 
 One run: the clones of ITS OWN drill root go to the heads on origin; gate0; the legs without a green line for their key (drill/legkeys.py plan), the longest
-unproven first, a producer before its readers, ONE at a time; the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it.
+unproven first, a producer before its readers, ROLL_PARALLEL at a time (one by default); the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it. When the update moves the kit's own files, the run starts again on them (once).
+
+With ROLL_PARALLEL over 1, a leg starts only once each of its producers is green (in this run, or already for its key), never beside a leg parallel.sh
+keeps it apart from (APART), and the free-machine question, asked before each start, does not count the slots the run's own legs hold; a red libs or homes
+stops further starts and the run waits for the legs in flight.
 
 It starts only when the machine is free for ROLL_IDLE_MIN minutes: no drill or rehearsal unit, no batch hold, no heavy slot held, no ticket queued, the load under
 half the cores; it asks again before every leg (waiting up to ROLL_LOAD_WAIT_MIN for its own load to fall) and gives way. Leg upgrade, which starts a copy of the
@@ -15,7 +19,7 @@ own (extras, cleanroom, upgrade) is not wrapped. It never sets HEAVY_DURING_DRIL
 It never touches a lane or another release: every clone of its root must be a clone of its own (no linked worktree) without changed files, and its bench scratch
 must hold no other release's copies (chain.sh deletes those). It starts at most ROLL_MAX_PER_DAY times a day; a run with nothing to do is not a start.
 
-Settings (environment): ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
+Settings (environment): ROLL_PARALLEL 1 (legs in flight at most), ROLL_MIN_MEM_GB 12 and ROLL_YOUNG_MIN 10 (a leg starts beside others only when MemAvailable covers its peak, the peaks of legs started in the last minutes and this much more), ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
 else main), ROLL_M2_SEED (a third-party Maven folder: wave0 runs again when Tools or Rachana moved), ROLL_WHEELS. Files under <DRILL_BENCH_ROOT>/rolling: lock,
 starts, status.txt, heads.txt, gate0.txt, s15-rolling-<date>.md. rc 0 = nothing red (also: nothing to do, or not now). Standard library only."""
 from __future__ import annotations
@@ -29,6 +33,24 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+
+def kit_digest(here: Path = HERE) -> str:
+    """The kit's own Python files as one fingerprint: a run that moved its clone to a newer kit starts again on it (the loaded code is the old one)."""
+    import hashlib
+    h = hashlib.sha256()
+    for f in sorted(here.glob("*.py")):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+LOADED = kit_digest()
+#: set in the environment of the run that starts again on the newer kit, so it does so at most once
+REEXEC = "ROLL_REEXECED"
+
+
+class Again(Exception):
+    """The update moved this kit's own files: the run starts again on them (main execs itself once the lock is let go)."""
 sys.path.insert(0, str(HERE))
 import clean  # noqa: E402
 import clones_lock  # noqa: E402
@@ -39,6 +61,10 @@ SELF_SLOT = ("extras", "cleanroom", "upgrade")       # these take their own heav
 #: never unattended without --with-upgrade: it starts a three-node copy of the owner's stack
 ASKED = ("upgrade",)
 LEGS = tuple(x for x in (*run_id.LEGS, *run_id.SIDE_LEGS) if x not in ASKED)
+#: legs that never run side by side, as parallel.sh orders them: extras ends before framework, two browser legs never at once, p1b, ai and cluster one after another,
+#: app1 after on, containment, the proof legs and app2. app1 beside stores is allowed there (run_id.PEAK: the peaks add up)
+APART = frozenset(frozenset(p) for p in (("extras", "framework"), ("on", "containment"), ("p1b", "ai"), ("p1b", "cluster"), ("ai", "cluster"),
+                                         *(("app1", x) for x in ("on", "containment", "p1b", "ai", "cluster", "app2"))))
 UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"       # as heavy.sh
 #: minutes a leg's slot lasts: above its kill time in chain.sh
 SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}
@@ -59,21 +85,35 @@ def loaded(env: dict) -> str:
     return "" if load < top else f"the load is {load:.1f}, not under {top:g}"
 
 
-def settled(env: dict) -> str:
-    """Between two legs the load of the leg before is still there: wait up to ROLL_LOAD_WAIT_MIN for it to fall; then the machine is someone else's."""
+def settled(env: dict, own: int = 0, ended=lambda: False) -> str:
+    """own: the legs of this run in flight; ended: true once one of them is over, which ends the wait. Between two legs the load of the leg before is still there: wait up to ROLL_LOAD_WAIT_MIN for it to fall; then the machine is someone else's."""
     until = time.monotonic() + 60 * float(env.get("ROLL_LOAD_WAIT_MIN", "20"))
     while True:
-        why = busy(env)
+        why = busy(env, own)
         if why:
             return why
         why = loaded(env)
-        if not why or time.monotonic() >= until:
+        if not why or ended() or time.monotonic() >= until:
             return why
-        time.sleep(min(30, max(0.1, until - time.monotonic())))
+        nap = time.monotonic() + min(30, max(0.1, until - time.monotonic()))
+        while time.monotonic() < nap and not ended():
+            time.sleep(min(1, max(0.05, nap - time.monotonic())))
 
 
-def busy(env: dict) -> str:
-    """Why the machine is not free now, or '' (drills, holds, heavy slots, the queue; the load is judged apart: loaded)."""
+def ours(pid: str) -> bool:
+    """Is the process this run, or a child of it (a ticket of one of its own legs)?"""
+    while pid.isdigit() and int(pid) > 1:
+        if int(pid) == os.getpid():
+            return True
+        try:
+            pid = Path("/proc", pid, "stat").read_text().rsplit(")", 1)[1].split()[1]
+        except (OSError, IndexError):
+            return False
+    return False
+
+
+def busy(env: dict, own: int = 0) -> str:
+    """Why the machine is not free now, or '' (drills, holds, heavy slots, the queue; the load is judged apart: loaded). own: the legs of this run in flight, each of which may hold a slot."""
     home = heavy_home(env)
     if (home / "batch-hold").exists():
         return "a batch hold"
@@ -88,10 +128,11 @@ def busy(env: dict) -> str:
                 fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 held.append(f.stem)
-    if len(held) > int(env.get("ROLL_MAX_HELD", "0")):
+    if len(held) > int(env.get("ROLL_MAX_HELD", "0")) + own:
         return f"held: {', '.join(held)}"
     for t in (home / "queue").glob("*-*-*"):
-        if Path("/proc", t.name.rsplit("-", 1)[-1]).exists():
+        pid = t.name.rsplit("-", 1)[-1]
+        if Path("/proc", pid).exists() and not (own and ours(pid)):
             return "a heavy job waits for a slot"
     return ""
 
@@ -229,6 +270,97 @@ def status(folder: Path, verdict: str, lines: list[str]) -> None:
     print(text, end="", flush=True)
 
 
+def startable(leg: str, stale: set, ran: list, running: dict) -> bool:
+    """Beside other legs: every producer green (in this run, or not stale: green for its key), and no leg in flight it must be kept apart from."""
+    return all(p in ran or p not in stale for p in legkeys.upstream(leg)) and not any(frozenset((leg, x)) in APART for x in running)
+
+
+def read_mem_gb(meminfo: str) -> float:
+    """MemAvailable in GB (the kernel's estimate of what a new process can take without swapping); a large number when it cannot be read."""
+    try:
+        for line in Path(meminfo).read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1048576
+    except (OSError, ValueError, IndexError):
+        pass
+    return 1e9
+
+
+def mem_available_gb() -> float:
+    return read_mem_gb("/proc/meminfo")
+
+
+#: GB of memory (RAM, not disk: run_id.PEAK and LEAVES are disk) a leg's processes hold at their peak: its servers' heaps, browsers and build JVMs.
+#: Estimates; the drill ran app1, stores, the clean room and the upgrade proof at once on a 61 GB machine, so they stay well under that sum.
+RAM_GB = {"app1": 16, "stores": 12, "cleanroom": 8, "upgrade": 12, "framework": 10, "cluster": 10, "homes": 6, "app2": 8}
+
+
+def peak_gb(leg: str) -> int:
+    """The memory a leg holds at its peak (RAM_GB), else 4."""
+    return RAM_GB.get(leg, 4)
+
+
+def roomy(leg: str, env: dict, young: list[str], avail: float | None = None) -> bool:
+    """Beside other legs only: the memory free now covers this leg's peak, the peaks of the legs started in the last ROLL_YOUNG_MIN minutes (they have
+    not taken theirs yet) and ROLL_MIN_MEM_GB left over for the machine (default 12)."""
+    avail = mem_available_gb() if avail is None else avail
+    return avail >= float(env.get("ROLL_MIN_MEM_GB") or 12) + peak_gb(leg) + sum(peak_gb(x) for x in young)
+
+
+def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, logs: Path) -> tuple[list, list, list, str]:
+    """The legs of ``left``, in its order, at most ROLL_PARALLEL in flight: (green, red, not run, why it gave way)."""
+    most = max(1, int(env.get("ROLL_PARALLEL") or 1))
+    stale, left, ran, red, running, gave, halted = set(left), list(left), [], [], {}, "", False
+    started: dict[str, float] = {}
+    young_s = 60 * float(env.get("ROLL_YOUNG_MIN") or 10)
+
+    def over() -> bool:
+        return any(p.poll() is not None for p in running.values())
+
+    def show() -> None:
+        status(folder, f"running {', '.join(running)}", [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'}", f"waiting: {' '.join(left) or 'none'}"])
+
+    def reap(wait: bool) -> None:
+        nonlocal halted
+        while wait and running and not over():
+            time.sleep(0.1)
+        before = len(running)
+        for leg, p in list(running.items()):
+            if p.poll() is not None:
+                del running[leg]
+                (ran if p.returncode == 0 else red).append(leg)
+                halted = halted or (p.returncode != 0 and leg in ("libs", "homes"))
+        if 0 < len(running) < before:
+            show()
+
+    try:
+        while True:
+            reap(False)
+            leg = None
+            if not halted and len(running) < most:
+                young = [x for x in running if time.time() - started.get(x, 0) < young_s]
+                leg = next((x for x in left if most == 1 or (startable(x, stale, ran, running) and (not running or roomy(x, env, young)))), None)
+            if leg:
+                gave = settled(env, len(running), over)
+                if not gave:
+                    reap(False)
+                    if halted:
+                        continue
+                    left.remove(leg)
+                    cmd, child = leg_command(leg, release, env, raw)
+                    child.update(DRILL_LOG_DIR=str(logs / "roll"), DRILL_NO_INDEXER_MASK="1")
+                    running[leg] = subprocess.Popen(cmd, env=child)
+                    started[leg] = time.time()
+                    show()
+                    continue
+            if not running:
+                return ran, red, left, gave
+            reap(True)
+    finally:
+        for p in running.values():       # an error here: the legs in flight end by themselves first
+            p.wait()
+
+
 def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
     root = Path(env["DRILL_ROOT"])
     guard(env)
@@ -238,6 +370,8 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
         return 0
     before = (folder / "heads.txt").read_text(encoding="utf-8") if (folder / "heads.txt").is_file() else ""
     heads = update(env)
+    if kit_digest() != LOADED and not os.environ.get(REEXEC):
+        raise Again()
     (folder / "heads.txt").write_text(heads, encoding="utf-8")
     if heads != before:
         drop_kept(env)
@@ -266,19 +400,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
         status(folder, f"gate0 RED, no leg run ({len(red)} line(s), {folder / 'gate0.txt'})", red[:8])
         return 1
     logs = Path(env["DRILL_BENCH_ROOT"]) / "logs" / release / "drill"
-    ran, red, left, gave = [], [], order(stale, env), ""
-    while left:
-        leg = left.pop(0)
-        gave = settled(env)
-        if gave:
-            left.insert(0, leg)
-            break
-        cmd, child = leg_command(leg, release, env, raw)
-        child.update(DRILL_LOG_DIR=str(logs / "roll"), DRILL_NO_INDEXER_MASK="1")
-        status(folder, f"running {leg}", [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'}", f"waiting: {' '.join(left) or 'none'}"])
-        (ran if subprocess.run(cmd, env=child).returncode == 0 else red).append(leg)
-        if red[-1:] == [leg] and leg in ("libs", "homes"):
-            break
+    ran, red, left, gave = run_legs(order(stale, env), release, env, raw, folder, logs)
     out = folder / f"{env.get('DRILL_ROOM_RELEASE') or release}-rolling-{time.strftime('%F')}.md"
     ev = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "evidence.py"), "--logs", str(logs), "--root", str(root), "--store", str(legkeys.store(env)),
                          "--release", release, "--out", str(out)], env=raw, capture_output=True, text=True, timeout=600)
@@ -293,6 +415,8 @@ def plan_only(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> 
     then gate0. It does not wait for an idle machine, runs no leg and no wave0, and is not counted as a start. rc 1 when gate0 is red."""
     guard(env)
     heads = update(env)
+    if kit_digest() != LOADED and not os.environ.get(REEXEC):
+        raise Again()
     (folder / "heads.txt").write_text(heads, encoding="utf-8")
     legkeys.reset()
     env["DRILL_TOOLS_PRINT"] = "\n".join(legkeys.tools(env))
@@ -330,6 +454,14 @@ def main(argv: list[str]) -> int:
         return 0
     folder = Path(env["DRILL_BENCH_ROOT"]) / "rolling"
     folder.mkdir(parents=True, exist_ok=True)
+    try:
+        return locked(a, env, folder)
+    except Again:
+        os.environ[REEXEC] = "1"                 # the lock is let go here; the new code takes it again
+        os.execv(sys.executable, [sys.executable, "-B", str(Path(__file__).resolve()), *argv])
+
+
+def locked(a, env: dict, folder: Path) -> int:
     with (folder / "lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

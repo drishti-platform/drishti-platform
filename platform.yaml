@@ -85,12 +85,6 @@ repos:
     install: true
     since: i8
     until: i9d   # the last framework release that pins it: from i9e Drishti Risk is the Banking application's own pin (applications: requires:)
-  drishti:
-    repo: drishti
-    title: Drishti
-    what: "the framework: server, console and stock modules"
-    build_dir: ""
-    install: false
   # events: the standalone events server and its Java client (Elements applications); not yet released, so --mirror clones its develop_branch
   events:
     repo: drishti-events
@@ -100,6 +94,12 @@ repos:
     install: true
     since: s15
     develop_branch: develop
+  drishti:
+    repo: drishti
+    title: Drishti
+    what: "the framework: server, console and stock modules"
+    build_dir: ""
+    install: false
   genui:
     repo: drishti-genui-sample
     title: GenUI sample

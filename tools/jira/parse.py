@@ -2,7 +2,7 @@
 # Drishti platform. Proprietary: see LICENSE.
 import re,subprocess,json,os
 from jira_paths import SRC; R=str(SRC)
-REPOS='drishti drishti-banking drishti-elements drishti-rachana drishti-lake drishti-risk drishti-math drishti-platform-engines drishti-rupaka drishti-genomics drishti-genui-sample drishti-api drishti-ai drishti-tools'.split()
+REPOS='drishti drishti-banking drishti-elements drishti-rachana drishti-lake drishti-risk drishti-math drishti-platform-engines drishti-rupaka drishti-genomics drishti-genui-sample drishti-api drishti-ai drishti-tools drishti-events'.split()
 def clean(s):
     s=re.sub(r'<!--.*?-->','',s,flags=re.S); s=re.sub(r'\[([^\]]+)\]\([^)]*\)',r'\1',s)
     s=s.replace('**','').replace('`','').replace('&lt;','<').replace('&gt;','>').replace('&amp;','&')
