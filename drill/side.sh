@@ -6,6 +6,8 @@
 #   drill/side.sh --release i12 [--plan]                 every part: "counted ..." or "run ..."; without --plan the parts to run are run, one after another, through heavy.sh
 #   drill/side.sh --release i12 --only PART              one part (run even when counted)
 #   drill/side.sh --counted PART                         for a leg (environment already loaded): prints the record and rc 0 when the part is counted, else rc 1
+#   drill/side.sh --deferred PART                        for a leg: prints the reason and rc 0 when drill/deferred.tsv puts the part off for DRILL_RELEASE or DRILL_ROOM_RELEASE
+# A deferred part is not run with the others (--only PART still runs it) and no verdict waits for it.
 # Counted results: DRILL_COUNTED (drill.env: logs/<release>/counted.tsv), tab-separated: part, commit (10 characters or more), rc, log file. Only rc 0, a commit that is the clone's HEAD and a
 # log that exists and is not empty count. A part run here appends its own line. A run on an EARLIER commit counts only when the line has two more fields, the commit that ran and the one
 # file that changed since: git must name exactly that file between the two commits (a release step that writes one record after the proof), nothing more and nothing less.
@@ -26,6 +28,8 @@ counted() {   # PART: the record, or rc 1
     [ ${#ran} -ge 10 ] && [ -n "${file:-}" ] && [ "$(git -C "$DRILL_ROOT/$(repo_of "$1")" diff --name-only "$ran" "$head" 2>/dev/null)" = "$file" ] \
       && { echo "$1 rc 0 on ${ran:0:10}, log $log; ${c:0:10} differs from it in $file alone"; return 0; }
   done < "$f"; return 1; }
+deferred() { python3 "$HERE/deferred.py" "$1" "${DRILL_RELEASE:-}" "${DRILL_ROOM_RELEASE:-}"; }
+[ "${1:-}" != --deferred ] || { deferred "${2:?--deferred needs a part}"; exit; }
 [ "${1:-}" != --counted ] || { counted "${2:?--counted needs a part}"; exit; }
 REL="${DRILL_RELEASE:-}"; PLAN=0; ONLY=""
 while [ $# -gt 0 ]; do case "$1" in --release) REL=${2:?}; shift;; --plan) PLAN=1;; --only) ONLY=${2:?}; shift;; *) echo "side: unknown option $1" >&2; exit 3;; esac; shift; done
@@ -56,6 +60,7 @@ for p in "${PARTS[@]}"; do
   [ -z "$ONLY" ] || [ "$ONLY" = "$p" ] || continue
   head=$(git -C "$R/$(repo_of "$p")" rev-parse HEAD 2>/dev/null) || { echo "== side $p: NO CHECKOUT $R/$(repo_of "$p")"; RED=1; continue; }
   if [ -z "$ONLY" ] && c=$(counted "$p"); then echo "== side counted: $c"; continue; fi
+  if [ -z "$ONLY" ] && why=$(deferred "$p"); then echo "== side deferred: $p ($why)"; continue; fi
   [ "$PLAN" = 0 ] || { echo "== side run: $p on ${head:0:10}"; continue; }
   wait_turn "$p"
   echo "== side $p start $(date '+%F %T')"; do_part "$p" > "$D/$p.log" 2>&1; rc=$?

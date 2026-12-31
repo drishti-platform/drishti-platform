@@ -37,7 +37,8 @@ done
 [ "$RED" = 0 ] || exit $RED
 [ -z "$NT" ] || { echo "== libs compiled, no test run: $LIBS"; exit 0; }
 # the Lake's containers part and the parity kit on PostgreSQL and Aerospike (i12 B5) take longer under load than this leg may: they are a side part (drill/side.sh, lake-containers).
-# A green run counts (counted.tsv); without one this leg says OWED and parallel.sh's verdict stays red until it is there. Never a skip.
+# A green run counts (counted.tsv); without one this leg says DEFERRED (drill/deferred.tsv names this release), else OWED, and parallel.sh's verdict stays red until it is there.
 if counted=$(bash "$(dirname "$(readlink -f "$0")")/../side.sh" --counted lake-containers); then echo "== lake containers counted, not run in this leg: $counted"
+elif why=$(bash "$(dirname "$(readlink -f "$0")")/../side.sh" --deferred lake-containers); then echo "== lake containers DEFERRED ($why)"
 else echo "== lake containers OWED: no green run counts for this Lake commit: drill/side.sh --release $DRILL_RELEASE --only lake-containers, alone on the machine (up to 100 minutes)"; fi
 exit $RED

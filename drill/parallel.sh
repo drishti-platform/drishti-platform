@@ -41,8 +41,8 @@ finish() { [ -z "${beat:-}" ] || kill "$beat" 2>/dev/null; wait; local out="$BAS
     for (i=1;i<=m;i++) if (rc[L[i]]!="0") {bad=1; print "== RED or not run: " L[i] " rc=" rc[L[i]]}; exit bad}' "$out"
   else python3 "$HERE/legkeys.py" --load "$REL" verdict; fi; local rc=$?
   [ -z "$SIDE" ] || python3 "$HERE/legkeys.py" --load "$REL" verdict $SIDE || rc=1      # every leg green for its CURRENT key (the store, any run of this host)
-  # the one side part a leg used to hold: without a green run that counts the drill is not green
-  [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep '^== side counted: lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
+  # the one side part a leg used to hold: without a green run that counts, or a deferral (drill/deferred.tsv), the drill is not green
+  [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || bash "$HERE/side.sh" --release "$REL" --plan 2>/dev/null | grep -E '^== side (counted|deferred): lake-containers ' || { echo "== RED or not run: side part lake-containers (drill/side.sh --only lake-containers)"; rc=1; }
   [ -n "$SMOKE" ] || [ "${DRILL_PREFLIGHT:-1}" = 0 ] || [ -f "$BASE/jar-gate.ok" ] || { echo "== RED or not run: the jar gate ($BASE/jar-gate.out)"; rc=1; }
   # the evidence folder may be copied into the gate's papers: no environment and no secret in it
   python3 "$HERE/../evidence_check.py" "$BASE" > "$BASE/../evidence-check.txt" 2>&1 || { echo "== EVIDENCE: $(tail -1 "$BASE/../evidence-check.txt") (list: $BASE/../evidence-check.txt; delete those files, the legs' results stand)"; rc=1; }

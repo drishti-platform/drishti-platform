@@ -1,0 +1,3 @@
+# Parts of the release proof put off for named releases; any other release still owes them. Read by drill/deferred.py.
+# Tab-separated: part, releases (space-separated), date, reason, the line the release page's Known limitations block carries.
+lake-containers	s15 s16	2026-12-31	owner decision: the PostgreSQL and Aerospike stores are re-proven after the streamlining release	The PostgreSQL and Aerospike Lake stores were not re-proven in this release.

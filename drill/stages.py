@@ -30,6 +30,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import deferred
 import legkeys
 from run_id import LEGS, SIDE_LEGS, commits
 
@@ -293,7 +294,9 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     if rc == "0":
         print("OK   lake-containers: rc 0")
     else:
-        known.append(f"     lake-containers: {'rc ' + rc if rc else 'not run'}")
+        said = "rc " + rc if rc else "not run"
+        why = deferred.reason("lake-containers", env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", ""))
+        known.append(f"     lake-containers: {f'deferred ({why}); {said}' if why else said}")
     if settled:
         print("\n".join([FW_HEADING, *(f"     {x}" for x in settled)]))
     if app1 and not app1_left:

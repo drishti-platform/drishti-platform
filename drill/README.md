@@ -132,6 +132,9 @@ Both are legs, started by `parallel.sh` from minute 0, one after the other (`cha
 
 Parts that belong to one repository and to no leg run by `drill/side.sh --release <name> [--plan] [--only PART]`.
 
+`drill/deferred.tsv` puts a part off for named releases (part, releases, date, reason, known-limitations line). For those releases the
+legs say DEFERRED, no verdict waits for the part, and the release page carries the line; every other release still owes it.
+
 ## Rolling proof
 
 `drill/rolling.py` runs stale legs on develop's heads while the machine is free, so that most keys are already green at code complete.

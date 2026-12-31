@@ -34,6 +34,9 @@ from pathlib import Path
 import make_release_page as page
 import platform_lib as pl
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "drill"))
+import deferred
+
 ORG = "drishti-platform"
 FORBIDDEN = ("delete", "--force", "--clobber", "PATCH", "DELETE")
 INDEX = f"{ORG}/drishti-platform"
@@ -126,10 +129,12 @@ def kl_of(body: str) -> str | None:
     return m.group(0).strip() if m else None
 
 
-def compose_body(generated: str, kl_text: str | None, existing: str | None) -> tuple[str, str]:
+def compose_body(generated: str, kl_text: str | None, existing: str | None, extra: tuple[str, ...] = ()) -> tuple[str, str]:
     """The page body: the generated page, then the Known limitations block (the file's; else the one on the page now). A first line
-    'Superseded by' on the page now is kept. Returns (body, where the block came from)."""
+    'Superseded by' on the page now is kept. Each line of extra that the block lacks is added to it. Returns (body, where the block came from)."""
     block, source = (kl_block(kl_text), "file") if kl_text and kl_text.strip() else (kl_of(existing or ""), "kept from the page")
+    for line in (x for x in extra if x not in (block or "")):
+        block, source = (block or KL_HEADING + "\n") + f"\n- {line}", source if block else "deferred"
     body = generated.rstrip("\n") + "\n"
     if block:
         body += "\n" + block + "\n"
@@ -187,8 +192,10 @@ def plan(cfg: dict, release: str, assets: Path | None, known: Path | None = None
         add(f"the index tag {release} does not exist yet: cut it first (owner OK + the release gate)", write=False)
     names = list(files) + (["SHA256SUMS.txt"] if files else [])
     title = f"Drishti Platform {release}"
-    body, source = compose_body(generated, known.read_text(encoding="utf-8") if known else None, (existing or {}).get("body"))
+    body, source = compose_body(generated, known.read_text(encoding="utf-8") if known else None, (existing or {}).get("body"),
+                                tuple(r["limitation"] for r in deferred.rows(release)))
     kl = {"file": f"Known limitations from {known}", "kept from the page": "Known limitations kept from the page (no file)",
+          "deferred": "Known limitations of the deferred parts (drill/deferred.tsv)",
           "none": "NO Known limitations block (no file, none on the page)"}[source]
     if existing is None:
         add(f"index release {release}: create as a draft, title {title!r}, body with {kl}", ["gh", "release", "create", release, "-R", INDEX, "--verify-tag", "--draft", "--title", title, "--notes-file", "<page>"],
