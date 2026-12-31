@@ -290,9 +290,14 @@ def mem_available_gb() -> float:
     return read_mem_gb("/proc/meminfo")
 
 
+#: GB of memory (RAM, not disk: run_id.PEAK and LEAVES are disk) a leg's processes hold at their peak: its servers' heaps, browsers and build JVMs.
+#: Estimates; the drill ran app1, stores, the clean room and the upgrade proof at once on a 61 GB machine, so they stay well under that sum.
+RAM_GB = {"app1": 16, "stores": 12, "cleanroom": 8, "upgrade": 12, "framework": 10, "cluster": 10, "homes": 6, "app2": 8}
+
+
 def peak_gb(leg: str) -> int:
-    """What a leg takes at its peak (run_id.PEAK), else what it leaves (run_id.LEAVES), else 5."""
-    return run_id.PEAK.get(leg) or run_id.LEAVES.get(leg) or 5
+    """The memory a leg holds at its peak (RAM_GB), else 4."""
+    return RAM_GB.get(leg, 4)
 
 
 def roomy(leg: str, env: dict, young: list[str], avail: float | None = None) -> bool:

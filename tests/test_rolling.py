@@ -323,9 +323,9 @@ def test_a_leg_starts_beside_others_only_when_memory_covers_its_peak_and_the_you
     (tmp_path / "meminfo").write_text("MemTotal: 64000000 kB\nMemAvailable:   41943040 kB\n")
     assert round(R.read_mem_gb(str(tmp_path / "meminfo"))) == 40
     assert R.read_mem_gb(str(tmp_path / "none")) > 1000                     # unreadable: no gate
-    assert R.peak_gb("stores") == 35 and R.peak_gb("libs") == 5 and R.peak_gb("events") == 5
+    assert R.peak_gb("stores") == 12 and R.peak_gb("libs") == 4                  # memory, not run_id's disk figures
     env = {"ROLL_MIN_MEM_GB": "12"}
-    assert R.roomy("app1", env, [], avail=40)                                      # 12 + 25 <= 40
-    assert not R.roomy("app1", env, ["libs"], avail=40)                            # a young libs reserves 5 more
-    assert not R.roomy("stores", env, [], avail=40)                                # 12 + 35 > 40
-    assert R.roomy("stores", {"ROLL_MIN_MEM_GB": "4"}, [], avail=40)
+    assert R.roomy("stores", env, [], avail=40)                                    # app1 in flight for a while: 12 + 12 <= 40
+    assert R.roomy("stores", env, ["app1"], avail=40)                              # app1 just started: 12 + 12 + 16 = 40
+    assert not R.roomy("stores", env, ["app1", "libs"], avail=40)
+    assert not R.roomy("app1", env, [], avail=20)                                  # 12 + 16 > 20
