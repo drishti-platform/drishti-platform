@@ -14,6 +14,7 @@ Run from the index repository folder. Settings (see release.example.ini): --sett
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -22,7 +23,8 @@ from . import settings as st
 
 def guard_sources(s, command: str):
     """The sources setting may be the drill clones (DRILL-CLONES.txt in DRILL_ROOT, or links into it): the command says so, refuses to run while a drill leg
-    runs, and holds them to its end (drill/clones_lock.py). Returns the held lock, or None for clones of the release's own."""
+    runs, and holds them to its end (drill/clones_lock.py). The lists and rehearse of a leg on these very clones (DRILL_CLONES_HELD names them) run under
+    the leg's own shared lock, so they hold them shared too. Returns the held lock, or None for clones of the release's own."""
     if not s.sources:
         return None
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drill"))
@@ -32,7 +34,9 @@ def guard_sources(s, command: str):
         return None
     print(f"sources: {s.sources} are the drill clones in {root} ({root / clones_lock.NAME})")
     try:
-        return clones_lock.hold(root, f"release {command}")
+        held_by_leg = os.environ.get("DRILL_CLONES_HELD")
+        shared = command in ("lists", "rehearse") and bool(held_by_leg) and Path(held_by_leg).resolve() == root
+        return clones_lock.hold(root, f"release {command}", shared)
     except clones_lock.Busy as e:
         raise st.ReleaseError(str(e)) from None
 

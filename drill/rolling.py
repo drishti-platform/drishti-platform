@@ -283,15 +283,21 @@ def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, 
     def over() -> bool:
         return any(p.poll() is not None for p in running.values())
 
+    def show() -> None:
+        status(folder, f"running {', '.join(running)}", [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'}", f"waiting: {' '.join(left) or 'none'}"])
+
     def reap(wait: bool) -> None:
         nonlocal halted
         while wait and running and not over():
             time.sleep(0.1)
+        before = len(running)
         for leg, p in list(running.items()):
             if p.poll() is not None:
                 del running[leg]
                 (ran if p.returncode == 0 else red).append(leg)
                 halted = halted or (p.returncode != 0 and leg in ("libs", "homes"))
+        if 0 < len(running) < before:
+            show()
 
     try:
         while True:
@@ -308,8 +314,8 @@ def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, 
                     left.remove(leg)
                     cmd, child = leg_command(leg, release, env, raw)
                     child.update(DRILL_LOG_DIR=str(logs / "roll"), DRILL_NO_INDEXER_MASK="1")
-                    status(folder, f"running {leg}", [f"green this run: {' '.join(ran) or 'none'}", f"red: {' '.join(red) or 'none'}", f"waiting: {' '.join(left) or 'none'}"])
                     running[leg] = subprocess.Popen(cmd, env=child)
+                    show()
                     continue
             if not running:
                 return ran, red, left, gave

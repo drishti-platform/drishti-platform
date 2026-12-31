@@ -67,7 +67,7 @@ three browsers, after `on` and before `app1`), and the side legs `cleanroom` and
 
 `DRILL_ROOT/DRILL-CLONES.txt` says that the folder holds the drill clones. A leg holds a shared lock on it while it runs. A release whose
 `sources` setting is that folder (or links into it) says so, refuses to run while a leg runs, and holds the clones until it ends, so no leg
-starts under it. The rolling proof does not move the clones while a leg runs (`drill/clones_lock.py`).
+starts under it. The `lists` and `rehearse` of leg `cleanroom` on these clones run under the leg's own hold and share them. The rolling proof does not move the clones while a leg runs (`drill/clones_lock.py`).
 
 ## The environment of a drishti checkout's tests
 

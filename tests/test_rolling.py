@@ -278,3 +278,33 @@ def test_a_run_whose_update_moved_the_kit_starts_again_on_it_once(tmp_path, monk
     monkeypatch.delenv(R.REEXEC)
     R.main(["--release", "x"])
     assert calls and calls[0][-2:] == ["--release", "x"] and R.os.environ[R.REEXEC] == "1"
+
+
+def test_the_clean_rooms_release_commands_share_the_clones_their_own_leg_holds(tmp_path, monkeypatch):
+    import types
+    import clones_lock
+    import room
+    from release import cli
+    root = tmp_path / "drill"
+    root.mkdir()
+    note = clones_lock.note(root, "r")
+    s = types.SimpleNamespace(sources=str(root))
+    monkeypatch.delenv("DRILL_CLONES_HELD", raising=False)
+    with note.open("a") as leg:
+        fcntl.flock(leg, fcntl.LOCK_SH)                        # as chain.sh holds it while the leg runs
+        with pytest.raises(cli.st.ReleaseError):
+            cli.guard_sources(s, "lists")                      # a release from outside still refuses
+        monkeypatch.setenv("DRILL_CLONES_HELD", room.clean_env({"DRILL_ROOT": str(root)})["DRILL_CLONES_HELD"])
+        for command in ("lists", "rehearse"):
+            cli.guard_sources(s, command).close()
+        with pytest.raises(cli.st.ReleaseError):
+            cli.guard_sources(s, "publish")
+    with cli.guard_sources(s, "rehearse"), pytest.raises(clones_lock.Busy):
+        clones_lock.hold(root, "the rolling proof")            # still no moving the clones under it
+
+
+def test_the_status_file_names_every_leg_in_flight(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(R, "status", lambda folder, verdict, lines: seen.append(verdict))
+    side_by_side(tmp_path, monkeypatch, ["libs", "extras"], 2, seconds=0.3)
+    assert seen[:2] == ["running libs", "running libs, extras"]

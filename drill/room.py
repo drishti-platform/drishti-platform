@@ -40,7 +40,8 @@ def heavy(env: dict) -> Path:
 
 def clean_env(env: dict) -> dict:
     out = {k: env[k] for k in PASSED if env.get(k)}
-    return {**out, "HEAVY_DURING_DRILL": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    held = {"DRILL_CLONES_HELD": env["DRILL_ROOT"]} if env.get("DRILL_ROOT") else {}      # this leg holds the clones (chain.sh)
+    return {**out, **held, "HEAVY_DURING_DRILL": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def settings(env: dict) -> dict:
