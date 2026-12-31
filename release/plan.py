@@ -7,7 +7,7 @@ test run used), the index repository's platform.yaml at the listed index commit 
 Checks, one table row per repository:
   list     every live repository of platform.yaml is listed exactly once, nothing else, each line has a full 40-character commit and at most five columns
   head     the branch head on origin is the listed commit (a moved branch stops the release)
-  main     origin/main is an ancestor of the commit (publishing main is a fast-forward)
+  main     origin/main is an ancestor of the commit (publishing main is a fast-forward), or origin has no main yet: "new" (a first release)
   cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops. In the index, platform.yaml
            may differ only in the release row's date line, from `unreleased` to a day (drill/cut.py redate at publish)
   dates    with a cut table for the release (drill/cut-<release>.toml): `cut.py dates --final` on the clones, every dated line on the publish day
@@ -128,6 +128,22 @@ def own_index_commit(clone: Path, release: str, listed: str, tag: str | None = N
     return had if parent == listed and subject == INDEX_SUBJECT.format(release=release) else ""
 
 
+def main_state(clone: Path, sha: str, name: str = "") -> tuple[str, str | None]:
+    """(the main column, a problem or None): "ff" when origin/main is an ancestor of the commit; "new" when origin has no main branch at all (a repository's
+    first release, Drishti Events in s15: publishing main creates it); a main of origin that the clone has not fetched is a problem, never "new"."""
+    name = name or clone.name
+    if git(clone, "rev-parse", "-q", "--verify", "refs/remotes/origin/main").returncode:
+        heads = git(clone, "ls-remote", "--heads", "origin", "main")
+        if heads.returncode:
+            return "UNKNOWN", f"{name}: no origin/main in the clone and origin cannot be asked ({heads.stderr.strip()[:80]})"
+        if heads.stdout.strip():
+            return "NOT FETCHED", f"{name}: origin has a main branch that the clone has not fetched (git fetch origin main)"
+        return "new (no main yet: the release creates it)", None
+    if git(clone, "merge-base", "--is-ancestor", "origin/main", sha).returncode == 0:
+        return "ff", None
+    return "NO", f"{name}: origin/main is not an ancestor of {sha[:10]} (main would not fast-forward)"
+
+
 def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: bool = True, release: str = "") -> Row:
     r = Row(e.dir)
     if fetch:
@@ -144,10 +160,9 @@ def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: 
         r.main = "NO COMMIT"
         r.problems.append(f"{e.dir}: commit {e.sha[:10]} is not in the clone")
         return r
-    ok = git(clone, "merge-base", "--is-ancestor", "origin/main", own or e.sha).returncode == 0
-    r.main = "ff" if ok else "NO"
-    if not ok:
-        r.problems.append(f"{e.dir}: origin/main is not an ancestor of {e.sha[:10]} (main would not fast-forward)")
+    r.main, problem = main_state(clone, own or e.sha, e.dir)
+    if problem:
+        r.problems.append(problem)
     k = cut or e.sha
     if k == e.sha:
         r.cut = "same"

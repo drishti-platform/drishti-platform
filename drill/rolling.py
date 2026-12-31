@@ -3,6 +3,7 @@
 """The rolling proof (release process R6): runs by itself on develop's heads, so that at code-complete most keys are already green.
 
     DRILL_SITE_ENV=<the rolling root's site file> python3 drill/rolling.py --release s15roll
+    DRILL_SITE_ENV=<...> python3 drill/rolling.py --release s15roll --plan     one tick by hand: the clones to the heads, the plan by key, gate0; no leg, no wave0
 
 One run: the clones of ITS OWN drill root go to the heads on origin; gate0; the legs without a green line for their key (drill/legkeys.py plan), the longest
 unproven first, a producer before its readers, ONE at a time; the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it.
@@ -287,10 +288,34 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
     return 1 if red else 0
 
 
+def plan_only(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
+    """One tick without legs (by hand, to prove the set-up): the guard, the clones to the heads on origin, the legs the next run would take in its order,
+    then gate0. It does not wait for an idle machine, runs no leg and no wave0, and is not counted as a start. rc 1 when gate0 is red."""
+    guard(env)
+    heads = update(env)
+    (folder / "heads.txt").write_text(heads, encoding="utf-8")
+    legkeys.reset()
+    env["DRILL_TOOLS_PRINT"] = "\n".join(legkeys.tools(env))
+    try:
+        todo, first = order(legkeys.plan(list(legs), env), env), ""
+    except legkeys.KeyError_ as e:
+        if "wave0" not in str(e):
+            raise Stop(f"no plan: {e}") from e
+        todo, first = [], "wave0 first (Tools or Rachana moved), then the plan by key"
+    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt")], env=raw, capture_output=True, text=True, timeout=1800)
+    (folder / "gate0.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
+    red = [x for x in r.stdout.splitlines() if x.startswith("gate0: FAIL")]
+    status(folder, f"plan only (no leg run): gate0 {'RED, ' + str(len(red)) + ' line(s)' if r.returncode else 'green'}",
+           [f"heads: {len(heads.splitlines())} clone(s) ({folder / 'heads.txt'})", f"next run: {first or ' '.join(todo) or 'nothing: every leg green for its key'}",
+            f"gate0: {folder / 'gate0.txt'}", *red[:8]])
+    return 1 if r.returncode else 0
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True, help="the label of the rolling folders, e.g. s15roll")
     ap.add_argument("--with-upgrade", action="store_true", help="also leg upgrade: a copy of the owner's stack is started (never by the timer's unit)")
+    ap.add_argument("--plan", action="store_true", help="one tick by hand: clones to the heads, the plan by key and gate0; no leg is run")
     a = ap.parse_args(argv)
     try:
         env = legkeys.load_env(a.release, dict(os.environ))
@@ -301,7 +326,7 @@ def main(argv: list[str]) -> int:
     if owner not in ("", "none") and os.path.isdir(owner) and os.access(owner, os.R_OK | os.X_OK):
         print(f"rolling: the owner's folder {owner} is open to this run: start it with InaccessiblePaths (drill/rolling/README.md)", file=sys.stderr)
         return 3
-    if time.strftime("%F") < env.get("ROLL_NOT_BEFORE", ""):
+    if time.strftime("%F") < env.get("ROLL_NOT_BEFORE", "") and not a.plan:
         return 0
     folder = Path(env["DRILL_BENCH_ROOT"]) / "rolling"
     folder.mkdir(parents=True, exist_ok=True)
@@ -311,6 +336,12 @@ def main(argv: list[str]) -> int:
         except BlockingIOError:
             print("rolling: a run is going on")
             return 0
+        if a.plan:
+            try:
+                return plan_only(a.release, env, dict(os.environ), folder, (*LEGS, *ASKED) if a.with_upgrade else LEGS)
+            except (Stop, legkeys.KeyError_, OSError, KeyError, subprocess.TimeoutExpired) as e:
+                status(folder, f"STOPPED: {e}", [])
+                return 1
         if starts_today(folder) >= int(env.get("ROLL_MAX_PER_DAY", "2")):
             return 0
         try:

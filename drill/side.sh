@@ -40,7 +40,7 @@ do_part() { case "$1" in
       "$HV" "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider python/worker/tests tools/test_capacity_planner_copy.py );;
   lake-containers) ( cd "$R/drishti-lake" && "$HV" python3 tools/ci/check.py --skip-build --containers && "$HV" python3 tools/tck/tck.py --containers --stores postgres,aerospike --out "$D/lake-containers-kit.jsonl" );;
   api-pins) local x=$TMPDIR/api-pins-$REL rc; rm -rf "$x"; mkdir -p "$x"; git -C "$R/drishti-api" archive HEAD | tar -x -C "$x"      # a copy: the property override changes no file of the clone
-    ( cd "$x/java" && "$HV" ./mvnw -B -o clean verify -Drachana.api.version="$(pom drishti/pom.xml drishti.rachana.version)" -Drachana.version="$(pom drishti/pom.xml drishti.rachana.version)" \
+    ( cd "$x/java" && "$HV" ./mvnw -B -o -fae clean verify -Drachana.api.version="$(pom drishti/pom.xml drishti.rachana.version)" -Drachana.version="$(pom drishti/pom.xml drishti.rachana.version)" \
       -Dlake.version="$(pom drishti/pom.xml drishti.lake.version)" "$M" ); rc=$?; rm -rf "$x"; return $rc;;
 esac; }
 UNITS=${DRILL_UNITS:-"drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"}       # the unit names heavy.sh holds jobs back for

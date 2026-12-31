@@ -677,8 +677,9 @@ def checkout_world(tmp_path: Path) -> tuple[Path, dict]:
     p = tmp_path / "parent"
     for d in ("drishti-platform-engines/python/worker/src", "drishti-api/java/drishti-api/x", "drishti-tools/java/tools-net", "drishti-rachana/spec/1",
               "drishti-platform-engines/java/engine-capacity/target", "drishti-platform-engines/java/engine-indicators/target",
-              "drishti-platform-engines/python/engine/target", "drishti-api/java/drishti-kernel-api/target"):
+              "drishti-platform-engines/python/engine/target", "drishti-api/java/drishti-kernel-api/target", "drishti-ai/config/ai", "drishti-rupaka/console-plugin/rupaka"):
         (p / d).mkdir(parents=True, exist_ok=True)
+    (p / "drishti-rupaka" / "console-plugin" / "rupaka" / "plugin.yaml").write_text("id: rupaka\n")
     (p / "drishti-rachana" / "spec" / "1" / "rachana.lang.json").write_text("{}")
     (p / "drishti-api" / "java" / "drishti-kernel-api" / "target" / "drishti-kernel-api-1.2.0.jar").write_text("x")
     for j in ("java/engine-capacity/target/engine-capacity-0.7.0.jar", "java/engine-indicators/target/engine-indicators-0.7.0.jar",
@@ -708,6 +709,7 @@ def test_k20_the_helper_prints_the_environment_and_names_each_missing_item_on_on
     assert exports["DRISHTI_ENGINES_HOME"] == str(tmp_path / "parent" / "drishti-platform-engines") and exports["JAVA_HOME"] == str(tmp_path / "jdk25")
     assert exports["DRISHTI_API_HOME"] == str(tmp_path / "parent" / "drishti-api") and exports["DRISHTI_RACHANA_HOME"] == str(tmp_path / "parent" / "drishti-rachana")
     assert exports["DRISHTI_TOOLS_HOME"] == str(tmp_path / "parent" / "drishti-tools") and exports["DRISHTI_LOCAL_MAVEN_REPO"] == str(tmp_path / "bench" / "drishti-m2")
+    assert exports["DRISHTI_AI_HOME"] == str(tmp_path / "parent" / "drishti-ai") and exports["APP_TEST_RUPAKA"] == str(tmp_path / "parent" / "drishti-rupaka")
     # the jar built offline on the checkout's own Maven repository, then all there
     r = lane_env_run(env, "--repo", str(fw), "--fix", "--heavy", "")
     assert r.returncode == 0 and r.stderr == "" and (fw / "lib" / "drishti-server-s15-exec.jar").read_text() == "built", r.stderr
@@ -785,6 +787,8 @@ def test_drishti_events_is_a_product_of_the_train_and_its_leg_is_red_without_its
     # --mirror: main for a released repository, the develop branch for one no release row pins yet (it has no main)
     assert clone_all.mirror_ref(cfg, "drishti-events") == "develop" and clone_all.mirror_ref(cfg, "drishti-math") == "main" and clone_all.mirror_ref(cfg, "drishti") == "main"
     cfg["releases"]["s15"] = {"status": "pending", "events": "v0.1.0"}
+    assert clone_all.mirror_ref(cfg, "drishti-events") == "develop"                # a pending row makes no main: the publication does
+    cfg["releases"]["s15"]["status"] = "released"
     assert clone_all.mirror_ref(cfg, "drishti-events") == "main"
 
 

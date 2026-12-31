@@ -421,7 +421,7 @@ def fake(tmp_path):
     text = (ix / "platform.yaml").read_text(encoding="utf-8")
     cfg = pl.load()
     keys = {"framework": f"v{VERSION}", "application": f"v{VERSION}", "catalogue": "i99", "publication": "i99"}
-    pins = pl.pinned(cfg, pl.resolve_release(cfg, "latest"))
+    pins = pl.pinned(cfg, next(iter(cfg["releases"])))          # the newest row, pending or released: a repository it adds (since:) is in i99 too
     row = "  i99:\n    status: pending\n    note: \"x\"\n" + "".join(f"    {p['key']}: {'v2.9.11.i_99' if p['repo'] == 'drishti' else keys[p['kind']]}\n" for p in pins)
     text = text.replace("\nreleases:\n", "\nreleases:\n" + row, 1)
     for p in pins:

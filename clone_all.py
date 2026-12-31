@@ -49,12 +49,13 @@ def clone_or_update(cfg: dict, name: str, ref: str, parent: Path, dry: bool, rep
 
 
 def mirror_ref(cfg: dict, repo: str) -> str:
-    """main (= the latest release), except for a product no release row pins yet: its develop_branch (it has no main before its first release)."""
+    """main (= the latest release), except for a product no released row pins yet: its develop_branch (it has no main before its first release is
+    published; a pending row of that release does not make one)."""
     spec = next((s for s in cfg["repos"].values() if s.get("repo") == repo), None)
     if spec is None or "since" not in spec:
         return "main"
     key = next(k for k, s in cfg["repos"].items() if s is spec)
-    released = any(key in row for row in (cfg.get("releases") or {}).values() if isinstance(row, dict))
+    released = any(key in row for row in (cfg.get("releases") or {}).values() if isinstance(row, dict) and row.get("status") == "released")
     return "main" if released else str(spec.get("develop_branch") or "develop")
 
 

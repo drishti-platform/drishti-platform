@@ -19,6 +19,14 @@ header. The pre-release check `drill_ready.py` has its own page: [DRILL_READY.md
 | `python3 drill/hooks.py install --parent <parent> --bench <bench>` | every push to develop runs `gate0 --tree` on the pushed commit; run it from a lasting develop checkout of this repository, because the hook holds its path |
 | `python3 drill/hooks.py lane-done --m2 <folder> --parent <parent> [--dry]` | at the close of a lane, removes its Maven repository once its branches are merged and nothing uses it |
 
+The release mode also checks, from `drill/prechecks.py`: `module-versions` (every module changed since the last release has a higher number,
+the same in `module.yaml` and its `pom.xml`); `refs` (each clone's last fetch is recent, fetched its branch, and origin's ref equals both what
+the fetch printed and the listed commit; `DRILL_REFS_MAX_AGE_H`, default 12); `env+` (the engines home, the SDK README, no server running
+on the drill's jar); `m2` (one fresh Maven repository per leg, none under `~/.m2`); `fae` (every Maven call goes on after a failed module);
+`docs-checks` (settings catalogue, corpus, bring-your-data pages, documentation consolidation, documentation caps, the tutorial cap and the
+code-size guard); `events-main` (a repository without `main` is planned as new, a `main` not fetched is a finding). A rolling label such as
+`s15roll` reads the release row named by `DRILL_ROOM_RELEASE`.
+
 A check that needs the server jar is judged after the framework leg (the jar gate). Of the numbers that are no product version, only
 those of `contract-literals.tsv` are judged.
 

@@ -27,7 +27,7 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
 
    Then
    `systemctl --user daemon-reload` and `systemctl --user enable --now drishti-rolling.timer`.
-6. Try it by hand once: `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
+6. Try it by hand once, before the timer: `DRILL_SITE_ENV=... python3 drill/rolling.py --release s15roll --plan` (clones to the heads, the plan by key, gate0; no leg); then `systemctl --user start drishti-rolling.service`; read `<bench>/rolling/status.txt` and `journalctl --user -u drishti-rolling`.
 
 The unit runs every leg but `upgrade`, which starts a copy of a running installation: that one runs by hand (`rolling.py --release s15roll --with-upgrade`, under `systemd-run --user -p InaccessiblePaths=...` where there is an installation) or in a drill.
 

@@ -11,10 +11,10 @@ EV=$DRILL_ROOT/drishti-events
 say INFO "drishti-events $(git -C "$EV" rev-parse --short HEAD)"
 if smoke; then
   T=$(first_java_test "$EV/java"); [ -n "$T" ] || { say FAIL "smoke: no test class in $EV/java"; exit 1; }
-  chk "smoke: one test ($T)" bash -c "cd '$EV/java' && ./mvnw -B -o verify -Dtest='$T' -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local='$DRISHTI_LOCAL_MAVEN_REPO'"
+  chk "smoke: one test ($T)" bash -c "cd '$EV/java' && ./mvnw -B -o -fae verify -Dtest='$T' -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local='$DRISHTI_LOCAL_MAVEN_REPO'"
   exit $RED
 fi
-( cd "$EV/java" && ./mvnw -B -o clean verify -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/events-build.log" 2>&1
+( cd "$EV/java" && ./mvnw -B -o -fae clean verify -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/events-build.log" 2>&1
 rc=$?; [ $rc = 0 ] && ran_tests "$PL/events-build.log" && say OK "events server and client: verify with tests" || { say FAIL "events: verify rc $rc or no test ran ($PL/events-build.log)"; RED=1; }
 python3 "$(dirname "$(readlink -f "$0")")/../lib_skips.py" "$EV" >> "$PL/$LEG.transcript" 2>&1 || { say FAIL "a skip without its row (drill/lib_skips.py)"; RED=1; }
 exit $RED

@@ -18,6 +18,8 @@ The items:
   DRISHTI_API_HOME      the drishti-api checkout (java/drishti-api): read by tools/test_api_docs.py and tools/test_sdkbuild_folder.py (tools/api_home.py)
   DRISHTI_RACHANA_HOME  the drishti-rachana checkout (spec/1/rachana.lang.json): tools/realdata/tests/test_pipeline.py
   DRISHTI_TOOLS_HOME    the drishti-tools checkout (java/tools-net): tools/settings_catalogue.py reads the shared tls.* and proxy.* settings there
+  DRISHTI_AI_HOME       the drishti-ai checkout (config/ai): tools/settings_catalogue.py reads its provider and MCP examples
+  APP_TEST_RUPAKA       the drishti-rupaka checkout (console-plugin/rupaka): the console tests serve its console part (DRS-9141 and the Rupaka pages)
   DRISHTI_LOCAL_MAVEN_REPO  the variable, else <bench>/<lane>-m2, never ~/.m2; it holds drishti-kernel-api at drishti.api.version of the checkout's pom
   drishti-api built     <api>/java/drishti-kernel-api/target/drishti-kernel-api-<drishti.api.version>.jar: the SDK test (tools/test_sdkbuild_folder.py) copies the
                         kernel API from that build (lenient: a missing jar leaves a pom without its jar, and Maven then "cannot access drishti-kernel-api")
@@ -43,7 +45,9 @@ JDK = "/usr/lib/jvm/java-25-openjdk-amd64"
 SIBLINGS = {"DRISHTI_ENGINES_HOME": (("drishti-platform-engines", "drishti-engines"), Path("python/worker/src"), "the drishti-platform-engines checkout"),
             "DRISHTI_API_HOME": (("drishti-api",), Path("java/drishti-api"), "the drishti-api checkout"),
             "DRISHTI_RACHANA_HOME": (("drishti-rachana",), Path("spec/1/rachana.lang.json"), "the drishti-rachana checkout"),
-            "DRISHTI_TOOLS_HOME": (("drishti-tools",), Path("java/tools-net"), "the drishti-tools checkout")}
+            "DRISHTI_TOOLS_HOME": (("drishti-tools",), Path("java/tools-net"), "the drishti-tools checkout"),
+            "DRISHTI_AI_HOME": (("drishti-ai",), Path("config/ai"), "the drishti-ai checkout"),
+            "APP_TEST_RUPAKA": (("drishti-rupaka",), Path("console-plugin/rupaka/plugin.yaml"), "the drishti-rupaka checkout")}
 KERNEL_API = ("com", "ash", "drishtiplatform", "api", "drishti-kernel-api")
 
 

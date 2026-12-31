@@ -62,7 +62,7 @@ def release_pins(c) -> dict:
     import sys
     sys.path.insert(0, str(INDEX))
     import platform_lib as pl
-    return (pl.load(ix / "platform.yaml").get("releases") or {}).get(c.release) or {}
+    return (pl.load(ix / "platform.yaml").get("releases") or {}).get(getattr(c, "row", None) or c.release) or {}
 
 
 def genui_pins(c) -> tuple[str, bool, str]:
@@ -70,7 +70,7 @@ def genui_pins(c) -> tuple[str, bool, str]:
     row = release_pins(c)
     want = {k: str(row.get(k, "")).removeprefix("v") for k in ("rachana", "elements")}
     if not all(want.values()):
-        return name, False, f"platform.yaml release {c.release} pins no rachana or elements"
+        return name, False, f"platform.yaml release {getattr(c, 'row', None) or c.release} pins no rachana or elements"
     f = s / "vendor" / "VERSIONS.json"
     if not f.is_file():
         return name, False, f"no {f.relative_to(c.root)} (the sample's refresh.py writes it)"

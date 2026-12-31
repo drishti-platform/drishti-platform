@@ -162,7 +162,7 @@ def build(env: dict, root: Path, m2: Path) -> None:
             raise Stop(f"{m2 / OURS / group} holds {', '.join(old)} beside {version}: remove the folder {m2 / OURS / group} first")
         print(f"build {name} {version} ({log})", flush=True)
         with log.open("wb") as out:
-            r = subprocess.run(["./mvnw", "-B", "-o", "clean", "install", "-DskipTests", *(x.format(**env) for x in more), f"-Dmaven.repo.local={m2}"],
+            r = subprocess.run(["./mvnw", "-B", "-o", "-fae", "clean", "install", "-DskipTests", *(x.format(**env) for x in more), f"-Dmaven.repo.local={m2}"],
                                cwd=root / name / "java", env=env, stdout=out, stderr=subprocess.STDOUT)
         if r.returncode:
             errors = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("[ERROR]")]

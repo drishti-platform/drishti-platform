@@ -180,3 +180,17 @@ def test_a_red_gate_runs_no_leg_and_a_red_libs_stops_the_run(tmp_path):
     assert r.returncode == 1 and "rolling proof: RED" in status and "red: libs" in status, r.stdout + r.stderr
     after = ran.read_text().split()
     assert after[-1] == "libs" and "framework" not in after
+
+
+def test_a_tick_by_hand_plans_and_gates_but_runs_no_leg_and_counts_no_start(tmp_path):
+    _, run, ran, _, folder = rolling_world(tmp_path)
+    put(folder / "starts", f"{time.strftime('%F')} 00:01\n{time.strftime('%F')} 00:02\n")      # the day's starts are spent: a tick by hand still runs
+    put(tmp_path / "heavy" / "batch-hold", "")                                                 # and does not wait for a free machine
+    r = run("--plan", ROLL_NOT_BEFORE="2999-01-01")
+    status = (folder / "status.txt").read_text()
+    assert r.returncode == 0 and "plan only (no leg run): gate0 green" in status and "next run: " in status and not ran.exists(), r.stdout + r.stderr
+    assert "libs" in status.split("next run: ")[1].splitlines()[0] and (folder / "heads.txt").read_text().startswith("drishti drishti develop ")
+    assert len((folder / "starts").read_text().splitlines()) == 2
+    put(tmp_path / "red-gate", "")
+    r = run("--plan")
+    assert r.returncode == 1 and "gate0 RED, 1 line(s)" in (folder / "status.txt").read_text() and not ran.exists()

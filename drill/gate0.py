@@ -33,6 +33,7 @@ INDEX = HERE.parent
 sys.path[:0] = [str(HERE), str(INDEX)]
 import cut as cutpy
 import doors  # noqa: E402
+import prechecks  # noqa: E402
 import preflight  # noqa: E402
 
 BUDGET_S = 300
@@ -65,6 +66,12 @@ def tail(text: str, n: int = 4) -> str:
 def git(repo: Path, *a: str) -> str | None:
     rc, out = run(["git", "-C", str(repo), *a])
     return out if rc == 0 else None
+
+
+def row_of(c) -> str:
+    """The release row of platform.yaml that a drill label stands for: DRILL_ROOM_RELEASE (a rolling label such as s15roll), else the label without the
+    rehearsal r (s14r is s14)."""
+    return getattr(c, "row", None) or ((c.env or {}).get("DRILL_ROOM_RELEASE") if getattr(c, "env", None) else None) or c.release.rstrip("r")
 
 
 def checkouts(c) -> list[Path]:
@@ -419,7 +426,7 @@ def versions(c) -> list[tuple[str, bool, str]]:
     """drill/cut.py on the release's table: after the cut no old version literal is left (check); before it every place of the table is where it says (flip --dry-run).
     A table that says cut_at_start (release process R4) wants the cut on develop from the sprint's first day: a repository without it is red. Once cut, every dated
     line is in one state (cut.py dates): all `unreleased` until the publish day, then all that day; a mix is red."""
-    table = INDEX / "drill" / f"cut-{c.release.rstrip('r')}.toml"
+    table = INDEX / "drill" / f"cut-{row_of(c)}.toml"
     if not table.is_file():
         return [("version literals", False, f"{table} does not exist: the release has no cut table")]
     t = tomllib.loads(table.read_text(encoding="utf-8"))
@@ -558,8 +565,8 @@ def release_pages(c) -> list[tuple[str, bool, str]]:
     index = c.root / "drishti-platform" if (c.root / "drishti-platform" / "make_compatibility.py").is_file() else INDEX
     rc, out = run([sys.executable, str(index / "make_compatibility.py"), "--check"], cwd=index)
     rows = [("index pages current", rc == 0, "COMPATIBILITY.md, README.md and ROADMAP.md as platform.yaml says" if rc == 0 else tail(out) + " (python make_compatibility.py)")]
-    rc, out = run([sys.executable, "-c", PROFILE_PROBE, str(index), c.release], cwd=index)
-    rows.append(("organisation page", rc == 0, f"its current release and Recent releases blocks render for {c.release}" if rc == 0 else tail(out)))
+    rc, out = run([sys.executable, "-c", PROFILE_PROBE, str(index), row_of(c)], cwd=index)
+    rows.append(("organisation page", rc == 0, f"its current release and Recent releases blocks render for {row_of(c)}" if rc == 0 else tail(out)))
     return rows
 
 
@@ -623,7 +630,7 @@ def test_env(c) -> list[tuple[str, bool, str]]:
 TREE = {"api-breaks": api_breaks, "line-caps": line_caps, "manifests": manifests, "skips": skips, "module-paths": module_paths, "literals": literals, "commit-tier": commit_tier}
 DRILL = {"site": site_lint, "machine": machine, "framework": framework_pre, "chain": chain_dry, "side-legs": side_legs, "cut-list": cut_list, "versions": versions, "confidentiality": confidentiality,
          "release-pages": release_pages, "module-certificates": module_certificates,
-         "modules-guide": modules_guide, "doors": doors.rows, "test-env": test_env}
+         "modules-guide": modules_guide, "doors": doors.rows, "test-env": test_env, **prechecks.ROWS}
 
 
 def judge(checks: dict, c) -> list[tuple[str, bool, str]]:
@@ -723,6 +730,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"gate0: FAIL drill environment: {a.root} does not exist: make the clones of the frozen commits first\ngate0: STOP")
             return 1
         a.repo = None
+        a.row = row_of(a)
         checks = {**DRILL, **TREE}
         if a.jar:
             checks["jar"] = jar_gate

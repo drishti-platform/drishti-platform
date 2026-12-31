@@ -40,6 +40,6 @@ rm -rf "$DD/delta/demo"
 [ -n "$DRILL_SKIP_NET" ] && { say INFO "Net* group not re-run (attempt 4 scope)"; cp -f "$DD"/stack/nodes/*/logs/*.log "$PL/" 2>/dev/null; exit $RED; }
 # the Net* group alone, under the drill's port flock (the framework leg is over: nothing else holds the ports)
 cd "$W"
-( flock -x 9; ./mvnw -B -o test -pl kernel/drishti-server -am -Dtest='com.ash.drishtiplatform.framework.server.net.*Test' -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" -Ddrishti.engines.home="$DRISHTI_ENGINES_HOME" > "$PL/cluster-net-group.log" 2>&1 ) 9> "${DRILL_PORT_LOCK:-$HOME/.cache/drishti-lanes/drill-ports.lock}"
+( flock -x 9; ./mvnw -B -o -fae test -pl kernel/drishti-server -am -Dtest='com.ash.drishtiplatform.framework.server.net.*Test' -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" -Ddrishti.engines.home="$DRISHTI_ENGINES_HOME" > "$PL/cluster-net-group.log" 2>&1 ) 9> "${DRILL_PORT_LOCK:-$HOME/.cache/drishti-lanes/drill-ports.lock}"
 rc=$?; grep -E "Tests run:.*Fail|BUILD" "$PL/cluster-net-group.log" | tail -3 | tee -a "$PL/$LEG.transcript"; [ $rc = 0 ] && say OK "Net* group green" || { say FAIL "Net* group rc $rc"; RED=1; }
 exit $RED

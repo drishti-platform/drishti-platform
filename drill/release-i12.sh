@@ -92,8 +92,8 @@ while read -r d t k; do TAG[$d]=$t; KIND[$d]=$k; done < "$OUT/pins.txt"
 tail -1 "$OUT/index-tests.log"
 grep -q "Current release: $IX_TAG" "$IX/README.md" || stop "README.md does not name $IX_TAG as the current release (is its row the first?)"
 
-# dependency order of the tags; a pinned repository that is missing here stops the release
-ORDER=(drishti-tools drishti-math drishti-api drishti-rachana drishti-lake drishti-ai drishti-platform-engines drishti-risk drishti-elements DOCS drishti drishti-rupaka drishti-banking drishti-genomics drishti-modules
+# dependency order of the tags; a pinned repository that is missing here stops the release. Drishti Events before the framework, which pins its client
+ORDER=(drishti-tools drishti-math drishti-api drishti-rachana drishti-lake drishti-ai drishti-platform-engines drishti-risk drishti-elements drishti-events DOCS drishti drishti-rupaka drishti-banking drishti-genomics drishti-modules
        drishti-genui-sample drishti-publication)
 REPOS=(); for d in "${ORDER[@]}"; do [ "$d" = DOCS ] || { [ -n "${TAG[$d]:-}" ] && REPOS+=("$d"); } || true; done
 [ ${#REPOS[@]} = ${#TAG[@]} ] || stop "platform.yaml pins a repository this script has no place for: $(cut -d' ' -f1 "$OUT/pins.txt" | tr '\n' ' ')"

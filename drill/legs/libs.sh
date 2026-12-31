@@ -15,7 +15,7 @@ if smoke; then
     X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set}"
     T=$(first_java_test "$DRILL_ROOT/$r/java"); [ -n "$T" ] || { echo "== smoke lib $r: no test class found"; RED=1; continue; }
     echo "== smoke lib $r test $T $(date '+%F %T')"
-    ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o install -Dtest="$T" -DskipITs -Dsurefire.failIfNoSpecifiedTests=false $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/smoke-lib-$r.log" 2>&1 && ran_tests "$PL/smoke-lib-$r.log" || { echo "== smoke lib $r FAILED"; RED=1; break; }
+    ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o -fae install -Dtest="$T" -DskipITs -Dsurefire.failIfNoSpecifiedTests=false $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) > "$PL/smoke-lib-$r.log" 2>&1 && ran_tests "$PL/smoke-lib-$r.log" || { echo "== smoke lib $r FAILED"; RED=1; break; }
   done
   exit $RED
 fi
@@ -26,7 +26,7 @@ for r in $LIBS; do
   X=""; [ "$r" = drishti-ai ] && X="-Ddrishti.api.version=${DRILL_API_VERSION:?DRILL_API_VERSION is not set (the API artefact version the AI library builds against)}"
   [ "$r" = drishti-risk ] && X="-Drisk.reference.dir=$REF"
   echo "== lib $r $(date '+%F %T') commit $(git -C "$DRILL_ROOT/$r" rev-parse --short HEAD)"
-  ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o clean install $NT $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
+  ( cd "$DRILL_ROOT/$r/java" && ./mvnw -B -o -fae clean install $NT $X -Dmaven.repo.local="$DRISHTI_LOCAL_MAVEN_REPO" ) || { echo "== lib $r FAILED"; RED=1; break; }
   # a test that lacks its data folder skips, and the build stays green: every skip is on the list or the leg is red (the other libraries still run)
   [ -n "$NT" ] || python3 "$(dirname "$(readlink -f "$0")")/../lib_skips.py" "$DRILL_ROOT/$r" || RED=1
 done
