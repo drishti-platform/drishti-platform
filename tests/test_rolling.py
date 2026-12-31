@@ -261,3 +261,20 @@ def test_the_slots_and_tickets_of_its_own_legs_do_not_make_the_machine_busy(tmp_
         assert R.busy(env) == "held: heavy-1" and R.busy(env, 1) == ""
     put(tmp_path / "heavy" / "queue" / f"5-1-{os.getpid()}", "")
     assert "waits" in R.busy(env) and R.busy(env, 1) == ""
+
+
+def test_a_run_whose_update_moved_the_kit_starts_again_on_it_once(tmp_path, monkeypatch):
+    import rolling as R
+    (tmp_path / "a.py").write_text("x = 1\n")
+    before = R.kit_digest(tmp_path)
+    assert R.kit_digest(tmp_path) == before
+    (tmp_path / "a.py").write_text("x = 2\n")
+    assert R.kit_digest(tmp_path) != before
+    calls = []
+    monkeypatch.setattr(R, "locked", lambda a, env, folder: (_ for _ in ()).throw(R.Again()))
+    monkeypatch.setattr(R.os, "execv", lambda exe, args: calls.append(args) or 0)
+    monkeypatch.setattr(R.legkeys, "load_env", lambda release, env: {"DRILL_BENCH_ROOT": str(tmp_path), "DRILL_OWNER_DIR": "none"})
+    monkeypatch.setenv(R.REEXEC, "")
+    monkeypatch.delenv(R.REEXEC)
+    R.main(["--release", "x"])
+    assert calls and calls[0][-2:] == ["--release", "x"] and R.os.environ[R.REEXEC] == "1"

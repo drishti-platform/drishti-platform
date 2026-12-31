@@ -6,7 +6,7 @@
     DRILL_SITE_ENV=<...> python3 drill/rolling.py --release s15roll --plan     one tick by hand: the clones to the heads, the plan by key, gate0; no leg, no wave0
 
 One run: the clones of ITS OWN drill root go to the heads on origin; gate0; the legs without a green line for their key (drill/legkeys.py plan), the longest
-unproven first, a producer before its readers, ROLL_PARALLEL at a time (one by default); the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it.
+unproven first, a producer before its readers, ROLL_PARALLEL at a time (one by default); the evidence file (drill/evidence.py); a short status file. drill/rolling/README.md installs it. When the update moves the kit's own files, the run starts again on them (once).
 
 With ROLL_PARALLEL over 1, a leg starts only once each of its producers is green (in this run, or already for its key), never beside a leg parallel.sh
 keeps it apart from (APART), and the free-machine question, asked before each start, does not count the slots the run's own legs hold; a red libs or homes
@@ -33,6 +33,24 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+
+def kit_digest(here: Path = HERE) -> str:
+    """The kit's own Python files as one fingerprint: a run that moved its clone to a newer kit starts again on it (the loaded code is the old one)."""
+    import hashlib
+    h = hashlib.sha256()
+    for f in sorted(here.glob("*.py")):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+LOADED = kit_digest()
+#: set in the environment of the run that starts again on the newer kit, so it does so at most once
+REEXEC = "ROLL_REEXECED"
+
+
+class Again(Exception):
+    """The update moved this kit's own files: the run starts again on them (main execs itself once the lock is let go)."""
 sys.path.insert(0, str(HERE))
 import clean  # noqa: E402
 import clones_lock  # noqa: E402
@@ -310,6 +328,8 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
         return 0
     before = (folder / "heads.txt").read_text(encoding="utf-8") if (folder / "heads.txt").is_file() else ""
     heads = update(env)
+    if kit_digest() != LOADED and not os.environ.get(REEXEC):
+        raise Again()
     (folder / "heads.txt").write_text(heads, encoding="utf-8")
     if heads != before:
         drop_kept(env)
@@ -353,6 +373,8 @@ def plan_only(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> 
     then gate0. It does not wait for an idle machine, runs no leg and no wave0, and is not counted as a start. rc 1 when gate0 is red."""
     guard(env)
     heads = update(env)
+    if kit_digest() != LOADED and not os.environ.get(REEXEC):
+        raise Again()
     (folder / "heads.txt").write_text(heads, encoding="utf-8")
     legkeys.reset()
     env["DRILL_TOOLS_PRINT"] = "\n".join(legkeys.tools(env))
@@ -390,6 +412,14 @@ def main(argv: list[str]) -> int:
         return 0
     folder = Path(env["DRILL_BENCH_ROOT"]) / "rolling"
     folder.mkdir(parents=True, exist_ok=True)
+    try:
+        return locked(a, env, folder)
+    except Again:
+        os.environ[REEXEC] = "1"                 # the lock is let go here; the new code takes it again
+        os.execv(sys.executable, [sys.executable, "-B", str(Path(__file__).resolve()), *argv])
+
+
+def locked(a, env: dict, folder: Path) -> int:
     with (folder / "lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
