@@ -305,8 +305,8 @@ def d5(ctx: Ctx) -> list[Row]:
     fw = ctx.root / "drishti"
     jars = sorted((fw / "lib").glob("drishti-server*exec.jar"), key=lambda p: p.stat().st_mtime)
     head = (git(fw, "rev-parse", "HEAD") or "").strip()
-    why = jar_stamp.judge(jars[-1], head) if jars else f"no server jar in {fw / 'lib'}"
-    rows = [("server jar of the commit", not why, f"{jars[-1].name} is built from drishti {head[:12]}" if not why else why)]
+    why = jar_stamp.judge(jars[-1], head, fw) if jars else f"no server jar in {fw / 'lib'}"
+    rows = [("server jar of the commit", not why, f"{jars[-1].name} is built from drishti {head[:12]} (or an earlier commit that differs in CHANGELOG.md only)" if not why else why)]
     for name, ok, detail in framework_checks(ctx):
         if name == "settings catalogue":
             judged = not detail.startswith("NOT judged")
@@ -451,6 +451,18 @@ def d9(ctx: Ctx) -> list[Row]:
 
 
 # ------------------------------------------------------------------------------------------------ D10
+#: copies of other repositories' documents, scanned where they are written
+COPIES = "docs/products/"
+#: the line a tutorial keeps where a picture is still to be taken: *(screenshot ...)*
+SHOT = re.compile(r"(?i)\*\(\s*screenshot\b")
+
+
+def screenshot_places(repo: Path) -> list[str]:
+    """file:line of every screenshot placeholder of a tracked *.md (whenever it was written: it ships)."""
+    return [f"{f}:{n}" for f in (git(repo, "ls-files", "*.md") or "").splitlines() if not f.startswith(COPIES) and (repo / f).is_file()
+            for n, t in enumerate((repo / f).read_text(encoding="utf-8", errors="replace").splitlines(), 1) if SHOT.search(t)]
+
+
 def added_md_lines(repo: Path, since: str | None) -> list[tuple[str, int, str]]:
     """(file, line, text) of every line of a tracked *.md added since the tag (a repository's first release, or a tag it lacks: every line)."""
     if since and git(repo, "rev-parse", "-q", "--verify", f"{since}^{{commit}}"):
@@ -466,6 +478,10 @@ def added_md_lines(repo: Path, since: str | None) -> list[tuple[str, int, str]]:
         return out
     return [(f, n, t) for f in (git(repo, "ls-files", "*.md") or "").split() if (repo / f).is_file()
             for n, t in enumerate((repo / f).read_text(encoding="utf-8", errors="replace").splitlines(), 1)]
+
+
+def public_lines(repo: Path, since: str | None) -> list[tuple[str, int, str]]:
+    return [x for x in added_md_lines(repo, since) if not x[0].startswith(COPIES)]
 
 
 def d10(ctx: Ctx) -> list[Row]:
@@ -484,14 +500,16 @@ def d10(ctx: Ctx) -> list[Row]:
         rows.append(("process words", False, f"{type(e).__name__}: {e}"[:300]))
     prev = ctx.cfg["releases"].get(previous(ctx.cfg, ctx.release) or "", {})
     tags = {p["repo"]: prev.get(p["key"]) for p in pl.pinned(ctx.cfg, ctx.release)} | {pl.index_repo(ctx.cfg): previous(ctx.cfg, ctx.release)}
-    mine, codes, paths = personal(), [], []
+    mine, codes, paths, shots = personal(), [], [], []
     for repo, tag in sorted(tags.items()):
         c = clone(ctx, repo)
-        for f, n, text in added_md_lines(c, tag) if c else []:
+        shots += [f"{repo}/{x}" for x in screenshot_places(c)] if c else []
+        for f, n, text in public_lines(c, tag) if c else []:
             (codes.append(f"{repo}/{f}:{n} {PLAN.search(text).group(0)}") if PLAN.search(text) else None)
             (paths.append(f"{repo}/{f}:{n}") if mine.search(text) else None)
     rows.append(("no plan code", not codes, "no line of a public *.md added since the previous release holds a plan code" if not codes else few(codes)))
     rows.append(("no personal path", not paths, "no line of a public *.md added since the previous release holds a path of one machine" if not paths else few(paths)))
+    rows.append(("no screenshot placeholder", not shots, "no *.md holds a screenshot placeholder" if not shots else f"{len(shots)}: {few(shots)}"))
     rows += [(n, ok and not d.startswith("NOT judged"), d) for n, ok, d in framework_checks(ctx) if n != "settings catalogue"]      # docs mode judges, or fails
     rows.append(doors_tables(ctx))
     return rows

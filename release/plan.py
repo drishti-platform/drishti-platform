@@ -8,8 +8,8 @@ Checks, one table row per repository:
   list     every live repository of platform.yaml is listed exactly once, nothing else, each line has a full 40-character commit and at most five columns
   head     the branch head on origin is the listed commit (a moved branch stops the release)
   main     origin/main is an ancestor of the commit (publishing main is a fast-forward), or origin has no main yet: "new" (a first release)
-  cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops. In the index, platform.yaml
-           may differ only in the release row's date line, from `unreleased` to a day (drill/cut.py redate at publish)
+  cut      same as the cut list, or only documents (*.md *.pdf *.pptx *.png *.svg *.jpg) changed since it; anything else stops. In the index, docs/*.xlsx
+           (the Jira workbook) and tools/jira/ids.json count as documents too, and platform.yaml may differ only in the release row's date line, from `unreleased` to a day (drill/cut.py redate at publish)
   dates    with a cut table for the release (drill/cut-<release>.toml): `cut.py dates --final` on the clones, every dated line on the publish day
   tag      new / already on this commit (reported as already tagged) / ELSEWHERE (stops: a tag is never moved). The index tag may also sit on the
            release's own index commit, whose parent is the listed commit (a rerun after the index was tagged); its main and branch head may then be that commit
@@ -28,6 +28,8 @@ from .settings import ReleaseError
 from .versions import check_version
 
 DOC = re.compile(r"\.(md|pdf|pptx|png|svg|jpg)$")
+#: the index's Jira workbook and its permanent ids: written at every release, after the cut list too; documents, though not by their suffix
+INDEX_DOC = re.compile(r"^(docs/[^/]+\.xlsx|tools/jira/ids\.json)$")
 NO_VERSION = {"drishti-platform", "drishti-publication", "drishti-modules"}     # index, publication, catalogue: no version of their own
 
 
@@ -167,7 +169,7 @@ def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: 
     if k == e.sha:
         r.cut = "same"
     elif git(clone, "merge-base", "--is-ancestor", k, e.sha).returncode == 0:
-        non = [f for f in git(clone, "diff", "--name-only", k, e.sha).stdout.split() if not DOC.search(f)]
+        non = [f for f in git(clone, "diff", "--name-only", k, e.sha).stdout.split() if not DOC.search(f) and not (e.dir == "drishti-platform" and INDEX_DOC.search(f))]
         if non == ["platform.yaml"] and e.dir == "drishti-platform" and \
                 pl.publish_date_only(git(clone, "show", f"{k}:platform.yaml").stdout, git(clone, "show", f"{e.sha}:platform.yaml").stdout, release):
             non = []                         # the publish day of the release row, written by cut.py redate: the only change of platform.yaml since the cut

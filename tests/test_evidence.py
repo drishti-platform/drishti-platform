@@ -143,3 +143,16 @@ def test_the_store_is_read_by_the_key_each_leg_ran_on(tmp_path):
     assert "| app1 | kA | green | 0 | 60 | t1 | run r8 /elsewhere/apps |" in sec
     assert "| stores | kS | UNSTABLE (green earlier, red since) | 1 | 71 | t3 | this run |" in sec
     assert "| rupaka | kR | not in the store | - | - | - | - |" in sec
+
+
+def test_the_runs_doors_tables_are_kept_in_the_release_folder_and_old_ones_removed(tmp_path):
+    import evidence
+    logs, rel = tmp_path / "logs", tmp_path / "release"
+    for f in ("spine/proof-legs/doors/doors-a.json", "upgrade/upgrade-proof/doors-upgrade.json"):
+        (logs / f).parent.mkdir(parents=True, exist_ok=True)
+        (logs / f).write_text("{}")
+    (rel / "evidence" / "drill").mkdir(parents=True)
+    (rel / "evidence" / "drill" / "doors-stale.json").write_text("{}")
+    names = evidence.keep_doors(logs, rel)
+    assert len(names) == 2 and sorted(p.name for p in (rel / "evidence" / "drill").iterdir()) == sorted(names)
+    assert evidence.keep_doors(tmp_path / "none", rel) == [] and len(list((rel / "evidence" / "drill").iterdir())) == 2
