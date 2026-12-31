@@ -237,7 +237,29 @@ def step_entries(run: Run, root: Path, entries: list[dict], changed: list[str], 
             run.add(f"{label} {e['name']}", "ok" if ok else "FAILED", time.time() - t, detail)
             continue
         rc, out = run_line(root, line)
-        run.add(f"{label} {e['name']}", "ok" if rc == 0 else "FAILED", time.time() - t, "" if rc == 0 else "\n" + "\n".join(out.splitlines()[-25:]))
+        errors = collect_errors(out) if rc else []                 # a pytest entry that could not collect: each file with its own reason (the summary cuts them short)
+        detail = "\n".join([*errors, *out.strip().splitlines()[-1:]]) if errors else "\n".join(out.splitlines()[-25:])
+        run.add(f"{label} {e['name']}", "ok" if rc == 0 else "FAILED", time.time() - t, "" if rc == 0 else "\n" + detail)
+
+
+def collect_groups(root: Path, tests: list[str]) -> dict[str, list[str]]:
+    """The changed test files by test tree: the top-most folder above each that holds a conftest.py ('' for none)."""
+    out: dict[str, list[str]] = {}
+    for p in tests:
+        parts = Path(p).parts[:-1]
+        top = next((str(Path(*parts[:i])) for i in range(1, len(parts) + 1) if (root / Path(*parts[:i]) / "conftest.py").is_file()), "")
+        out.setdefault(top, []).append(p)
+    return out
+
+
+def collect_errors(out: str) -> list[str]:
+    """One line per file pytest could not collect: ``ERROR <file>: <the last line of its error>``."""
+    lines = []
+    for block in re.split(r"(?m)^_+ ERROR collecting ", out)[1:]:
+        name = block.split(" ", 1)[0].strip("_ \n")
+        why = [x[1:].strip() for x in block.splitlines() if x.startswith("E ")]
+        lines.append(f"ERROR {name}: {why[-1] if why else 'no reason printed'}"[:400])
+    return lines
 
 
 def step_changed(run: Run, root: Path, changed: list[str]) -> None:
@@ -261,9 +283,12 @@ def step_changed(run: Run, root: Path, changed: list[str]) -> None:
     if tests:
         t = time.time()
         pytest_py = os.environ.get("DRISHTI_PYTHON") or sys.executable
-        r = subprocess.run([pytest_py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *tests], cwd=root, capture_output=True, text=True)
-        run.add(f"pytest --collect-only of {len(tests)} changed test file(s)", "ok" if r.returncode in (0, 5) else "FAILED", time.time() - t,
-                "" if r.returncode in (0, 5) else "\n".join((r.stdout + r.stderr).strip().splitlines()[-20:]))
+        bad = []
+        for files in collect_groups(root, tests).values():       # one process per test tree, as their own runs collect them: two trees' conftest modules never meet
+            r = subprocess.run([pytest_py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *files], cwd=root, capture_output=True, text=True)
+            if r.returncode not in (0, 5):
+                bad += collect_errors(r.stdout + r.stderr) or ["\n".join((r.stdout + r.stderr).strip().splitlines()[-20:])]
+        run.add(f"pytest --collect-only of {len(tests)} changed test file(s)", "FAILED" if bad else "ok", time.time() - t, "\n".join(bad))
     js = [p for p in changed if p.endswith((".js", ".mjs", ".cjs")) and "vendor/" not in p and "/dist/" not in p]
     if js:
         t = time.time()

@@ -32,5 +32,7 @@ merge:
     heavy: quick
 batch: []
 exempt:
+  - path: release/lane_env.py
+    reason: its --check reports what a checkout's test environment lacks; it generates no file
   - path: guards/*.py
     reason: the guards hold the pattern "--check" in their own text; none of them generates a file

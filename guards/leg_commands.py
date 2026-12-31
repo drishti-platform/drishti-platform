@@ -56,7 +56,7 @@ def leg_calls(text: str) -> list[tuple[int, str, str | None]]:
             continue
         for m in CALL.finditer(line):
             g, c = m.group(2), m.group(3)
-            if re.search(r"[$/.<]", g):
+            if re.search(r"[$/.<]", g) or line[m.end(2):m.end(2) + 1] == "=":     # a shell assignment after the call (S=(... drishti.py --settings X); C=(...)) names no group
                 continue
             out.append((n, g, c if c and not re.search(r"[$/.<]", c) else None))
     return out

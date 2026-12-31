@@ -34,6 +34,12 @@ that folder first on `PYTHONPATH`. The installed-version rows read through it. A
 with `-I`/`-S`, does not see it. Commit subjects with a process word that are already on origin are acknowledged in
 `drill/process-words-ack.tsv` (repository, commit, word, reason).
 
+`drill/rolling.py` runs gate0 with `--rolling`: the quiet-machine rows (heavy slot, ticket, other JVMs) are reported, not judged, since the
+rolling run waits on the load before each leg; the upgrade proof's stack snapshot is judged only with `--with-upgrade`. In every mode the
+BOMs that leg libs builds (Lake, API, Math, engines, Risk, AI) are left to the framework leg's own check, and a commit-tier check that fails only
+for the server jar or a packed module is not judged until the jar gate. The rolling root's release settings are `<bench>/release.ini`
+(`release/release.example.ini` filled: its own clones, its scratch, a third-party Maven seed).
+
 A check that needs the server jar is judged after the framework leg (the jar gate). Of the numbers that are no product version, only
 those of `contract-literals.tsv` are judged.
 
