@@ -46,6 +46,9 @@ MARKERS = re.compile(r"pytest\.mark\.skip|pytest\.skip\(|pytest\.importorskip\(|
 #: the house line of the browser tests: the drill's Chromium row covers it, so it is no skip that needs a row
 HOUSE_SKIP = re.compile(r"""^\s*(?:\w+\s*=\s*)?pytest\.importorskip\(["']playwright[\w.]*["'](?:,\s*reason=(["'])(?:(?!\1).)*\1)?\)\s*(?:#.*)?$""")
 NO_JAR = "and there is none"          # drill/resolved.py's words for a missing server jar; its other refusals are findings
+#: what only a leg makes, in the words of the tools that ask for it: the server jar (resolved.py), an application's packed module (Banking's tools/itlake.py).
+#: A check that fails for these alone is judged after the framework leg (the jar gate), in a drill as in a rolling run
+LEG_MADE = (NO_JAR, "pack and install first")
 TEST_FILE = re.compile(r"(^|/)(tests?|it)/|(^|/)test_[^/]+\.py$|(Test|IT|Tests)\.java$|\.(test|spec)\.m?js$")
 
 
@@ -297,16 +300,21 @@ def literals(c) -> list[tuple[str, bool, str]]:
 
 
 def jarless(out: str) -> int:
-    """The number of failed entries of a `quick.py commit` output when EVERY one failed for the missing server jar alone, else 0."""
+    """The number of failed entries of a `quick.py commit` output when EVERY one failed for something only a leg makes (LEG_MADE: the server jar, a packed
+    module) alone, else 0."""
     blocks = re.split(r"(?m)^(?=quick: )", out)
     failed = [b for b in blocks if b.startswith("quick: FAILED  ")]
-    return len(failed) if failed and all(NO_JAR in b for b in failed) else 0
+
+    def made(b: str) -> bool:
+        errors = [x for x in b.splitlines() if x.startswith("ERROR ")]      # a collection block: every file's own reason must be one
+        return all(any(m in x for m in LEG_MADE) for x in errors) if errors else any(m in b for m in LEG_MADE)
+    return len(failed) if failed and all(made(b) for b in failed) else 0
 
 
 def collection_jarless(out: str) -> bool:
-    """A pytest run whose only trouble is collection errors, each one for the missing server jar."""
+    """A pytest run whose only trouble is collection errors, each one for something only a leg makes (LEG_MADE)."""
     errors = re.split(r"(?m)^_+ ERROR collecting ", out)[1:]
-    return bool(errors) and all(NO_JAR in e for e in errors) and not re.search(r"\b\d+ failed\b", out)
+    return bool(errors) and all(any(m in e for m in LEG_MADE) for e in errors) and not re.search(r"\b\d+ failed\b", out)
 
 
 def commit_tier(c) -> list[tuple[str, bool, str]]:
@@ -332,7 +340,7 @@ def commit_tier(c) -> list[tuple[str, bool, str]]:
         if rc and (n := jarless(out)):
             rc = 0
             c.unjudged += [name_of(repo)] * n
-            notes.append(f"{n} generator(s) NOT judged here: they ask a server jar")
+            notes.append(f"{n} check(s) NOT judged here: they ask the server jar or a packed module, which the legs make")
         if rc == 0 and name_of(repo) != "drishti":        # commit runs it for changed paths only; the legs run it whole
             for e in quick.load_gates(repo).get("commit") or []:
                 if e["name"] != "static-tests":
@@ -346,7 +354,7 @@ def commit_tier(c) -> list[tuple[str, bool, str]]:
                 if rc and collection_jarless(out):
                     rc = 0
                     c.unjudged.append(name_of(repo))
-                    notes.append("static tests NOT judged here: their collection asks a server jar")
+                    notes.append("static tests NOT judged here: their collection asks the server jar or a packed module")
         detail = "; ".join(["green", *([f"{left} check(s) left to a later tier"] if left else []), *notes])
         return (f"commit tier {name_of(repo)}", rc == 0, detail if rc == 0 else why)
 
@@ -374,12 +382,37 @@ def site_lint(c) -> list[tuple[str, bool, str]]:
     return rows
 
 
+#: the quiet-machine rows: a drill waits for them; a rolling run waits on the load before each leg instead (drill/rolling.py, ROLL_MAX_LOAD)
+QUIET = ("no heavy slot held", "no ticket queued", "no foreign JVM")
+
+
 def machine(c) -> list[tuple[str, bool, str]]:
-    """drill/preflight.py whole, and always the quiet-machine rows (no heavy slot, no ticket, no lane JVM)."""
+    """drill/preflight.py whole, and always the quiet-machine rows (no heavy slot, no ticket, no lane JVM). In a rolling run (--rolling) those rows are
+    reported, not judged: other work on the machine is the reason a rolling run gives way, not a fault of the kit."""
     got = preflight.rows(c.release, start=c.start, run=c.run, environ=c.environ)
     if not c.start:
         got += preflight.judged("quiet machine", preflight.quiet_rows, c.env, c.root)
+    if getattr(c, "rolling", False):
+        got = [(n, True, d if ok else f"NOT judged in a rolling run (it waits on the load before each leg): {d}") if n in QUIET else (n, ok, d) for n, ok, d in got]
     return got
+
+
+#: the products whose Maven parts leg libs builds into the drill's repository: before it, their BOMs are not there yet (the framework leg checks them itself)
+LIBS_GROUPS = ("lake", "api", "math", "engines", "risk", "ai")
+LIBS_BOM = re.compile(r"the BOM com\.ash\.drishtiplatform\.(?:" + "|".join(LIBS_GROUPS) + r")(?:\.[\w.]+)?:")
+
+
+def readiness(rc: int, out: str) -> tuple[bool, str]:
+    """The framework's readiness check, less the BOMs that leg libs makes (gate0 runs before it, in a drill as in a rolling run)."""
+    problems = [x.split("pre-check failed: ", 1)[1] for x in out.splitlines() if "pre-check failed: " in x]
+    later = [p for p in problems if LIBS_BOM.search(p)]
+    left = [p for p in problems if p not in later]
+    if rc == 0:
+        return True, "ok"
+    if problems and not left:
+        boms = sorted({m.group(0).split("drishtiplatform.")[1].rstrip(":") for m in map(LIBS_BOM.search, later)})
+        return True, f"ok; NOT judged here: {', '.join(boms)} (leg libs builds them; the framework leg checks its BOMs itself)"
+    return False, "; ".join(left)[:600] or tail(out)
 
 
 def framework_pre(c) -> list[tuple[str, bool, str]]:
@@ -393,6 +426,9 @@ def framework_pre(c) -> list[tuple[str, bool, str]]:
                             ("framework parts fit their windows", ["bash", "tools/drill.sh", "--plan"], ""),
                             ("pinned Lake wheel", [py, "tools/lake/lakewheel.py"], "(ok)")):
         rc, out = run(cmd, cwd=fw, env=env)
+        if name.startswith("framework readiness"):
+            rows.append((name, *readiness(rc, out)))
+            continue
         ok = rc == 0 and must in out
         rows.append((name, ok, "ok" if ok else tail(out)))
     browsers = Path(env.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
@@ -409,7 +445,10 @@ def chain_dry(c) -> list[tuple[str, bool, str]]:
 def side_legs(c) -> list[tuple[str, bool, str]]:
     """What the clean room and the upgrade proof need, by their own check (drill/room.py)."""
     import room
-    return room.check(c.env)
+    rows = room.check(c.env)
+    if getattr(c, "rolling", False) and not getattr(c, "with_upgrade", False):
+        rows = [(n, True, "not needed: a rolling run takes leg upgrade only with --with-upgrade") if n == "stack snapshot of the upgrade proof" else (n, ok, d) for n, ok, d in rows]
+    return rows
 
 
 def cut_list(c) -> list[tuple[str, bool, str]]:
@@ -711,6 +750,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--heads")
     p.add_argument("--since")
     p.add_argument("--start", action="store_true")
+    p.add_argument("--rolling", action="store_true", help="a rolling run (drill/rolling.py): the quiet-machine rows are reported, not judged; no stack snapshot unless --with-upgrade")
+    p.add_argument("--with-upgrade", action="store_true", help="with --rolling: leg upgrade runs, so its stack snapshot is judged")
     p.add_argument("--only", default="")
     p.add_argument("--write-site")
     p.add_argument("--bench-root", default=os.environ.get("DRILL_BENCH_ROOT"))

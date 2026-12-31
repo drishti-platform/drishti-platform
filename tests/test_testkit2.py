@@ -88,6 +88,7 @@ def test_leg_calls_finds_the_group_and_command_and_skips_variables_paths_and_com
     text = ('python3 tools/drishti.py module verify "$d" --jar x\n# python3 tools/drishti.py nothing here\n'
             'python3 tools/drishti.py --settings s.ini build sdk --framework\npython3 tools/drishti.py doctor --server\npython3 drishti.py $CMD x\n')
     assert [(g, c) for _, g, c in leg_commands.leg_calls(text)] == [("module", "verify"), ("build", "sdk"), ("doctor", None)]
+    assert leg_commands.leg_calls('S=(tools/drishti.py --settings "$P/a.ini,$P/b.ini"); C=(--cluster x)\n') == []        # an assignment after the call is no group
 
 
 def test_leg_commands_pass_and_fail_against_a_command_tree(tmp_path):
@@ -299,3 +300,16 @@ def test_quick_commit_runs_every_guard_listed_and_refuses_an_unknown_one(tmp_pat
     r = run(ROOT / "quick.py", "commit", "--repo", repo, "--parent", tmp_path)
     assert r.returncode == 1 and "FAILED  commit g1" in r.stdout and "new_gen.py: accepts --check" in r.stdout
     assert "ok      commit g2" in r.stdout and "FAILED  commit g3" in r.stdout and "unknown guard" in r.stdout
+
+
+def test_changed_tests_are_collected_per_test_tree_and_each_error_keeps_its_own_reason(tmp_path):
+    import quick
+    for f in ("tools/conftest.py", "tools/lake/test_a.py", "console/tests/conftest.py", "console/tests/test_b.py", "loose/test_c.py"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("")
+    assert quick.collect_groups(tmp_path, ["tools/lake/test_a.py", "console/tests/test_b.py", "loose/test_c.py"]) == {
+        "tools": ["tools/lake/test_a.py"], "console/tests": ["console/tests/test_b.py"], "": ["loose/test_c.py"]}
+    out = ("____ ERROR collecting tools/lake/test_a.py ____\nE   javacmd.JarError: x\nE   resolved.Unbuilt: the kernel jar, and there is none: y\n"
+           "__ ERROR collecting console/tests/test_b.py __\nimport line\n=== short test summary info ===\nERROR tools/lake/test_a.py - resolved.Unbuilt: the tools...\n")
+    assert quick.collect_errors(out) == ["ERROR tools/lake/test_a.py: resolved.Unbuilt: the kernel jar, and there is none: y",
+                                         "ERROR console/tests/test_b.py: no reason printed"]

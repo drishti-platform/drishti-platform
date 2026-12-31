@@ -233,3 +233,40 @@ def test_a_lanes_repository_goes_only_when_every_repository_has_merged_it(tmp_pa
     (bench / "other-m2").mkdir()
     assert hooks.lane_done(bench / "other-m2", clones) == 1          # no branch shows it merged
     assert hooks.lane_done(bench / "s15-lane-m2", clones) == 0 and not (bench / "s15-lane-m2").exists()
+
+
+def test_a_packed_module_the_legs_make_is_waived_like_the_jar_and_nothing_else():
+    packed = "quick: FAILED  pytest --collect-only of 2 changed test file(s) (1s): \nitlake: /x/modules hold no banking package: pack and install first (tools/app.py pack)\n"
+    jar = "quick: FAILED  generator a (0.1s): \nresolved.Unbuilt: the kernel jar, and there is none: x\n"
+    assert gate0.jarless(packed + jar + "quick: FAILED: a, b in 2s\n") == 2
+    assert gate0.jarless(packed + "quick: FAILED  generator c (0.1s): \n1 file is stale\n") == 0
+    assert gate0.collection_jarless("____ ERROR collecting tests/test_a.py ____\nE SystemExit: itlake: ... pack and install first\n1 error")
+
+
+def test_the_framework_readiness_leaves_the_boms_of_leg_libs_to_the_framework_leg():
+    lake = "drill: pre-check failed: the BOM com.ash.drishtiplatform.lake:lake-bom:0.11.3 is not in the Maven repository /m2 (lake-bom-0.11.3.pom missing)\n"
+    tools = "drill: pre-check failed: the BOM com.ash.drishtiplatform.tools:tools-bom:1.3.1 is not in the Maven repository /m2\n"
+    ok, why = gate0.readiness(1, lake)
+    assert ok and "NOT judged here: lake" in why and "leg libs" in why
+    ok, why = gate0.readiness(1, lake + tools)                                  # Tools comes from wave0: still judged
+    assert not ok and "tools-bom" in why and "lake-bom" not in why
+    assert not gate0.readiness(1, "drill: pre-check failed: pyarrow is missing\n")[0] and gate0.readiness(0, "") == (True, "ok")
+
+
+def test_a_rolling_run_reports_the_quiet_machine_and_needs_no_stack_snapshot_without_the_upgrade(monkeypatch, tmp_path):
+    import preflight
+    import room
+    busy = [("no heavy slot held", False, "1: heavy-1"), ("no ticket queued", True, "none"), ("no foreign JVM", False, "2: pid 9"), ("disk", False, "full")]
+    monkeypatch.setattr(preflight, "rows", lambda *a, **k: busy[:])
+    monkeypatch.setattr(preflight, "judged", lambda *a, **k: [])
+    drill = {n: ok for n, ok, _ in gate0.machine(ctx(tmp_path, release="s15", start=False, run=None, environ={}, env={}, rolling=False))}
+    assert not drill["no heavy slot held"] and not drill["no foreign JVM"]
+    got = {n: (ok, d) for n, ok, d in gate0.machine(ctx(tmp_path, release="s15roll", start=False, run=None, environ={}, env={}, rolling=True))}
+    assert got["no heavy slot held"][0] and got["no foreign JVM"][0] and "NOT judged in a rolling run" in got["no foreign JVM"][1] and not got["disk"][0]
+    snap = [("release settings", True, "x"), ("stack snapshot of the upgrade proof", False, "none")]
+    monkeypatch.setattr(room, "check", lambda env: snap[:])
+    fn = gate0.side_legs
+    assert not dict((n, ok) for n, ok, _ in fn(ctx(tmp_path, env={}, rolling=False)))["stack snapshot of the upgrade proof"]
+    assert dict((n, ok) for n, ok, _ in fn(ctx(tmp_path, env={}, rolling=True)))["stack snapshot of the upgrade proof"]
+    assert not dict((n, ok) for n, ok, _ in fn(ctx(tmp_path, env={}, rolling=True, with_upgrade=True)))["stack snapshot of the upgrade proof"]
+    assert '"--rolling"' in (ROOT / "drill" / "rolling.py").read_text()

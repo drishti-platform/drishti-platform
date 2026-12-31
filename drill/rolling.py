@@ -259,7 +259,7 @@ def proof(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> int:
         wave0(env, raw, release, folder / "heads.txt")
         legkeys.reset()
         stale = legkeys.plan(list(legs), env)
-    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt")], env=raw, capture_output=True, text=True, timeout=1800)
+    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt"), "--rolling", *(["--with-upgrade"] if "upgrade" in legs else [])], env=raw, capture_output=True, text=True, timeout=1800)
     (folder / "gate0.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
     if r.returncode:
         red = [x for x in r.stdout.splitlines() if x.startswith("gate0: FAIL")]
@@ -302,7 +302,7 @@ def plan_only(release: str, env: dict, raw: dict, folder: Path, legs: tuple) -> 
         if "wave0" not in str(e):
             raise Stop(f"no plan: {e}") from e
         todo, first = [], "wave0 first (Tools or Rachana moved), then the plan by key"
-    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt")], env=raw, capture_output=True, text=True, timeout=1800)
+    r = subprocess.run([env["DRISHTI_PYTHON"], str(HERE / "gate0.py"), "--release", release, "--heads", str(folder / "heads.txt"), "--rolling", *(["--with-upgrade"] if "upgrade" in legs else [])], env=raw, capture_output=True, text=True, timeout=1800)
     (folder / "gate0.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
     red = [x for x in r.stdout.splitlines() if x.startswith("gate0: FAIL")]
     status(folder, f"plan only (no leg run): gate0 {'RED, ' + str(len(red)) + ' line(s)' if r.returncode else 'green'}",
