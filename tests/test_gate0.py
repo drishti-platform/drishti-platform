@@ -241,6 +241,8 @@ def test_a_packed_module_the_legs_make_is_waived_like_the_jar_and_nothing_else()
     assert gate0.jarless(packed + jar + "quick: FAILED: a, b in 2s\n") == 2
     assert gate0.jarless(packed + "quick: FAILED  generator c (0.1s): \n1 file is stale\n") == 0
     assert gate0.collection_jarless("____ ERROR collecting tests/test_a.py ____\nE SystemExit: itlake: ... pack and install first\n1 error")
+    stale = "quick: FAILED  pytest --collect-only of 219 changed test file(s) (2.4s): ! _pytest.outcomes.Exit: the modules are not current:\n"
+    assert gate0.jarless(stale) == 1                                         # stale module packages: the framework leg packs them again
 
 
 def test_the_framework_readiness_leaves_the_boms_of_leg_libs_to_the_framework_leg():

@@ -162,12 +162,16 @@ def test_docs_checks_judge_each_check_and_leave_jar_checks_to_the_jar_gate(tmp_p
                "drishti-console/tests/test_docs_gates.py": 'CAPS = {"guides": 24, "tutorials": 24}\ndef test_a():\n    pass\n'})
     c = ctx(tmp_path, env={"DRISHTI_PYTHON": sys.executable})
     rows = {n: (ok, d) for n, ok, d in prechecks.docs_checks(c)}
-    assert rows["settings catalogue"] == (True, "NOT judged here: it needs the server jar (the jar gate judges it)") and c.unjudged == ["drishti"]
+    assert rows["settings catalogue"][0] and rows["settings catalogue"][1].startswith("NOT judged here") and c.unjudged == ["drishti"]
     assert rows["bring your data pages"] == (False, "3 pages stale") and rows["documentation corpus"][0] and rows["documentation caps"][0]
     assert rows["tutorial cap"] == (True, "24")
     write(fw, {"drishti-console/tests/test_docs_gates.py": 'CAPS = {"tutorials": 25}\ndef test_a():\n    pass\n'})
     rows = {n: (ok, d) for n, ok, d in prechecks.docs_checks(ctx(tmp_path, env={"DRISHTI_PYTHON": sys.executable}))}
     assert not rows["tutorial cap"][0] and "owner's word" in rows["tutorial cap"][1]
+    write(fw, {"tools/docs/byd.py": f"import sys; print('Exit: {prechecks.STALE_MODULES}: modules/x changed since x-1.dmod was built'); sys.exit(1)\n"})
+    c = ctx(tmp_path, env={"DRISHTI_PYTHON": sys.executable})
+    rows = {n: (ok, d) for n, ok, d in prechecks.docs_checks(c)}
+    assert rows["bring your data pages"][0] and "module packages" in rows["bring your data pages"][1]      # stale packages: the framework leg packs them
 
 
 def test_a_repository_without_main_is_new_and_an_unfetched_main_is_a_finding(tmp_path):

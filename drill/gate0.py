@@ -48,7 +48,7 @@ HOUSE_SKIP = re.compile(r"""^\s*(?:\w+\s*=\s*)?pytest\.importorskip\(["']playwri
 NO_JAR = "and there is none"          # drill/resolved.py's words for a missing server jar; its other refusals are findings
 #: what only a leg makes, in the words of the tools that ask for it: the server jar (resolved.py), an application's packed module (Banking's tools/itlake.py).
 #: A check that fails for these alone is judged after the framework leg (the jar gate), in a drill as in a rolling run
-LEG_MADE = (NO_JAR, "pack and install first")
+LEG_MADE = (NO_JAR, "pack and install first", "the modules are not current")     # the last: module packages older than their folders (the framework leg packs them)
 TEST_FILE = re.compile(r"(^|/)(tests?|it)/|(^|/)test_[^/]+\.py$|(Test|IT|Tests)\.java$|\.(test|spec)\.m?js$")
 
 
