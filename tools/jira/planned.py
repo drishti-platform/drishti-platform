@@ -8,18 +8,18 @@ ENT|Story|Access rules for market risk evaluated in one place|Node limits applie
 OPS|Bug|A lake whose format differs from its tables answers empty|Health, doctor and start-up should say it loudly|Later
 OPS|Story|Data quality checks that warn or hold a load|Quality engine; a bad load never reaches the figures|S14
 ALERT|Story|One lifecycle for every data issue|Open, owned, resolved; chips on the affected figures|S14
-AI|Story|Verified questions|Trusted answers for Ask|S15
-EXPL|Story|Explain expected shortfall per measure|ES card actions of its own|S15
-EL-SHELL|Story|Stable contract for host applications|Data, events, theme, identity, actions and storage|S14 or later
-EL-DOC|Story|Review of Elements against leading libraries|Licence, install path, upgrade promise, security reports|S14
+AI|Story|Verified questions|Trusted answers for Ask|Later
+EXPL|Story|Explain expected shortfall per measure|ES card actions of its own|Later
+EL-SHELL|Story|Stable contract for host applications|Data, events, theme, identity, actions and storage|Later
+EL-DOC|Story|Review of Elements against leading libraries|Licence, install path, upgrade promise, security reports|Later
 EL-DOC|Story|Accessibility report with every Elements release||S14
-RA-STUD|Story|Plain-words difference between two Sutras|For reviews and AI edits|S14 or later
-RA-STUD|Story|Impact check when a column is renamed|List every Sutra that breaks and offer the fix|S14 or later
-EL-CHART|Story|Notes on a figure or chart point|Author and date, carried into exports|S14 or later
-EL-GRID|Story|Compare view of two dates or two books|Changes highlighted in a grid or chart|S15
-OPS|Story|Reconcile two sources with tolerances|Keyed compare; breaks become issues|S15
-EXPL|Story|Explain the difference between two results|As-of compare and causes|S15
-DELTA|Story|Safe concurrent Delta writes on S3|Steps E1 to E6: no lost or half-visible commit|S15
+RA-STUD|Story|Plain-words difference between two Sutras|For reviews and AI edits|Later
+RA-STUD|Story|Impact check when a column is renamed|List every Sutra that breaks and offer the fix|Later
+EL-CHART|Story|Notes on a figure or chart point|Author and date, carried into exports|Later
+EL-GRID|Story|Compare view of two dates or two books|Changes highlighted in a grid or chart|Later
+OPS|Story|Reconcile two sources with tolerances|Keyed compare; breaks become issues|Later
+EXPL|Story|Explain the difference between two results|As-of compare and causes|Later
+DELTA|Story|Safe concurrent Delta writes on S3|Steps E1 to E6: no lost or half-visible commit|Later
 NET|Story|Risk measures on their own servers|VaR, FRTB and stress placed on different nodes behind one console|S16
 NET|Task|Three-node disjoint placement proof|VaR, FRTB and genomics each on one node, with failover|S17
 MODEL|Story|One searchable data catalogue with tags|Tags can later drive masks|Later
@@ -77,3 +77,5 @@ CALC|Story|Python engines read hot data in place|One route to a hot date's file;
 RU-REP|Bug|A report card can stay empty after Reset|The answer of a superseded run is painted over the newer one (DRS-9083); reload or Retry|S14
 VAR|Bug|First answer of a one-million-position VaR date can take more than 15 seconds|On a loaded machine; the figure is the same|Later
 THEME|Story|Hindi language labels for Elements|Machine-prepared sample; further work is paused|Paused'''
+# planned features since delivered: summary -> release. They keep the id they had as planned work.
+DELIVERED={'Access rules for market risk evaluated in one place': 's14', 'Data quality checks that warn or hold a load': 's14', 'One lifecycle for every data issue': 's14', 'Accessibility report with every Elements release': 's14', 'Drishti Events server, first version': 's15', 'Elements maths libraries (preview)': 's14', 'Elements docs site with versioned documents': 's14', 'Sign and verify commands for Elements zips': 's14', 'Typed framework kits for every Elements custom element': 's14', 'Header components and host menu items in the framework kits': 's14', 'New value inputs': 's14', "Elements 5.0.0: the grid's own option names": 's14', 'Elements proof on Chromium and Firefox': 's14', 'One shared columnar reader for Python engines': 's14', 'Python engines read hot data in place': 's14', 'A report card can stay empty after Reset': 's14'}
