@@ -45,7 +45,8 @@ FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain 
 REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
-_LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")}}
+_LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")},
+         "drishti-events": ("java/pom.xml", "java/mvnw", "java/.mvn", "java/events-client")}   # the Events client: the server compiles against it
 # the framework's own tests read the Rupaka checkout beside it: its console part, its controllers and its pages' tests
 _FW = {**_LIBS, "drishti": ALL, "drishti-rupaka": ("console-plugin", "modules")}
 #: leg -> repository -> the paths the leg reads there ("" = all of it). A repository that is not named is not read. wave0 (drill/wave0.py) is the producer of Tools and Rachana
@@ -59,14 +60,14 @@ READS = {
     "rupaka": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
     "on": {**_FW, "drishti-rupaka": ALL},
     "app1": {**_FW, "drishti-rupaka": ALL, "drishti-banking": ALL},
-    "events": {"drishti-events": ALL},                                    # the events server alone: it builds on no library of ours
+    "events": {"drishti-events": ALL},                                    # the whole events repository: it builds on no library of ours
     "modules": {**_FW, "drishti-modules": ALL},                            # the catalogue against the framework of the release (the proof home)
     "containment": _FW,                                                    # the suite is in Elements, the sandbox behind the framework's server
 }
 
 #: the side legs (run_id.SIDE_LEGS): the clean room builds every repository from the zips; the upgrade proof reads that build (its upstream) and no tree of its own
 SIDE_READS = {
-    "cleanroom": {**_LIBS, **{r: ALL for r in ("drishti", "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample", "drishti-platform")}},
+    "cleanroom": {**_LIBS, **{r: ALL for r in ("drishti", "drishti-rupaka", "drishti-banking", "drishti-genomics", "drishti-modules", "drishti-genui-sample", "drishti-platform", "drishti-events")}},
     "upgrade": {},
 }
 

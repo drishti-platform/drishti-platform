@@ -359,7 +359,7 @@ def test_the_real_platform_builds_engine_and_risk_between_lake_and_drishti(tmp_p
             d.mkdir(parents=True, exist_ok=True)
             (d / "mvnw").write_text("")
             (d / "mvnw.cmd").write_text("")
-    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "math", "engine", "api", "ai", "engines", "risk", "drishti", "events", "genui"]
+    assert list(cfg["repos"]) == ["tools", "rachana", "lake", "elements", "math", "engine", "api", "ai", "engines", "risk", "events", "drishti", "genui"]
     names = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i9a", False)))]
     assert names == ["tools", "rachana", "lake", "engine", "risk", "drishti"]
     old = [n for n, _, _ in build_all.plan(cfg, tmp_path, True, None, list(pl.refs_for(cfg, "i7n", False)))]

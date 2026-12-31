@@ -808,3 +808,18 @@ def test_a_release_row_older_than_a_products_first_release_names_no_ref_for_it()
     assert pl.later_than(cfg, "s14") == {"drishti-events"}                              # since: s15 has no row yet
     assert pl.later_than(cfg, "i10a") == {"drishti-math", "drishti-events"}             # since: i10 is i10a ... i10b.2; math came in i11
     assert "drishti-events" not in {p["repo"] for p in pl.pinned(cfg, "s14")}           # and the newest row is still complete
+
+
+def test_the_events_client_is_installed_before_the_framework_in_every_build_order():
+    import platform_lib as pl
+    import stages
+    cfg = pl.load(ROOT / "platform.yaml")
+    names = list(cfg["repos"])
+    assert names.index("events") < names.index("drishti")                                  # build_all.py, the clean room, a customer's build
+    pom = (ROOT / "pom.xml").read_text(encoding="utf-8")
+    assert pom.index("<id>7-events</id>") < pom.index("<id>8-drishti</id>")
+    libs = (ROOT / "drill" / "legs" / "libs.sh").read_text(encoding="utf-8")
+    assert 'LIBS="drishti-events ' in libs and "-pl events-client -am" in libs
+    for leg in ("libs", "framework"):
+        assert "java/events-client" in stages.READS[leg]["drishti-events"], leg
+    assert stages.SIDE_READS["cleanroom"]["drishti-events"] == stages.ALL
