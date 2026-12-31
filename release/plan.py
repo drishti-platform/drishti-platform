@@ -207,7 +207,7 @@ def check_entry(clone: Path, e: Entry, cut: str | None, tag: str | None, fetch: 
     return r
 
 
-def plan(sources: Path, shas_text: str, release: str, cut_text: str | None = None, fetch: bool = True) -> tuple[list[Row], list[str]]:
+def plan(sources: Path, shas_text: str, release: str, cut_text: str | None = None, fetch: bool = True, rehearsal: bool = False) -> tuple[list[Row], list[str]]:
     entries = parse_list(shas_text, "shas")
     cuts = {e.dir: e.sha for e in parse_list(cut_text, "cut")} if cut_text else {}
     ix = next((e for e in entries if e.dir == "drishti-platform"), None)
@@ -228,14 +228,26 @@ def plan(sources: Path, shas_text: str, release: str, cut_text: str | None = Non
         rows.append(check_entry(clone, e, cuts.get(e.dir), tags.get(e.repo) or tags.get(e.dir), fetch, release))
     for r in rows:
         problems += r.problems
-    return rows, problems + dates_problems(sources, release)
+    return rows, problems + dates_problems(sources, release, rehearsal)
 
 
-def dates_problems(sources: Path, release: str) -> list[str]:
-    """`cut.py dates --final` when the release has a cut table: no dated line may still say `unreleased`, and all hold one day (the release page prints it)."""
+def dates_problems(sources: Path, release: str, rehearsal: bool = False) -> list[str]:
+    """`cut.py dates --final` when the release has a cut table: no dated line may still say `unreleased`, and all hold one day (the release page prints it).
+    A rehearsal (before the publish day, whose redate has not happened yet) proves the same on scratch copies instead: `cut.py rehearse` dates them
+    with today and runs `dates --final` and the documents rows there; the sources are never written."""
     table = Path(__file__).resolve().parents[1] / "drill" / f"cut-{release}.toml"
     if not table.is_file():
         return []
+    if rehearsal:
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory(prefix=f"rehearse-dates-{release}-") as tmp:
+            r = subprocess.run([sys.executable, str(table.parent / "cut.py"), "rehearse", "--table", str(table), "--parent", str(sources),
+                                "--date", time.strftime("%F"), "--out", str(Path(tmp) / "copies")], capture_output=True, text=True)
+        if r.returncode == 0:
+            return []
+        said = [x for x in (r.stdout + r.stderr).splitlines() if x.startswith(("rehearse: FAIL", "dates: FAIL", "STOP"))]
+        return [f"dates (rehearsed on copies): {(said[-1] if said else (r.stdout + r.stderr).strip()[-200:])} (drill/cut.py rehearse)"]
     r = subprocess.run([sys.executable, str(table.parent / "cut.py"), "dates", "--final", "--table", str(table), "--parent", str(sources)], capture_output=True, text=True)
     if r.returncode == 0:
         return []

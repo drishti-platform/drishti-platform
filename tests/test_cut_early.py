@@ -241,6 +241,12 @@ def test_release_plan_lets_the_publish_day_through_and_asks_dates_final(lab, mon
     got = P.dates_problems(lab, "t9")
     assert got and got[0].startswith("dates: FAIL, 2 different dates")
     assert P.dates_problems(lab, "t0") == []                                                           # no table: no row
+    calls = []
+    real = P.subprocess.run
+    monkeypatch.setattr(P.subprocess, "run", lambda cmd, **k: calls.append(cmd) or real(cmd, **k))
+    P.dates_problems(lab, "t9", rehearsal=True)                                                      # a rehearsal dates scratch copies, never the sources
+    assert calls[-1][2] == "rehearse" and "--out" in calls[-1] and str(lab) not in calls[-1][calls[-1].index("--out") + 1]
+    assert "(unreleased)" in (lib / "CHANGELOG.md").read_text()
 
 
 def test_a_repository_whose_numbers_moved_in_the_sprint_still_gets_its_cut_commit(lab, capsys):
