@@ -14,7 +14,7 @@
                                                      COMPATIBILITY and README, made from it), nothing else; the old value is a day or `unreleased`
     cut.py dates  --parent DIR [--final]             every dated line of the cut: all `unreleased` (a cut made at sprint start) or all one day; --final: one day
     cut.py later                                     the steps that need a build, by name
-    cut.py rehearse --parent DIR --date DAY --out DIR2   redate on scratch copies of DIR, then `dates --final` and docs rows D4, D5, D6 on them
+    cut.py rehearse --parent DIR --date DAY --out DIR2   redate on scratch copies of DIR, then `dates --final` and docs rows D4 and D6 on them (D5 reads the build: the gate judges it at publish)
     options: --table FILE, --only repo,repo, --date YYYY-MM-DD or unreleased (default today; `unreleased` when the table says cut_at_start), --out DIR
 
 A cut at sprint start (release process R4; the table says `cut_at_start = true` and `branch = "develop"`): the flip runs on develop on the sprint's first day, every
@@ -505,7 +505,7 @@ def cmd_dates(cut: Cut, a) -> int:
 
 def cmd_rehearse(table: dict, a) -> int:
     """The publish minute on scratch copies: every repository of --parent cloned into --out, redate committed there, `dates --final`, then the documents rows
-    D4, D5 and D6 of release/docs_gate.py on the copies. Nothing is written outside --out and nothing is pushed: a red here would be a red at publish."""
+    D4 and D6 of release/docs_gate.py on the copies. Nothing is written outside --out and nothing is pushed: a red here would be a red at publish."""
     parent, out = Path(a.parent).resolve(), Path(a.out).resolve()
     if out.exists() and any(out.iterdir()):
         raise Stop(f"--out {out} is not empty")
@@ -513,7 +513,7 @@ def cmd_rehearse(table: dict, a) -> int:
     for d in sorted(parent.iterdir()):
         if (d / ".git").exists():
             git(out, "clone", "-q", str(d), str(out / d.name))
-    for jar in (parent / "drishti" / "lib").glob("drishti-server*exec.jar*"):      # D5 judges the built jar; lib/ is not tracked
+    for jar in (parent / "drishti" / "lib").glob("drishti-server*exec.jar*"):      # lib/ is not tracked
         (out / "drishti" / "lib").mkdir(parents=True, exist_ok=True)
         shutil.copy2(jar, out / "drishti" / "lib" / jar.name)
     cut = Cut(table, out, a.date)
@@ -521,7 +521,10 @@ def cmd_rehearse(table: dict, a) -> int:
     bad = cmd_dates(cut, argparse.Namespace(only="", final=True))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from release import docs_gate
-    rows = docs_gate.run_rows(docs_gate.Ctx(table["release"], out), ["D4", "D5", "D6"])
+    # D5 judges what a build leaves (the server jar of this commit, the settings catalogue through Java): the clean room rehearses from minute 0, beside
+    # the waves (release process R1), when that build is not there yet or is still being made. The documents gate judges D5 at publish
+    rows = docs_gate.run_rows(docs_gate.Ctx(table["release"], out), ["D4", "D6"])
+    print("rehearse: D5 not judged here (it reads the build; the documents gate judges it at publish)")
     failed = [f"{rid} {name}" for rid, name, ok, _ in rows if not ok]
     print(f"rehearse: {'FAIL, ' + ', '.join(failed) if failed else 'dates FAIL' if bad else 'PASS'} (copies in {out})")
     return 1 if bad or failed else 0

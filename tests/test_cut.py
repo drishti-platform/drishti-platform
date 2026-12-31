@@ -265,5 +265,5 @@ def test_redate_dates_a_repository_the_flip_leaves_alone_and_rehearse_writes_onl
     rc = cut.main(["rehearse", "--table", str(tmp_path / "t.toml"), "--parent", str(lab), "--date", "2026-01-09", "--out", str(out)])
     assert rc == 0, capsys.readouterr()
     assert "## 3.0.0 (2026-01-09)" in (out / "drishti-side" / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 3.0.0 (unreleased)" in (side / "CHANGELOG.md").read_text(encoding="utf-8") and seen == [(out.resolve(), ["D4", "D5", "D6"])]
+    assert "## 3.0.0 (unreleased)" in (side / "CHANGELOG.md").read_text(encoding="utf-8") and seen == [(out.resolve(), ["D4", "D6"])]       # D5 reads the build: the gate judges it at publish
     assert cut.main(["rehearse", "--table", str(tmp_path / "t.toml"), "--parent", str(lab), "--date", "2026-01-09", "--out", str(out)]) == 1      # never over old copies
