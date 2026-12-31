@@ -191,3 +191,47 @@ def test_a_repository_without_main_is_new_and_an_unfetched_main_is_a_finding(tmp
     git(ev, "fetch", "-q", "origin")
     label, problem = plan.main_state(ev, git(ev, "rev-parse", "HEAD~0"))
     assert label == "NO" and "would not fast-forward" in problem
+
+
+def test_a_pushed_subject_with_a_process_word_is_acknowledged_only_by_its_row(tmp_path):
+    import doors
+    origin = repo(tmp_path / "origin-x", {"a": "1"})
+    git(origin, "branch", "main")
+    bad = commit(origin, {"a": "2"}, "Merge the docs lane")
+    commit(origin, {"a": "3"}, "Lanes and lane servers: the test helper")
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "clone", "-q", str(origin), str(root / "drishti-x")], check=True)
+    c = ctx(root)
+    _, ok, why = doors.process_words(c)
+    assert not ok and why.startswith("2:") and "drill/process-words-ack.tsv" in why
+    ack = tmp_path / "ack.tsv"
+    ack.write_text(f"# rows\ndrishti-x\t{bad[:10]}\tlane\tpushed before the gate read subjects\ndrishti-x\t{bad[:10]}\tlane\n", encoding="utf-8")
+    rows = doors.words_ack(ack)
+    assert rows == [("drishti-x", bad[:10], "lane")]                                   # a row without its reason acknowledges nothing
+    word = doors.names()
+    assert doors.acked("drishti-x", bad, "Merge the docs lane", rows, word) and not doors.acked("drishti-y", bad, "Merge the docs lane", rows, word)
+    assert not doors.acked("drishti-x", "0" * 40, "Merge the docs lane", rows, word)
+    doors.WORDS_ACK, kept = ack, doors.WORDS_ACK
+    try:
+        _, ok, why = doors.process_words(c)
+        assert not ok and why.startswith("1:") and "test helper" in why
+    finally:
+        doors.WORDS_ACK = kept
+    shipped = doors.words_ack()
+    assert ("drishti", "6f5b2953d0", "lane") in shipped and ("drishti-platform", "e72361b", "lane") in shipped and len(shipped) == 5
+
+
+def test_a_repository_without_main_is_judged_new_for_skips_and_subjects(tmp_path):
+    import doors
+    origin = repo(tmp_path / "origin-events", {"tools/x": "1"})                        # develop only
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "clone", "-q", str(origin), str(root / "drishti-events")], check=True)
+    c = types.SimpleNamespace(root=root, since=None, repo=None, env={}, environ={})
+    assert gate0.base_of(c, root / "drishti-events") == gate0.EMPTY_TREE
+    row = gate0.skips(c)[0]
+    assert row[1] and "no base" not in row[2], row
+    assert doors.new_repo(root / "drishti-events")
+    git(origin, "branch", "main")                                                      # a main the clone has not fetched: no base, named
+    assert gate0.base_of(c, root / "drishti-events") is None and "no base" in gate0.skips(c)[0][2]

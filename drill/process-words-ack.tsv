@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+# Commits already on origin whose subject holds a process word (drill/doors.py process_words). History is never rewritten: each such commit is
+# acknowledged here, one row each, four tab-separated columns: repository folder, commit (7+ hex), the word, the reason. A new subject is reworded before its push.
+drishti	6f5b2953d0	lane	pushed to develop before the gate read commit subjects (lane-server is a test helper's name)
+drishti	90dc1bf8c1	lane	pushed to develop before the gate read commit subjects
+drishti-banking	b86b9900	lane	pushed to develop before the gate read commit subjects (lane server: the test server helper)
+drishti-platform	b6b83f8	lane	pushed to develop before the gate read commit subjects
+drishti-platform	e72361b	lane	pushed to develop before the gate read commit subjects

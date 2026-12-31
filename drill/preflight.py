@@ -25,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import pylib  # noqa: E402
 import run_id  # noqa: E402
 
 OWNER_PORTS = (18480, 18791, 18792, 17480)
@@ -229,13 +230,33 @@ def m2_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
 PINNED = (("lake-wheel.pin", "drishti_lake"), ("api-wheel.pin", "drishti_client"))
 
 
-def python_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
-    """Bare `python3`, which the legs call, is the test interpreter; and both our packages come from the pinned wheels, whatever that interpreter has installed."""
-    py, e = env.get("DRISHTI_PYTHON", ""), {**env, "PYTHONDONTWRITEBYTECODE": "1"}
+def pylib_folder(env: dict, root: Path) -> Path | None:
+    """The extracted copy of ROOT's pinned wheels under DRILL_PYLIB (drill/pylib.py; drill.env makes it), None without DRILL_PYLIB or before it is made."""
+    if not env.get("DRILL_PYLIB"):
+        return None
+    try:
+        at = Path(env["DRILL_PYLIB"]) / pylib.key(root / "drishti")
+    except ValueError:
+        return None
+    return at if pylib.check(root / "drishti", at)[0] else None
+
+
+def legs_path(env: dict, root: Path) -> list[str]:
+    """The PYTHONPATH of the legs. Before the drill's clones exist (ROOT is not DRILL_ROOT): ROOT's extracted copy, else ROOT's wheels, placed as drill.env places the clones'."""
     path = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
-    if env.get("DRILL_ROOT") and root != Path(env["DRILL_ROOT"]).resolve():       # before the drill's clones exist: the wheels of ROOT, placed as drill.env places the clones'
-        path = [str(root / "drishti" / "lib" / "wheels" / f"{s}-{pin(root / 'drishti' / 'lib' / f).get('version', '')}-py3-none-any.whl") for f, s in PINNED] + path
-    e["PYTHONPATH"] = os.pathsep.join(path)
+    if env.get("DRILL_ROOT") and root != Path(env["DRILL_ROOT"]).resolve():
+        own = pylib_folder(env, root)
+        path = ([str(own)] if own else [str(root / "drishti" / "lib" / "wheels" / f"{s}-{pin(root / 'drishti' / 'lib' / f).get('version', '')}-py3-none-any.whl")
+                                        for f, s in PINNED]) + path
+    return path
+
+
+def python_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
+    """Bare `python3`, which the legs call, is the test interpreter; and both our packages come from the pinned wheels (or their extracted copy, DRILL_PYLIB), whatever that
+    interpreter has installed."""
+    py, e = env.get("DRISHTI_PYTHON", ""), {**env, "PYTHONDONTWRITEBYTECODE": "1"}
+    e["PYTHONPATH"] = os.pathsep.join(legs_path(env, root))
+    own = pylib_folder(env, root)
 
     def ask(exe: str, code: str) -> list[str]:
         try:
@@ -253,9 +274,9 @@ def python_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
         v = pin(root / "drishti" / "lib" / pinfile).get("version", "")
         want = root / "drishti" / "lib" / "wheels" / f"{stem}-{v}-py3-none-any.whl"
         got = ask(py, f"import {module}, importlib.metadata as m; print({module}.__file__); print(m.version('{stem}'))") if py else ["", "DRISHTI_PYTHON is not set"]
-        ok = bool(got[0]) and Path(got[0]).is_relative_to(want) and got[1] == v
+        ok = bool(got[0]) and (Path(got[0]).is_relative_to(want) or bool(own) and Path(got[0]).is_relative_to(own)) and got[1] == v
         rows.append((f"import {module}", ok, f"{got[1]} from {got[0]}" if got[0] else f"does not import: {got[1]}") if ok or not got[0] else
-                    (f"import {module}", False, f"{got[1]} from {got[0]}, not from the pinned wheel {want}"))
+                    (f"import {module}", False, f"{got[1]} from {got[0]}, not from the pinned wheel {want}" + ("" if not env.get("DRILL_PYLIB") else f" nor its extracted copy in {env['DRILL_PYLIB']}")))
     return rows
 
 
@@ -271,12 +292,16 @@ print(json.dumps(out))
 
 
 def installed_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
-    """The copies installed in the test interpreter, for the processes that get no PYTHONPATH: the pinned version, and file by file the content of the pinned wheel, which is itself
-    the file the pin's sha256 names (an installed copy has no hash of its own)."""
+    """The copies the tests find through importlib.metadata: the pinned version, and file by file the content of the pinned wheel, which is itself the file the pin's sha256 names
+    (an installed copy has no hash of its own). With DRILL_PYLIB the legs' PYTHONPATH is used, so the extracted *.dist-info is found before anything the interpreter has
+    installed (which is never installed into); without it, the interpreter's own copies, for the processes that get no PYTHONPATH."""
     fw, rows = root / "drishti", []
     names = [s for _, s in PINNED]
+    e = {k: v for k, v in env.items() if k != "PYTHONPATH"}
+    if env.get("DRILL_PYLIB"):
+        e["PYTHONPATH"] = os.pathsep.join(legs_path(env, root))
     try:
-        r = subprocess.run([env.get("DRISHTI_PYTHON") or "/nonexistent", "-B", "-c", INSTALLED, *names], env={k: v for k, v in env.items() if k != "PYTHONPATH"}, cwd=HERE, capture_output=True, text=True, timeout=120)
+        r = subprocess.run([env.get("DRISHTI_PYTHON") or "/nonexistent", "-B", "-c", INSTALLED, *names], env=e, cwd=HERE, capture_output=True, text=True, timeout=120)
         found = json.loads(r.stdout)
     except (OSError, ValueError) as e:
         return [("installed wheels", False, f"not judged: {str(e)[:200]}")]
@@ -284,7 +309,7 @@ def installed_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
         name, want = f"installed {stem}", pin(fw / "lib" / pinfile).get("version", "")
         ok, why = wheel(fw, pinfile, stem)
         if not found[stem]:
-            rows.append((name, False, f"not installed in {env.get('DRISHTI_PYTHON')}; lib/{pinfile} pins {want}"))
+            rows.append((name, False, f"not found by {env.get('DRISHTI_PYTHON')}{' with the legs PYTHONPATH' if env.get('DRILL_PYLIB') else ''}; lib/{pinfile} pins {want}"))
             continue
         version, at, files = found[stem]
         if not ok or version != want:

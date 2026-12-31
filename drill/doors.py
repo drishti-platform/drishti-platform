@@ -98,8 +98,29 @@ MAKER = "clau" + "de"         # written in two parts: the index names it nowhere
 LANE = re.compile(r"\blanes?\b", re.I)
 
 
+#: commits already on origin whose subject holds a process word: history is never rewritten, so each is acknowledged here (repository, commit, word, reason)
+WORDS_ACK = HERE / "process-words-ack.tsv"
+
+
+def words_ack(path: Path | None = None) -> list[tuple[str, str, str]]:
+    """(repository, commit prefix, word) of each row of PATH (WORDS_ACK); a row needs all four tab-separated columns (the reason too), else it acknowledges nothing."""
+    out, path = [], path or WORDS_ACK
+    for raw in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []):
+        cols = [x.strip() for x in raw.split("\t")]
+        if raw.strip() and not raw.lstrip().startswith("#") and len(cols) >= 4 and all(cols[:4]) and len(cols[1]) >= 7:
+            out.append((cols[0], cols[1].lower(), cols[2].lower()))
+    return out
+
+
+def acked(repo: str, sha: str, subject: str, rows: list[tuple[str, str, str]], word: re.Pattern) -> bool:
+    """A subject is acknowledged when a row names its repository and commit, and every process word in it is a word of such a row."""
+    words = {m.group(0).lower() for rx in (word, LANE) for m in rx.finditer(subject)}
+    mine = {w for r, s, w in rows if r == repo and (sha.lower().startswith(s) or s.startswith(sha.lower()))}
+    return bool(mine) and all(any(w == x or w.rstrip("s") == x.rstrip("s") for x in mine) for w in words)
+
+
 def process_words(c) -> tuple[str, bool, str]:
-    word, hits = names(), []
+    word, hits, rows = names(), [], words_ack()
     for repo in sorted(p for p in c.root.iterdir() if (p / ".git").exists() and not p.is_symlink()):
         for f in (git(repo, "ls-files", "*.md") or "").splitlines():
             try:
@@ -109,11 +130,23 @@ def process_words(c) -> tuple[str, bool, str]:
             except OSError:
                 continue
         base = git(repo, "merge-base", "origin/main", "HEAD")
-        for subj in (git(repo, "log", "--format=%h %s", f"{base}..HEAD" if base else "-50") or "").splitlines():
-            if word.search(subj) or LANE.search(subj):
-                hits.append(f"{repo.name} commit {subj[:70]}")
-    return "process words", not hits, ("none in public *.md or commit subjects since main" if not hits else
-                                       f"{len(hits)}: {'; '.join(hits[:5])} (documents: reword; a subject not on origin yet: reword before the push)")
+        span = f"{base}..HEAD" if base else "HEAD" if not git(repo, "rev-parse", "-q", "--verify", "refs/remotes/origin/main") and new_repo(repo) else "-50"
+        for line in (git(repo, "log", "--format=%H %s", span) or "").splitlines():
+            sha, _, subj = line.partition(" ")
+            if (word.search(subj) or LANE.search(subj)) and not acked(repo.name, sha, subj, rows, word):
+                hits.append(f"{repo.name} commit {sha[:10]} {subj[:60]}")
+    return "process words", not hits, ("none in public *.md or commit subjects since main" + (f" ({len(rows)} pushed commit(s) acknowledged in {WORDS_ACK.name})" if rows else "")
+                                       if not hits else f"{len(hits)}: {'; '.join(hits[:5])} (documents: reword; a subject not on origin yet: reword before the push; "
+                                       f"one already on origin: a row of drill/{WORDS_ACK.name})")
+
+
+def new_repo(repo: Path) -> bool:
+    """origin has no main at all: the repository's first release (release/plan.py main_state), its whole history is the release's."""
+    import sys
+    sys.path.insert(0, str(INDEX))
+    from release import plan
+    label, problem = plan.main_state(repo, git(repo, "rev-parse", "HEAD") or "HEAD")
+    return problem is None and label.startswith("new")
 
 
 # ---------------------------------------------------------------------------------------------------------------- .dmod after the jar

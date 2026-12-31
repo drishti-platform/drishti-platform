@@ -5,7 +5,7 @@
     gate0.py --release s15 --only jar --jar SERVER_JAR      the jar gate alone (drill/parallel.sh, after a green framework leg)
     gate0.py --release s15 [--start] [--heads FILE] [--since REF] [--jar SERVER_JAR] [--run LOGS] [--only a,b]     the drill: DRILL_SITE_ENV, then drill.env
     gate0.py --tree (--root DIR | --repo DIR) [--since REF] [--only a,b]                                           the sources alone (a develop push: drill/hooks.py)
-    gate0.py --release s15 --write-site FILE --bench-root DIR --lanes-root DIR --platform-root DIR --python EXE [--publication DIR] [--owner-dir DIR|none]
+    gate0.py --release s15 --write-site FILE --bench-root DIR --lanes-root DIR --platform-root DIR --python EXE [--publication DIR] [--owner-dir DIR|none] [--wheels DIR]
 
 The rule of the kit: any check a leg makes before its first real test is callable as a pre-check, and gate0 calls it. A new one is added to DRILL or TREE below.
 A check that cannot run is a FAIL with the reason, never a silent pass; what only a server jar can judge is named in a NOTE when no --jar is given.
@@ -185,11 +185,21 @@ def new_skips(c, repo: Path, a: str, b: str) -> list[str]:
     return [p for p in dict.fromkeys(suspects) if TEST_FILE.search(p) and not NOT_SOURCE.search(p) and not silenced(p, git(repo, "show", f"{b}:{p}") or "", rows, libs)]
 
 
+#: git's empty tree: the base of a repository that has no main yet, so every skip of it is judged as new
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
 def base_of(c, repo: Path) -> str | None:
+    """Where new skips are counted from: --since, else main; a repository whose origin has no main at all (its first release; release/plan.py main_state) is new, judged
+    from the empty tree. None when there is no base (a main that the clone has not fetched, or origin cannot be asked)."""
     for ref in (c.since,) if c.since else ("origin/main", "main"):
         if (b := git(repo, "merge-base", ref, "HEAD")) is not None:
             return b
-    return None
+    if c.since:
+        return None
+    from release import plan
+    label, problem = plan.main_state(repo, git(repo, "rev-parse", "HEAD") or "HEAD")
+    return EMPTY_TREE if problem is None and label.startswith("new") else None
 
 
 def skips(c) -> list[tuple[str, bool, str]]:
@@ -656,7 +666,7 @@ def mark(body: str) -> str:
     return f"{MARK}{hashlib.sha256(body.encode()).hexdigest()} template:{hashlib.sha256((HERE / 'site.example.env').read_bytes()).hexdigest()[:16]}"
 
 
-def site_text(release: str, bench: str, lanes: str, platform: str, python: str, shim: str, publication: str | None, owner: str | None = None) -> str:
+def site_text(release: str, bench: str, lanes: str, platform: str, python: str, shim: str, publication: str | None, owner: str | None = None, wheels: str | None = None) -> str:
     """The body of a site file, from drill/site.example.env: its placeholders filled, the rest of a site's needs added."""
     q = shlex.quote
     body = (HERE / "site.example.env").read_text(encoding="utf-8")
@@ -670,6 +680,7 @@ def site_text(release: str, bench: str, lanes: str, platform: str, python: str, 
             raise SystemExit(f"gate0: drill/site.example.env no longer holds {old!r}: the generator and the template must change together")
         body = body.replace(old, new)
     body += f"export DRILL_CUT_SHAS=$DRILL_LANES_ROOT/cut/shas.txt\nexport PATH={q(shim)}:$PATH\n"
+    body += f"export DRILL_WHEELS_DIR={q(wheels)}\n" if wheels else ""
     return body + (f"export DRILL_PUBLICATION_HOME={q(publication)}\n" if publication else "")
 
 
@@ -684,7 +695,7 @@ def write_site(a) -> int:
     py = shim / "python3"          # the legs call bare python3: it is the test interpreter, not the machine's
     py.write_text(f"#!/bin/sh\nexec {shlex.quote(a.python)} \"$@\"\n", encoding="utf-8")
     py.chmod(0o755)
-    body = site_text(a.release, a.bench_root, a.lanes_root, a.platform_root, a.python, str(shim), a.publication, a.owner_dir)
+    body = site_text(a.release, a.bench_root, a.lanes_root, a.platform_root, a.python, str(shim), a.publication, a.owner_dir, a.wheels)
     at.write_text(mark(body) + "\n" + body, encoding="utf-8")
     print(f"gate0: wrote {at} (python3 shim in {shim})")
     return 0
@@ -708,6 +719,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", default=os.environ.get("DRISHTI_PYTHON"))
     p.add_argument("--publication", default=os.environ.get("DRILL_PUBLICATION_HOME"))
     p.add_argument("--owner-dir", default=os.environ.get("DRILL_OWNER_DIR"))
+    p.add_argument("--wheels", default=os.environ.get("DRILL_WHEELS_DIR"), help="--write-site: a folder that holds the pinned wheels when lib/wheels does not")
     a = p.parse_args(argv)
     if not a.tree and not a.release:
         p.error("--release is required (or --tree)")

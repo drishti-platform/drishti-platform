@@ -27,6 +27,13 @@ on the drill's jar); `m2` (one fresh Maven repository per leg, none under `~/.m2
 code-size guard); `events-main` (a repository without `main` is planned as new, a `main` not fetched is a finding). A rolling label such as
 `s15roll` reads the release row named by `DRILL_ROOM_RELEASE`.
 
+Our two Python packages reach the legs without installing anything into the test interpreter: the site file names `DRILL_PYLIB`
+(`<bench>/pylib`), and `drill.env` extracts the pinned Lake and Drishti API wheels there (`drill/pylib.py`: sha256 checked against
+`lib/*-wheel.pin`, a new folder when a pin moves; `--write-site --wheels DIR` names where they are when `lib/wheels` lacks them) and puts
+that folder first on `PYTHONPATH`. The installed-version rows read through it. A process that starts with a `PYTHONPATH` of its own, or
+with `-I`/`-S`, does not see it. Commit subjects with a process word that are already on origin are acknowledged in
+`drill/process-words-ack.tsv` (repository, commit, word, reason).
+
 A check that needs the server jar is judged after the framework leg (the jar gate). Of the numbers that are no product version, only
 those of `contract-literals.tsv` are judged.
 
