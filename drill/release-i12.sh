@@ -108,7 +108,8 @@ for d in "${REPOS[@]}" "$INDEX"; do
   git -C "$c" cat-file -e "$s^{commit}" 2>/dev/null || stop "$d: no commit $s"
   own=""; [ "$d" != "$INDEX" ] || own=$IX_DONE      # the index of a release that goes on: its own index commit is on GitHub already
   h=$(remote_sha "$c" "refs/heads/${BR[$d]}"); [ "$h" = "$s" ] || { [ -n "$own" ] && [ "$h" = "$own" ]; } || stop "$d: $s is not the head of ${BR[$d]} on GitHub"
-  git -C "$c" merge-base --is-ancestor origin/main "${own:-$s}" || stop "$d: main does not fast-forward to ${s:0:10}"
+  # a repository with no main on GitHub yet (its first release) gets main created by the push of step 5: nothing to fast-forward
+  [ -z "$(remote_sha "$c" refs/heads/main)" ] || git -C "$c" merge-base --is-ancestor origin/main "${own:-$s}" || stop "$d: main does not fast-forward to ${s:0:10}"
   if [ -n "$CUT" ]; then k=${CUTSHA[$d]:-}; [ -n "$k" ] || stop "$CUT has no line for $d"
     if [ "$k" != "$s" ]; then git -C "$c" merge-base --is-ancestor "$k" "$s" || stop "$d: ${s:0:10} does not follow the drill's ${k:0:10}"
       other=$(git -C "$c" diff --name-only "$k" "$s" | grep -vE '\.(md|pdf|pptx|png|svg|jpg)$' || true)
