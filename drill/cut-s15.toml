@@ -446,6 +446,30 @@ count = 1
 
 [[edit]]
 repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-elements\n    tag: v@elements@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-api\n    tag: v@api@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-lake\n    tag: v@lake@"
+count = 1
+
+[[edit]]
+repo = "drishti"
+files = ["tools/docs/product_docs.yaml"]
+text = "repo: drishti-math\n    tag: v@math@"
+count = 1
+
+[[edit]]
+repo = "drishti"
 files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
 text = "products/rachana/v@rachana@"
 count = "some"
@@ -454,6 +478,36 @@ count = "some"
 repo = "drishti"
 files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
 text = "drishti-rachana/blob/v@rachana@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/elements/v@elements@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/api/v@api@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/lake/v@lake@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "products/math/v@math@"
+count = "some"
+
+[[edit]]
+repo = "drishti"
+files = ["*.md", "*.yaml", "*.py", "*.html", "*.js", "*.java"]
+text = "drishti-elements/blob/v@elements@"
 count = "some"
 
 [[edit]]
@@ -687,7 +741,7 @@ count = 1
 # ---- files a repository's own generator writes; no JVM. {py}: the Python that runs cut.py
 [[run]]
 repo = "drishti"
-cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD --ref elements=2e25b4a509a798b19ac852ddf59c0f5ef0274f7f"          # no v5.1.0 tag before the release
+cmd = "{py} tools/docs/product_docs.py --ref rachana=HEAD --ref api=HEAD --ref lake=HEAD --ref math=HEAD --ref elements=2e25b4a509a798b19ac852ddf59c0f5ef0274f7f"          # no tag exists before the release: the cut checkouts and the frozen Elements commit
 writes = ["docs/products/*"]
 [[run]]
 repo = "drishti"
