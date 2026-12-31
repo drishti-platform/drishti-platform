@@ -68,6 +68,13 @@ def live_roadmap_release(get=gh_get) -> str | None:
     return m.group(1) if m else None
 
 
+def live_readme_release(get=gh_get) -> str | None:
+    """The release the index's README.md on main names as current."""
+    text = content_of(get(f"repos/{ORG}/drishti-platform/contents/README.md?ref=main"))
+    m = ROADMAP_CURRENT.search(text or "")
+    return m.group(1) if m else None
+
+
 def git(clone: Path, *a: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(clone), *a], capture_output=True, text=True)
 

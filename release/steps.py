@@ -97,8 +97,18 @@ def dry_run(s: Settings, shas: str, cut: str | None, release: str, say=print) ->
     return rc
 
 
+def docs_problems(s: Settings, release: str, shas: str | None, only: list[str] | None = None, say=print) -> list[str]:
+    """The release's documents, rows D1-D10 of release/docs_gate.py, on the sources (the cut checkouts) and the release folder (the work folder's parent):
+    the failing rows, each one line."""
+    from . import docs_gate
+    s.need("sources", "work")
+    ctx = docs_gate.Ctx(release, Path(s.sources).expanduser(), work=s.work_dir, rdir=s.work_dir.parent, shas=Path(shas) if shas else None, python=s.python)
+    return [f"{rid} {name}: {detail}" for rid, name, ok, detail in docs_gate.run_rows(ctx, only, say) if not ok]
+
+
 def publish(s: Settings, shas: str, cut: str | None, release: str, gates: list[str], known_limitations: str | None, say=print) -> int:
-    """The publication: only with every gate named, only for the commits of the last green dry run, only when no branch head moved.
+    """The publication: only with every gate named, only for the commits of the last green dry run, only when no branch head moved, only when every
+    documents row (docs_problems: D1-D10) passes.
     The Known limitations block (known_limitations, default known-limitations.md beside the work folder: release-<release>/) goes to
     publish_release.py, which writes it into the page body on every run; a rerun resumes and never erases it."""
     missing = [g for g in GATES if g not in gates]
@@ -109,6 +119,10 @@ def publish(s: Settings, shas: str, cut: str | None, release: str, gates: list[s
     _, problems = run_plan(s, shas, cut, release, say)
     if problems:
         raise ReleaseError(problems[0])
+    bad = docs_problems(s, release, shas, say=say)
+    if bad:
+        journal(s, "publish", release, 1, shas, f"STOP docs: {len(bad)} row(s) FAIL, first {bad[0][:160]}")
+        raise ReleaseError(f"the release's documents are not ready ({len(bad)} docs row(s) FAIL; python -m release docs lists them): {bad[0][:300]}")
     out = s.work_dir / f"release-{release}-exec"
     log = s.work_dir / "logs" / f"release-{release}-exec.log"
     kl = Path(known_limitations).expanduser() if known_limitations else s.work_dir.parent / "known-limitations.md"

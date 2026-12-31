@@ -67,6 +67,7 @@ Rules the plan enforces:
 
 - [ ] `plan` clean on exactly the commits to be tagged.
 - [ ] `dry-run` green (index tests on the flipped index, scratch tags, documents, zips, checksums, evidence check).
+- [ ] `python -m release docs --release R` green: rows D1–D10 (the documents of section 4, judged on the cut checkouts and the dry run's zip, with the doors tables in `<release folder>/evidence/`); `publish` refuses while a row is red.
 - [ ] `after-publish` checks green on the local zips; clean room green (leg `cleanroom`) and upgrade proof green (leg `upgrade`): new user home, empty Maven folder with third-party files only, no mirror that holds our jars, server started from the guide's commands.
 - [ ] Independent review of the diff and of the dry run's output: gate passed `<date>`.
 
