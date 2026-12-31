@@ -206,7 +206,7 @@ def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):
     assert (tmp_path / "two" / "other-name").resolve() == tmp_path / "cut" / "other-name" and "on t1/cut already" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("table", ["cut-i12.toml", "cut-s13.toml", "cut-s14.toml"])
+@pytest.mark.parametrize("table", ["cut-i12.toml", "cut-s13.toml", "cut-s14.toml", "cut-s15.toml"])
 def test_the_shipped_table_is_whole(table):
     t = tomllib.loads((ROOT / "drill" / table).read_text(encoding="utf-8"))
     used = {v for e in t["edit"] for k in ("text", "find", "put", "sub") for v in re.findall(r"@([A-Za-z]+)@", e.get(k, ""))} - {"DATE"}

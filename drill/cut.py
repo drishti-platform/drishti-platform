@@ -395,7 +395,14 @@ def put(cut: Cut, a, name: str, repo: Path, stages: list) -> None:
 
 
 def commit(cut: Cut, a, name: str, repo: Path, group: str) -> None:
-    if not a.commit or not status(repo):
+    """The group's commit. The versions commit is made even when the repository has nothing to change (its numbers moved to the release's during the
+    sprint, a Lake that prepared its patch on develop): it records that the repository is cut, which gate0 and `dates` look for."""
+    if not a.commit:
+        return
+    if not status(repo):
+        if group == "versions":
+            git(repo, *AUTHOR, "commit", "-q", "--allow-empty", "-m", cut.message(name, group))
+            print(f"{name}: {git(repo, 'log', '-1', '--format=%h %s').strip()} (its numbers were the release's already)")
         return
     git(repo, "add", "-u")
     new = [f for f in git(repo, "ls-files", "-o", "--exclude-standard").splitlines()

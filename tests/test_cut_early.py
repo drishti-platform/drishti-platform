@@ -241,3 +241,18 @@ def test_release_plan_lets_the_publish_day_through_and_asks_dates_final(lab, mon
     got = P.dates_problems(lab, "t9")
     assert got and got[0].startswith("dates: FAIL, 2 different dates")
     assert P.dates_problems(lab, "t0") == []                                                           # no table: no row
+
+
+def test_a_repository_whose_numbers_moved_in_the_sprint_still_gets_its_cut_commit(lab, capsys):
+    lib, table = lab / "drishti-lib", lab.parent / "drill" / "cut-t9.toml"
+    change(lib, "pom.xml", "<version>1.3.0</version>\n", "1.3.0 prepared on develop")      # the Lake case: bumped before the cut; its table row
+    pom = '[[edit]]\nrepo = "drishti-lib"\nfiles = ["pom.xml"]\ntext = "<version>@lib@</version>"\ncount = 1\n'     # only dates the heading
+    assert pom in TABLE
+    table.write_text(TABLE.replace(pom, ""), encoding="utf-8")
+    assert run(lab, "flip", "--commit") == 0
+    assert git(lib, "log", "-1", "--format=%s").strip() == "t9 cut (drishti-lib 1.3.0): versions, pins and manifests"
+    assert git(lib, "show", "--format=", "--name-only", "HEAD").strip() == ""             # empty: nothing was left to move
+    assert cut.cut_commit(lib, "t9", "drishti-lib", True)
+    capsys.readouterr()
+    assert run(lab, "dates") == 0 and run(lab, "check") == 0
+    assert run(lab, "flip", "--commit") == 0 and "has the cut's commit already" in capsys.readouterr().out      # a second run passes it over
