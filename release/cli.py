@@ -6,6 +6,7 @@
   python -m release plan   --release R --shas FILE [--cut FILE]     read every precondition (heads, main, cut, tags, versions, notes); changes nothing
   python -m release dry-run --release R --shas FILE [--cut FILE]    plan, then the whole release on throwaway clones; nothing tagged, pushed or published
   python -m release publish --release R --shas FILE [--cut FILE] --gate GATE_OK --gate OWNER_OK ... [--known-limitations FILE]
+  python -m release docs   --release R [--shas FILE] [--only D1,D3]   the release's documents, D1-D10 (release/docs_gate.py); publish runs it first and refuses on a FAIL
   python -m release after-publish --release R [--assets DIR]        download the published assets and check them (page, sums, zip against the tags, clean room)
   python -m release rehearse --release R --shas FILE [--cut FILE]   plan + dry run + local zip check + clean room (what the nightly timer runs)
   python -m release lane-env --repo DIR [--print-env|--check|--fix]  the environment a drishti checkout's tests need (release/lane_env.py)
@@ -42,7 +43,7 @@ def main(argv=None) -> int:
         from . import lane_env
         return lane_env.main(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["lists", "plan", "dry-run", "publish", "after-publish", "rehearse"])
+    ap.add_argument("command", choices=["lists", "plan", "dry-run", "docs", "publish", "after-publish", "rehearse"])
     ap.add_argument("--release", required=True, help="the index release name, for example s13")
     ap.add_argument("--shas", help="the commit list: folder repository branch commit [version]")
     ap.add_argument("--cut", help="the commits the test run used (same columns)")
@@ -58,6 +59,7 @@ def main(argv=None) -> int:
     ap.add_argument("--default-branch", default="main")
     ap.add_argument("--index-branch")
     ap.add_argument("--out", help="lists: the folder for shas.txt and cut.txt")
+    ap.add_argument("--only", help="docs: only these rows (D1,...,D10)")
     a = ap.parse_args(argv)
     try:
         s = st.load(a.settings, {k: getattr(a, k) for k in ("sources", "work", "python", "java_home", "m2_seed", "py313", "journal", "heavy", "index")})
@@ -80,6 +82,15 @@ def main(argv=None) -> int:
             failed = after_publish.run(s, a.release, assets, clean_room=not a.no_clean_room, patch_banking=a.patch_banking)
             steps.journal(s, "after-publish", a.release, 1 if failed else 0, None, f"{failed} step(s) failed")
             return 1 if failed else 0
+        if a.command == "docs":
+            from . import docs_gate
+            try:
+                only = docs_gate.parse_only(a.only)
+            except ValueError as e:
+                raise st.ReleaseError(str(e)) from None
+            bad = steps.docs_problems(s, a.release, a.shas, only)
+            steps.journal(s, "docs", a.release, 1 if bad else 0, a.shas, f"{len(bad)} row(s) FAIL" + (f" (only {a.only})" if only else ""))
+            return 1 if bad else 0
         if not a.shas:
             raise st.ReleaseError("--shas FILE is required")
         if a.command == "plan":

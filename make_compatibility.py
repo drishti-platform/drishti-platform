@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""Writes the release table of COMPATIBILITY.md, the "current release" block of README.md and of ROADMAP.md from platform.yaml, the one home of the versions.
+"""Writes the release table of COMPATIBILITY.md, the "current release" and Recent releases blocks of README.md and ROADMAP.md's current line from platform.yaml, the one home of the versions.
 
 python make_compatibility.py            rewrites the generated parts of COMPATIBILITY.md, README.md and ROADMAP.md
 python make_compatibility.py --check    changes nothing; exit 1 naming each file that differs
@@ -188,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         cfg = pl.load()
-        wanted = {"COMPATIBILITY.md": [("table", table(cfg)), ("applications", applications(cfg))], "README.md": [("current", current(cfg))],
+        wanted = {"COMPATIBILITY.md": [("table", table(cfg)), ("applications", applications(cfg))], "README.md": [("current", current(cfg)), ("releases", recent(cfg))],
                   "ROADMAP.md": [("roadmap", roadmap(cfg))]}
         if a.profile:
             wanted[str(a.profile.resolve())] = None

@@ -288,13 +288,13 @@ def test_k4_check_release_fails_while_the_live_page_or_the_roadmap_names_another
     import base64
     import check_release
     cfg, _ = world
-    pages = {"profile": "### Current release: r1 (x)\n", "roadmap": "**Current release: [r2](u)** (d).\n"}
+    pages = {"profile": "### Current release: r1 (x)\n", "roadmap": "**Current release: [r2](u)** (d).\n", "readme": "**Current release: r2** (d).\n"}
     def get(path):
         if path.endswith("/releases/tags/r2"):
             return {"name": "Drishti Platform r2", "body": "", "assets": []}
         if path.endswith("/releases/latest"):
             return {"tag_name": "r2"}
-        key = "profile" if ".github/contents" in path else "roadmap" if "ROADMAP.md" in path else None
+        key = "profile" if ".github/contents" in path else "roadmap" if "ROADMAP.md" in path else "readme" if "README.md?ref=main" in path else None
         return {"content": base64.b64encode(pages[key].encode()).decode()} if key else None
     monkeypatch.setattr(check_release, "gh_get", get)
     fails = "\n".join(check_release.check(cfg, "r2", listing=False).fails)
@@ -302,6 +302,9 @@ def test_k4_check_release_fails_while_the_live_page_or_the_roadmap_names_another
     pages["profile"], pages["roadmap"] = "### Current release: r2 (x)\n", "**Current release: [r1](u)**\n"
     fails = "\n".join(check_release.check(cfg, "r2", listing=False).fails)
     assert "ROADMAP.md on main names r1" in fails and "organisation page" not in fails
+    pages["roadmap"], pages["readme"] = "**Current release: [r2](u)**\n", "**Current release: r1** (d).\n"
+    fails = "\n".join(check_release.check(cfg, "r2", listing=False).fails)
+    assert "README.md of the index on main names r1" in fails and "ROADMAP.md" not in fails and "organisation page" not in fails
 
 
 def test_k4_the_publication_writes_the_organisation_page_before_its_check(kit):
@@ -327,7 +330,7 @@ def index_copy(tmp_path: Path) -> Path:
     (ix / "platform.yaml").write_text(ONE_YAML.replace("  r2:\n    status: released", "  r3:\n    status: pending\n    core: v3.0.0\n  r2:\n    status: released"), encoding="utf-8")
     block = lambda k: mc.BEGIN.format(k) + "\nx\n" + mc.END.format(k) + "\n"
     (ix / "COMPATIBILITY.md").write_text(block("table") + block("applications"), encoding="utf-8")
-    (ix / "README.md").write_text(block("current"), encoding="utf-8")
+    (ix / "README.md").write_text(block("current") + block("releases"), encoding="utf-8")
     (ix / "ROADMAP.md").write_text("# Roadmap\n\n" + block("roadmap"), encoding="utf-8")
     sh(sys.executable, str(ix / "make_compatibility.py"), cwd=ix)
     return ix

@@ -301,6 +301,7 @@ def test_release_publish_hands_the_known_limitations_file_to_the_publisher_whate
     seen = {}
     monkeypatch.setattr(steps, "last_green", lambda *a: True)
     monkeypatch.setattr(steps, "run_plan", lambda *a, **k: ([], []))
+    monkeypatch.setattr(steps, "docs_problems", lambda *a, **k: [])
     def script(*a):
         seen["extra"] = a[-1]
         a[-2].parent.mkdir(parents=True, exist_ok=True)

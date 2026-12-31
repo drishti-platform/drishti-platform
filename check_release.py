@@ -3,12 +3,14 @@
 """Checks a PUBLISHED platform release on GitHub against platform.yaml. GET only: it never writes anything.
 
 python check_release.py --organisation        before a release: platform.yaml's mirror: and archived: lists against the organisation's repositories on GitHub
-python check_release.py --release i11.3 [--zip <local everything zip>] [--no-zip-listing] [--strict]
+python check_release.py --release i11.3 [--zip <local everything zip>] [--no-zip-listing] [--strict]       live mode: the published release
+python check_release.py --release s15 --docs --parent <cut checkouts> [--release-dir R] [--work W] [--shas F] [--only D1,D3]
+        docs mode, before the publication: the release's documents, rows D1-D10 (release/docs_gate.py; `release publish` runs the same rows first)
 
 FAIL (exit 1): the index release is missing, a draft or a prerelease; its title is not "Drishti Platform <r>"; it is the newest release of
 platform.yaml but not GitHub's Latest; the everything zip, the framework zip, SHA256SUMS.txt or RELEASE.yaml is missing; SHA256SUMS.txt lacks an
 asset or differs from GitHub's digest; RELEASE.yaml disagrees with the row; for the newest release, the live organisation page (.github profile/README.md)
-or the index's ROADMAP.md on main names another release as the current one; the everything zip (listed by HTTP range requests, nothing downloaded
+or the index's ROADMAP.md or README.md on main names another release as the current one; the everything zip (listed by HTTP range requests, nothing downloaded
 whole; or --zip) lacks a live repository, the index included, RELEASE.yaml or SHA-256SUMS; a link of the body does not resolve; a pinned tag does not exist.
 WARN (exit 0; --strict makes them FAIL): a product tag with no release page, a product page without the standard title or the footer, a pinned
 tag the body does not name, an asset the row does not expect. Standard library plus the `gh` command (GET).
@@ -151,7 +153,8 @@ def check(cfg: dict, release: str, zip_path: Path | None = None, listing: bool =
         if not latest or latest.get("tag_name") != release:
             r.fail(f"this is the newest release but GitHub's Latest is {latest and latest.get('tag_name')}")
         import publish_profile as pp
-        for what, live in (("the organisation page (.github profile/README.md)", pp.live_profile_release(gh_get)), ("ROADMAP.md on main", pp.live_roadmap_release(gh_get))):
+        for what, live in (("the organisation page (.github profile/README.md)", pp.live_profile_release(gh_get)), ("ROADMAP.md on main", pp.live_roadmap_release(gh_get)),
+                           ("README.md of the index on main", pp.live_readme_release(gh_get))):
             if live != release:
                 r.fail(f"{what} names {live or 'no release'} as the current release, not {release} (publish_profile.py; make_compatibility.py)")
     body = rel.get("body") or ""
@@ -182,6 +185,23 @@ def check(cfg: dict, release: str, zip_path: Path | None = None, listing: bool =
     return r
 
 
+def docs_mode(a) -> int:
+    """The release's documents before the publication (release/docs_gate.py): exit 1 on any FAIL row."""
+    from release import docs_gate
+    if not a.release or not a.parent:
+        print("FAIL --docs needs --release and --parent (the cut checkouts)")
+        return 2
+    try:
+        only = docs_gate.parse_only(a.only)
+    except ValueError as e:
+        print(f"FAIL {e}")
+        return 2
+    rdir = a.release_dir.expanduser().resolve() if a.release_dir else None
+    work = a.work.expanduser().resolve() if a.work else (rdir / "work" if rdir else None)
+    ctx = docs_gate.Ctx(a.release, a.parent.expanduser().resolve(), work=work, rdir=rdir, shas=a.shas, python=sys.executable)
+    return 1 if any(not ok for _, _, ok, _ in docs_gate.run_rows(ctx, only)) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--release")
@@ -189,7 +209,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--zip", type=Path, help="a local copy of the everything zip to list instead of range requests")
     p.add_argument("--no-zip-listing", action="store_true")
     p.add_argument("--strict", action="store_true", help="warnings fail too")
+    p.add_argument("--docs", action="store_true", help="docs mode (before the publication): rows D1-D10 on --parent and the release folder")
+    p.add_argument("--parent", type=Path, help="--docs: the cut checkouts, one folder per repository")
+    p.add_argument("--release-dir", type=Path, help="--docs: the release folder (lists/, evidence/, work/)")
+    p.add_argument("--work", type=Path, help="--docs: the work folder holding release-<release>-dry/bundles (default <release-dir>/work)")
+    p.add_argument("--shas", type=Path, help="--docs: the commit list (default <release-dir>/lists/shas.txt)")
+    p.add_argument("--only", help="--docs: only these rows, e.g. D1,D3")
     a = p.parse_args(argv)
+    if a.docs:
+        return docs_mode(a)
     try:
         cfg = pl.load()
         if a.organisation:
