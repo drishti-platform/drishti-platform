@@ -14,7 +14,7 @@ leg	on	660	run 5: 546 (2458 with a broken page: every browser test waited out it
 leg	app1	2100	plan figure; the Java side (start, goldens, it) beside the lake, console and browser (R7)
 leg	stores	1200	plan figure; in wave 2 beside app2, the Rupaka homes and the proof legs (R7)
 leg	events	600	plan figure: 5-10 min, beside the framework leg
-leg	modules	2100	plan figure: 20-35 min with the conformance of every catalogue module
+leg	modules	5400	estimate, not measured: conformance and the doors of every catalogue module (a restart of the kit stack each)
 leg	containment	1800	plan figure: 15-30 min, three browsers, after on
 part	gate-java	180	run 5: 145
 part	gate-static	210	run 5: 167
