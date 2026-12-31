@@ -194,3 +194,70 @@ def test_a_tick_by_hand_plans_and_gates_but_runs_no_leg_and_counts_no_start(tmp_
     put(tmp_path / "red-gate", "")
     r = run("--plan")
     assert r.returncode == 1 and "gate0 RED, 1 line(s)" in (folder / "status.txt").read_text() and not ran.exists()
+
+
+def side_by_side(tmp_path, monkeypatch, legs, n, red=(), seconds=0.6, **env):
+    """run_legs with fake leg commands: (result, the (start|end, leg) events in the order they happened)."""
+    events = tmp_path / "events"
+    events.write_text("")
+
+    def command(leg, release, env, raw):
+        return ["bash", "-c", f"echo start {leg} >> '{events}'; sleep {seconds}; echo end {leg} >> '{events}'; exit {int(leg in red)}"], {"PATH": os.environ["PATH"]}
+
+    monkeypatch.setattr(R, "leg_command", command)
+    env = {**units_env(tmp_path), "ROLL_PARALLEL": str(n), **env}
+    out = R.run_legs(list(legs), "r", env, {}, tmp_path, tmp_path / "logs")
+    return out, [tuple(x.split()) for x in events.read_text().splitlines()]
+
+
+def most_at_once(events):
+    now = top = 0
+    for what, _ in events:
+        now += 1 if what == "start" else -1
+        top = max(top, now)
+    return top
+
+
+def test_one_leg_at_a_time_is_the_default_and_a_red_reader_does_not_hold_the_others(tmp_path, monkeypatch):
+    legs = ["libs", "events", "framework", "stores"]
+    (ran, red, left, gave), ev = side_by_side(tmp_path, monkeypatch, legs, 1, red=("events",), seconds=0.05)
+    assert ev == [(w, x) for x in legs for w in ("start", "end")] and (ran, red, left, gave) == (["libs", "framework", "stores"], ["events"], [], "")
+
+
+def test_two_legs_at_most_and_a_leg_only_after_its_producers(tmp_path, monkeypatch):
+    legs = ["libs", "extras", "events", "framework", "homes", "stores"]
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, legs, 2)
+    assert most_at_once(ev) == 2 and sorted(ran) == sorted(legs) and not red and not left
+    at = {e: i for i, e in enumerate(ev)}
+    for reader, producer in (("events", "libs"), ("framework", "libs"), ("homes", "framework"), ("stores", "framework")):
+        assert at["end", producer] < at["start", reader]
+    assert at["end", "extras"] < at["start", "framework"]          # kept apart
+
+
+def test_a_producer_green_for_its_key_holds_nothing_and_a_red_one_keeps_its_readers_back(tmp_path, monkeypatch):
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["events", "stores"], 2, seconds=0.3)
+    assert most_at_once(ev) == 2 and sorted(ran) == ["events", "stores"]
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["framework", "stores", "events"], 2, red=("framework",), seconds=0.1)
+    assert (ran, red, left) == (["events"], ["framework"], ["stores"]) and ("start", "stores") not in ev
+
+
+def test_the_legs_parallel_sh_keeps_apart_never_overlap_and_app1_may_run_beside_stores(tmp_path, monkeypatch):
+    for pair in (("on", "containment"), ("p1b", "ai"), ("app1", "app2")):
+        _, ev = side_by_side(tmp_path, monkeypatch, pair, 2, seconds=0.2)
+        assert most_at_once(ev) == 1, pair
+    _, ev = side_by_side(tmp_path, monkeypatch, ["app1", "stores"], 2, seconds=0.3)
+    assert most_at_once(ev) == 2
+
+
+def test_a_red_libs_stops_further_starts_and_the_leg_in_flight_is_waited_for(tmp_path, monkeypatch):
+    (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["libs", "cleanroom", "extras", "upgrade"], 2, red=("libs",), seconds=0.4)
+    assert red == ["libs"] and ran == ["cleanroom"] and left == ["extras", "upgrade"] and ("end", "cleanroom") in ev and len(ev) == 4
+
+
+def test_the_slots_and_tickets_of_its_own_legs_do_not_make_the_machine_busy(tmp_path):
+    env = units_env(tmp_path)
+    with put(tmp_path / "heavy" / "locks" / "heavy-1.lock", "").open("a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        assert R.busy(env) == "held: heavy-1" and R.busy(env, 1) == ""
+    put(tmp_path / "heavy" / "queue" / f"5-1-{os.getpid()}", "")
+    assert "waits" in R.busy(env) and R.busy(env, 1) == ""
