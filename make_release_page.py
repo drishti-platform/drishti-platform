@@ -123,6 +123,9 @@ def page(cfg: dict, release: str, docs: dict[str, list[str]] | None = None, size
     L = [f"# Drishti Platform {release} — released {row.get('date', 'pending')}", f"{row.get('note', '')}" + (f" · Supersedes: {older}" if older else ""), "",
          "## Download (start here)", "| File | What | Size |", "|---|---|---|"]
     L += [f"| {a} | {b} | {c} |" for a, b, c in downloads(release, sizes, apps)]
+    if row.get("highlights"):          # the release's user-facing notes (platform.yaml), one line each
+        at = L.index("## Download (start here)")
+        L[at:at] = ["## What is new", *(f"- {t}" for t in row["highlights"].values()), ""]
     L += ["> GitHub's \"Source code (zip)\" link below is the index repository only (scripts, COMPATIBILITY, START_HERE guides), not the platform.", "",
           "## Products in this release", "| Product | Version | Tag | What it is | Release notes |", "|---|---|---|---|---|"]
     for p in items:
