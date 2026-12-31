@@ -19,7 +19,7 @@ own (extras, cleanroom, upgrade) is not wrapped. It never sets HEAVY_DURING_DRIL
 It never touches a lane or another release: every clone of its root must be a clone of its own (no linked worktree) without changed files, and its bench scratch
 must hold no other release's copies (chain.sh deletes those). It starts at most ROLL_MAX_PER_DAY times a day; a run with nothing to do is not a start.
 
-Settings (environment): ROLL_PARALLEL 1 (legs in flight at most), ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
+Settings (environment): ROLL_PARALLEL 1 (legs in flight at most), ROLL_MIN_MEM_GB 12 and ROLL_YOUNG_MIN 10 (a leg starts beside others only when MemAvailable covers its peak, the peaks of legs started in the last minutes and this much more), ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
 else main), ROLL_M2_SEED (a third-party Maven folder: wave0 runs again when Tools or Rachana moved), ROLL_WHEELS. Files under <DRILL_BENCH_ROOT>/rolling: lock,
 starts, status.txt, heads.txt, gate0.txt, s15-rolling-<date>.md. rc 0 = nothing red (also: nothing to do, or not now). Standard library only."""
 from __future__ import annotations
@@ -275,10 +275,39 @@ def startable(leg: str, stale: set, ran: list, running: dict) -> bool:
     return all(p in ran or p not in stale for p in legkeys.upstream(leg)) and not any(frozenset((leg, x)) in APART for x in running)
 
 
+def read_mem_gb(meminfo: str) -> float:
+    """MemAvailable in GB (the kernel's estimate of what a new process can take without swapping); a large number when it cannot be read."""
+    try:
+        for line in Path(meminfo).read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1048576
+    except (OSError, ValueError, IndexError):
+        pass
+    return 1e9
+
+
+def mem_available_gb() -> float:
+    return read_mem_gb("/proc/meminfo")
+
+
+def peak_gb(leg: str) -> int:
+    """What a leg takes at its peak (run_id.PEAK), else what it leaves (run_id.LEAVES), else 5."""
+    return run_id.PEAK.get(leg) or run_id.LEAVES.get(leg) or 5
+
+
+def roomy(leg: str, env: dict, young: list[str], avail: float | None = None) -> bool:
+    """Beside other legs only: the memory free now covers this leg's peak, the peaks of the legs started in the last ROLL_YOUNG_MIN minutes (they have
+    not taken theirs yet) and ROLL_MIN_MEM_GB left over for the machine (default 12)."""
+    avail = mem_available_gb() if avail is None else avail
+    return avail >= float(env.get("ROLL_MIN_MEM_GB") or 12) + peak_gb(leg) + sum(peak_gb(x) for x in young)
+
+
 def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, logs: Path) -> tuple[list, list, list, str]:
     """The legs of ``left``, in its order, at most ROLL_PARALLEL in flight: (green, red, not run, why it gave way)."""
     most = max(1, int(env.get("ROLL_PARALLEL") or 1))
     stale, left, ran, red, running, gave, halted = set(left), list(left), [], [], {}, "", False
+    started: dict[str, float] = {}
+    young_s = 60 * float(env.get("ROLL_YOUNG_MIN") or 10)
 
     def over() -> bool:
         return any(p.poll() is not None for p in running.values())
@@ -304,7 +333,8 @@ def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, 
             reap(False)
             leg = None
             if not halted and len(running) < most:
-                leg = next((x for x in left if most == 1 or startable(x, stale, ran, running)), None)
+                young = [x for x in running if time.time() - started.get(x, 0) < young_s]
+                leg = next((x for x in left if most == 1 or (startable(x, stale, ran, running) and (not running or roomy(x, env, young)))), None)
             if leg:
                 gave = settled(env, len(running), over)
                 if not gave:
@@ -315,6 +345,7 @@ def run_legs(left: list[str], release: str, env: dict, raw: dict, folder: Path, 
                     cmd, child = leg_command(leg, release, env, raw)
                     child.update(DRILL_LOG_DIR=str(logs / "roll"), DRILL_NO_INDEXER_MASK="1")
                     running[leg] = subprocess.Popen(cmd, env=child)
+                    started[leg] = time.time()
                     show()
                     continue
             if not running:

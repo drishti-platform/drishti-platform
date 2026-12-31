@@ -45,6 +45,14 @@ def units_env(tmp_path, units=""):
     return {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HEAVY_HOME": str(tmp_path / "heavy"), "ROLL_IDLE_MIN": "0", "ROLL_MAX_LOAD": "100000", "ROLL_LOAD_WAIT_MIN": "0"}
 
 
+
+@pytest.fixture(autouse=True)
+def roomy_machine(monkeypatch):
+    """The leg-order tests do not depend on this machine's free memory (the memory gate has its own test)."""
+    import rolling as R
+    monkeypatch.setattr(R, "mem_available_gb", lambda: 1e9)
+
+
 def test_busy_names_a_drill_a_hold_a_held_slot_and_a_waiting_job(tmp_path):
     env = units_env(tmp_path)
     assert R.busy(env) == ""
@@ -308,3 +316,16 @@ def test_the_status_file_names_every_leg_in_flight(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "status", lambda folder, verdict, lines: seen.append(verdict))
     side_by_side(tmp_path, monkeypatch, ["libs", "extras"], 2, seconds=0.3)
     assert seen[:2] == ["running libs", "running libs, extras"]
+
+
+def test_a_leg_starts_beside_others_only_when_memory_covers_its_peak_and_the_young_legs_peaks(tmp_path):
+    import rolling as R
+    (tmp_path / "meminfo").write_text("MemTotal: 64000000 kB\nMemAvailable:   41943040 kB\n")
+    assert round(R.read_mem_gb(str(tmp_path / "meminfo"))) == 40
+    assert R.read_mem_gb(str(tmp_path / "none")) > 1000                     # unreadable: no gate
+    assert R.peak_gb("stores") == 35 and R.peak_gb("libs") == 5 and R.peak_gb("events") == 5
+    env = {"ROLL_MIN_MEM_GB": "12"}
+    assert R.roomy("app1", env, [], avail=40)                                      # 12 + 25 <= 40
+    assert not R.roomy("app1", env, ["libs"], avail=40)                            # a young libs reserves 5 more
+    assert not R.roomy("stores", env, [], avail=40)                                # 12 + 35 > 40
+    assert R.roomy("stores", {"ROLL_MIN_MEM_GB": "4"}, [], avail=40)
