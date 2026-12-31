@@ -237,7 +237,8 @@ def main(argv: list[str] | None = None) -> int:
         to = root / "drishti" / "lib" / "wheels"
         to.mkdir(parents=True, exist_ok=True)
         for w in wheels:
-            shutil.copy2(w, to / w.name)
+            if not (to / w.name).exists() or not os.path.samefile(w, to / w.name):     # a rolling root takes its wheels from its own lib/wheels
+                shutil.copy2(w, to / w.name)
         env, why = pf.load_env(a.release)                          # again: the clones are there now, and with them every default that drill.env reads from them
         if not env:
             raise Stop(why)
