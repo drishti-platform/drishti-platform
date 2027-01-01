@@ -144,3 +144,12 @@ def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc,
     if not second:                                                       # the UI side's tests see the application's installed modules, the rest what the drill set
         homes = dict(x.split(" ", 1) for x in (top / "ran.homes").read_text().splitlines())
         assert homes["console,browser"] == str(top / "app1/ui/app/modules") and homes["pack,install"] == env["DRISHTI_MODULES_HOME"] != homes["console,browser"]
+
+
+def test_a_load_that_stays_up_after_the_ui_install_never_starts_the_console_side(app, tmp_path_factory):
+    top = tmp_path_factory.mktemp("busy")
+    env = leg_world(app, top)
+    (app / "tools/drill.py").write_text(STUB + "if parts == 'install' and os.environ['DRISHTI_APP_HOME'].endswith('ui/app'):\n    open(os.environ['DRILL_LOADAVG'], 'w').write('9999.0 1 1 1/1 1\\n')\n")
+    r = subprocess.run(["bash", str(ROOT / "drill/legs/app1.sh")], env={**env, "DRILL_APP1_LOAD_WAITS": "1"}, capture_output=True, text=True, timeout=120)
+    ran = (top / "ran").read_text()
+    assert r.returncode == 1 and "console,browser" not in ran and "the console side NOT started" in r.stdout, r.stdout + r.stderr
