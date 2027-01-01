@@ -40,7 +40,11 @@ MAVEN_ARGS="${MAVEN_ARGS:-} -Dmaven.test.failure.ignore=true" python3 $D1 --part
 ls "$DRISHTI_APP_HOME"/modules/banking-*.dmod > /dev/null 2>&1 || { echo "== app1 ENDS HERE: the package is not installed (pack and install did not run or failed), so goldens, it, lake, console and browser were NOT RUN. Go on with DRILL_APP1_ARGS=--resume"; exit 1; }
 export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME DRISHTI_FIGURES_OUT="$DRILL_APP1_STATE/out/figures"          # the figures file (before-and-after tool) runs with only the output folder set: it writes the figures, no baseline to compare
 # the Java side beside the UI side (one installed package each); this leg waits for both, and a stop of the leg ends them with its process tree
-( echo "== app1-it start $(date '+%F %T')"; python3 $D1 --parts start,goldens,it || { echo "== app1-it FAILED (rc recorded)"; exit 1; } ) & PJ=$!
+# the judge reads the integration tests' reports from the leg's own out folder: the build's target folder is removed after the leg (clean.py)
+keep_reports() { local from=$DRILL_APP1_HOME/tests/it/target/surefire-reports to=$DRILL_APP1_STATE/out/it-reports; [ -d "$from" ] || return 0
+  rm -rf -- "$to"; mkdir -p "$to"; find "$from" -maxdepth 1 -name 'TEST-*.xml' -exec cp -p -t "$to" {} +; }   # -p: the judge reads when each was written
+( echo "== app1-it start $(date '+%F %T')"; rc=0; python3 $D1 --parts start,goldens,it || rc=1; keep_reports || rc=1
+  [ "$rc" = 0 ] || { echo "== app1-it FAILED (rc recorded)"; exit 1; } ) & PJ=$!
 # the UI side shares nothing it writes with the Java side: its own application home (the package installed again there), settings folder and lake cache
 ( UI=$DRILL_APP1_STATE/ui; mkdir -p "$DRILL_APP1_STATE/out/ui" "$UI/app" "$UI/envs" "$UI/lake-cache"; clean_building "$UI/lake-cache"
   export DRISHTI_APP_HOME=$UI/app APP_TEST_APP_HOME=$UI/app DRISHTI_ENVS=$UI/envs DRISHTI_LAKE_CACHE=$UI/lake-cache

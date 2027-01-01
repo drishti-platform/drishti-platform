@@ -240,7 +240,8 @@ def junit(folder, cls, tests):
 def test_a_red_app1_stands_only_with_the_known_red_read_from_its_own_run(lab, capsys, monkeypatch, what, rc):
     root, logs = lab
     run_leg(root, logs, "app1", 1)
-    state, folder = logs.parent / "app1-state", root / stages.APP1_IT_REPORTS
+    state = logs.parent / "app1-state"
+    folder = state / stages.APP1_IT_REPORTS
     (state / "out").mkdir(parents=True)
     if what == "the goldens' older reports beside it":
         junit(folder, "a.GoldenTest", {"g": None})

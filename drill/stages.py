@@ -156,8 +156,8 @@ APP1_PARTS = ("preflight", "build", "pack", "install", "start", "goldens", "it",
 APP1_TEST = "com.ash.drishtiplatform.banking.it.MarketRiskBuildTimeTest"
 #: the one test that stays red, a known limitation by the owner's decision (its test date puts one book under two desks, which the engine refuses by design), only with these words
 APP1_KNOWN = (f"{APP1_TEST}.theShippedLimitLetsTheSameBuildEndAndItIsMadeOnce", "names its nodes by their own value (ids: leaf)")
-#: where app1's run keeps its evidence: the parts' journal and the integration tests' log in its state folder (drill.env DRILL_APP1_STATE), the reports in Banking's clone
-APP1_JOURNAL, APP1_IT_LOG, APP1_IT_REPORTS = "out/journal.jsonl", "out/it.log", "drishti-banking/tests/it/target/surefire-reports"
+#: where app1's run keeps its evidence, all in its state folder (drill.env DRILL_APP1_STATE): the parts' journal, the integration tests' log and their reports
+APP1_JOURNAL, APP1_IT_LOG, APP1_IT_REPORTS = "out/journal.jsonl", "out/it.log", "out/it-reports"          # the reports: legs/app1.sh keeps a copy
 #: the lake, console and browser side runs beside the Java side in its own out folder (legs/app1.sh, release process R7): its journal counts with the first
 APP1_UI_JOURNAL = "out/ui/journal.jsonl"
 
@@ -172,13 +172,13 @@ def reports(folder: Path, names: str = "TEST-*.xml") -> dict[str, tuple[str, str
     return out
 
 
-def app1_open(root: Path, state: Path | None) -> tuple[list[str], list[str], list[str]]:
+def app1_open(state: Path | None) -> tuple[list[str], list[str], list[str]]:
     """What a red app1 has open, read from its own run, never from a hand record: (the parts settled, the known red, the items nobody settled).
     The parts' journal (<state>/out/journal.jsonl, Banking's tools/drill.py) names each part's outcome per build key: at the last build every part of APP1_PARTS
-    passed, but for the integration tests, which may fail only on APP1_KNOWN with its words; their reports (Banking's tests/it/target/surefire-reports) are what
+    passed, but for the integration tests, which may fail only on APP1_KNOWN with its words; their reports (<state>/out/it-reports, the leg's copy) are what
     the last summary line of <state>/out/it.log counts, none skipped. The key names the Banking build, so a part resumed later stands on the same package."""
     journal = state / APP1_JOURNAL if state else None
-    log, folder = (state / APP1_IT_LOG if state else None), root / APP1_IT_REPORTS
+    log, folder = (state / APP1_IT_LOG if state else None), (state / APP1_IT_REPORTS if state else None)
     if not journal or not journal.is_file() or not log.is_file() or not folder.is_dir():
         return [], [], [f"its parts' journal or its integration tests' reports are not there (DRILL_APP1_STATE {state}, {folder})"]
     ui = state / APP1_UI_JOURNAL
@@ -250,7 +250,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     known, refused, docs, accepted_reds = [], "", [], []
     state = Path(env["DRILL_APP1_STATE"]) if env.get("DRILL_APP1_STATE") else None
     app1_line = legkeys.latest(store, "app1", keys["app1"][0]) if keys.get("app1") else None
-    app1, app1_known, app1_left = app1_open(root, state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
+    app1, app1_known, app1_left = app1_open(state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
     for leg in legs:
         if leg == "stores" or not keys.get(leg):
             continue

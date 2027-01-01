@@ -64,8 +64,8 @@ def test_the_app1_leg_runs_its_two_sides_at_once_in_two_out_folders():
 
 
 def test_the_judge_reads_the_console_side_of_app1_from_its_own_journal(tmp_path):
-    state, root = tmp_path / "state", tmp_path / "root"
-    reports = root / stages.APP1_IT_REPORTS
+    state = tmp_path / "state"
+    reports = state / stages.APP1_IT_REPORTS
     reports.mkdir(parents=True)
     (reports / "TEST-a.xml").write_text('<testsuite><testcase classname="a" name="t"/></testsuite>', encoding="utf-8")
     line = lambda part: json.dumps({"part": part, "outcome": "passed", "seconds": 1, "key": "k1", "at": "2030-01-01T10:00:00"}) + "\n"   # noqa: E731
@@ -73,12 +73,31 @@ def test_the_judge_reads_the_console_side_of_app1_from_its_own_journal(tmp_path)
     (state / "out" / "journal.jsonl").write_text("".join(line(p) for p in ("preflight", "build", "pack", "install", "start", "goldens", "it")), encoding="utf-8")
     (state / "out" / "it.log").write_text("Tests run: 1, Failures: 0, Errors: 0, Skipped: 0\n", encoding="utf-8")
     os.utime(reports / "TEST-a.xml", (4102480800, 4102480800))                                  # written during the it part
-    good, _, open_ = stages.app1_open(root, state)
+    good, _, open_ = stages.app1_open(state)
     assert "part console: not run" in open_ and "part browser: not run" in open_
     (state / "out" / "ui" / "journal.jsonl").write_text(line("console") + line("browser"), encoding="utf-8")
-    good, _, open_ = stages.app1_open(root, state)
+    good, _, open_ = stages.app1_open(state)
     assert "part console: passed at build k1" in good and "part browser: passed at build k1" in good
     assert not any("console" in x or "browser" in x for x in open_), open_
+
+
+def test_the_leg_keeps_the_integration_reports_with_their_times_where_the_judge_reads_them(tmp_path):
+    leg = (ROOT / "drill" / "legs" / "app1.sh").read_text(encoding="utf-8")
+    assert "keep_reports() {" in leg and "|| rc=1; keep_reports" in leg          # kept after the run, red or green
+    fn = leg[leg.index("keep_reports() {"):leg.index('( echo "== app1-it start')]
+    home, state = tmp_path / "banking", tmp_path / "state"
+    made = home / "tests" / "it" / "target" / "surefire-reports"
+    made.mkdir(parents=True)
+    (made / "TEST-a.xml").write_text("<testsuite/>", encoding="utf-8")
+    (made / "a.txt").write_text("not a report", encoding="utf-8")
+    os.utime(made / "TEST-a.xml", (1_000_000_000, 1_000_000_000))
+    env = {**os.environ, "DRILL_APP1_HOME": str(home), "DRILL_APP1_STATE": str(state)}
+    subprocess.run(["bash", "-c", fn + "keep_reports"], check=True, env=env)
+    kept = state / stages.APP1_IT_REPORTS
+    assert [f.name for f in kept.iterdir()] == ["TEST-a.xml"] and (kept / "TEST-a.xml").stat().st_mtime == 1_000_000_000
+    shutil.rmtree(home / "tests" / "it" / "target")                             # cleaned: a later call leaves the copy as it is
+    subprocess.run(["bash", "-c", fn + "keep_reports"], check=True, env=env)
+    assert (kept / "TEST-a.xml").is_file()
 
 
 def test_app1_and_stores_peaks_add_up_now_that_they_may_overlap():
