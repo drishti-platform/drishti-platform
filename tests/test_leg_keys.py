@@ -170,6 +170,53 @@ def test_documents_move_the_key_not_the_doc_free_key_and_the_doc_free_key_chains
     assert all(before[x][1] == after[x][1] for x in L.ORDER)
 
 
+def test_a_setting_named_after_a_leg_moves_that_leg_and_no_other(world):
+    root, env = world
+    before = keys(env)
+    after = keys({**env, "DRILL_APP1_ARGS": "--resume"})
+    moved = {x for x in L.ORDER if before[x][0] != after[x][0]}
+    assert "app1" in moved
+    assert not moved & {"framework", "app2", "rupaka", "cluster", "libs"}, moved
+
+
+def index_of(root: Path) -> Path:
+    ix = root / "drishti-platform"
+    ix.mkdir()
+    git(ix, "init", "-q")
+    return ix
+
+
+def test_the_ledgers_of_the_drill_move_no_key(world):
+    root, env = world
+    ix = index_of(root)
+    commit(ix, "drill/accepted.tsv", "one\n")
+    commit(ix, "tests/test_x.py", "x = 1\n")
+    before = keys(env)
+    commit(ix, "drill/accepted.tsv", "two\n")
+    commit(ix, "drill/deferred.tsv", "later\n")
+    commit(ix, "tests/test_x.py", "x = 2\n")
+    assert {x: k[0] for x, k in keys(env).items()} == {x: k[0] for x, k in before.items()}
+    commit(ix, "release/steps.py", "y = 1\n")                                   # what the clean room runs still counts
+    assert keys(env)["cleanroom"][0] != before["cleanroom"][0]
+    assert not any(L.is_ledger(f) for leg in L.ORDER for f in L.closure(leg)[0])
+
+
+def test_writing_the_publish_day_in_platform_yaml_moves_no_key_and_any_other_change_of_it_does(world):
+    root, env = world
+    ix = index_of(root)
+    text = "releases:\n  t1:\n    date: unreleased\n    note: a\n  t0:\n    date: 2026-01-01\n"
+    commit(ix, "platform.yaml", text)
+    before = keys(env)
+    commit(ix, "platform.yaml", text.replace("unreleased", "2027-01-02"))
+    assert keys(env)["cleanroom"][:2] == before["cleanroom"][:2]
+    for other in (text.replace("note: a", "note: b"), text.replace("2026-01-01", "2026-01-03")):
+        commit(ix, "platform.yaml", other)
+        assert keys(env)["cleanroom"][0] != before["cleanroom"][0], other
+    kit = (L.KIT / "platform.yaml").read_bytes()                                  # the kit's own copy, which the legs' closures hold
+    m = L.sys.modules["platform_lib"].release_row_date(kit.decode(), re.search(r"(?m)^releases:\n(?:[ \t]*(?:#.*)?\n)*  (\S+):", kit.decode())[1])
+    assert L.undated(kit) == (kit.decode()[:m.start(2)] + "unreleased" + kit.decode()[m.end(2):]).encode()
+
+
 def test_settings_tools_and_relaxing_switches_move_the_key_place_names_do_not(world, tmp_path):
     root, env = world
     base = keys(env)["framework"]

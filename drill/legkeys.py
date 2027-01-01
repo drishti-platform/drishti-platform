@@ -46,7 +46,7 @@ KIT = HERE.parent
 sys.path.insert(0, str(HERE))
 from run_id import LEGS, SIDE_LEGS  # noqa: E402
 
-FORMAT = "legkeys-format 1"          # a change of the key lines changes this line, and so every key
+FORMAT = "legkeys-format 2"          # a change of the key lines changes this line, and so every key
 ORDER = ("wave0", *LEGS, *SIDE_LEGS)  # producers come before the legs that read what they make
 FIXED_SH = ("drill/legs/lib.sh", "drill/drill.env", "drill/leg_verdict.sh", "quick.py")
 FIXED_PY = ("drill/drill.env",)
@@ -103,9 +103,9 @@ def git(repo: Path, *a: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True)
 
 
-def blob(path: Path) -> str:
-    """git hash-object of the file on disk: what ran is what is keyed."""
-    data = path.read_bytes()
+def blob(path: Path, data: bytes | None = None) -> str:
+    """git hash-object of the file on disk (or of ``data``, what of it counts): what ran is what is keyed."""
+    data = path.read_bytes() if data is None else data
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
@@ -248,13 +248,43 @@ def normalise(value: str, env: dict) -> str:
     return value
 
 
+#: the legs whose name marks a setting as theirs (DRILL_APP1_...); the framework's settings (DRILL_FW_...) are the whole chain's
+LEG_NAMES = frozenset(x.upper() for x in ORDER if x not in ("wave0", "framework"))
+
+
+def another_legs(name: str, leg: str) -> bool:
+    """True for a setting named after another leg that this leg's own files do not read: it moves that leg's key, not this one's."""
+    m = re.match(r"DRILL_([A-Z0-9]+)_", name)
+    return bool(m) and m[1] in LEG_NAMES and m[1] != leg.upper() and name not in RELAX and name not in closure(leg)[3]
+
+
+#: the index files that are the drill's record, not anything a leg builds or runs: the accepted and deferred reds, and the kit's own tests
+LEDGERS = ("drill/accepted.tsv", "drill/deferred.tsv", "tests/")
+
+
+def is_ledger(path: str) -> bool:
+    return any(path == x or (x.endswith("/") and path.startswith(x)) for x in LEDGERS)
+
+
+def undated(data: bytes) -> bytes:
+    """platform.yaml with the newest release row (the first under releases:, the one being published) as it was before the publish day was written
+    (drill/cut.py redate): the date is words on a page, and writing it at publish moves no key. Any other change of the file does. No setting decides
+    the row, so a drill under another label computes the same keys."""
+    sys.path.insert(0, str(KIT))
+    from platform_lib import PENDING, release_row_date
+    text = data.decode("utf-8", "replace")
+    first = re.search(r"(?m)^releases:\n(?:[ \t]*(?:#.*)?\n)*  ([^ \t#][^:\n]*):", text)
+    m = release_row_date(text, first[1]) if first else None
+    return (text[:m.start(2)] + PENDING + text[m.end(2):]).encode() if m else data
+
+
 def env_lines(leg: str, env: dict) -> list[str]:
     names = set(closure(leg)[2]) | assigned(KIT / SETTINGS) | {n for n in env if n.startswith(PREFIXES)}
     if env.get("DRILL_SITE_ENV"):
         names |= assigned(Path(env["DRILL_SITE_ENV"]))
     out = []
     for n in sorted(names):
-        if place(n):
+        if place(n) or another_legs(n, leg):
             continue
         v = env.get(n)
         if v is None:
@@ -311,6 +341,7 @@ def repo_lines(leg: str, env: dict) -> tuple[list[str], list[str]]:
     root = Path(env.get("DRILL_ROOT", "/nonexistent"))
     out, free = [], []
     for r, paths in sorted((stages.READS.get(leg) or stages.SIDE_READS.get(leg, {})).items()):
+        index = r == "drishti-platform"
         k = (str(root), r, paths)
         if k not in _REPO:
             repo = root / r
@@ -322,7 +353,7 @@ def repo_lines(leg: str, env: dict) -> tuple[list[str], list[str]]:
                 if st.returncode:
                     raise KeyError_(f"{r}: git status failed: {st.stderr.strip()[-200:]}")
                 bad = [x for x in st.stdout.splitlines() if x.strip() and f"/{STAMPS}/" not in f"/{x[3:]}"
-                       and not (x.startswith("??") and f"/{SCRATCH}/" in f"/{x[3:]}")]
+                       and not (x.startswith("??") and f"/{SCRATCH}/" in f"/{x[3:]}") and not (index and is_ledger(x[3:]))]
                 if bad:
                     raise KeyError_(f"{r} holds changed or untracked files under what leg {leg} reads: {'; '.join(x.strip() for x in bad[:4])}")
                 lines = []
@@ -332,7 +363,15 @@ def repo_lines(leg: str, env: dict) -> tuple[list[str], list[str]]:
                 ls = git(repo, "ls-tree", "-r", "--full-tree", "HEAD", "--", *spec)
                 if ls.returncode:
                     raise KeyError_(f"{r}: git ls-tree failed: {ls.stderr.strip()[-200:]}")
-                kept = [x for x in ls.stdout.splitlines() if not is_doc(x.split("\t", 1)[-1])]
+                listed = ls.stdout.splitlines()
+                if index:                           # file by file: the drill's ledgers are left out, and platform.yaml counts without the publish day
+                    listed = [x for x in listed if not is_ledger(x.split("\t", 1)[-1])]
+                    dated = git(repo, "show", "HEAD:platform.yaml")
+                    if dated.returncode == 0:
+                        same = blob(repo / "platform.yaml", undated(dated.stdout.encode()))
+                        listed = [f"100644 blob {same}\tplatform.yaml" if x.endswith("\tplatform.yaml") else x for x in listed]
+                    lines = [f"repo {r} packed {hashlib.sha256(chr(10).join(listed).encode()).hexdigest()[:20]} ({len(listed)} files)"]
+                kept = [x for x in listed if not is_doc(x.split("\t", 1)[-1])]
                 _REPO[k] = (lines, [f"repo-docfree {r} {hashlib.sha256(chr(10).join(kept).encode()).hexdigest()[:20]} ({len(kept)} files)"])
         out += _REPO[k][0]
         free += _REPO[k][1]
@@ -362,7 +401,7 @@ def key_of(leg: str, env: dict | None = None) -> tuple[str, str, list[str], str]
     files, missing, _, _ = closure(leg)
     checkouts(leg, env)
     repo, free = repo_lines(leg, env)
-    kit = [f"kit {f} {blob(KIT / f)}" for f in files if (KIT / f).is_file()] + [f"kit-unresolved {m}" for m in missing]
+    kit = [f"kit {f} {blob(KIT / f, undated((KIT / f).read_bytes()) if f == 'platform.yaml' else None)}" for f in files if (KIT / f).is_file()] + [f"kit-unresolved {m}" for m in missing]
     ups = [(p, key_of(p, env)) for p in upstream(leg)]
     inputs = []                                  # a folder outside the repositories whose ID file says what it holds (# input: VAR)
     for v in header(leg, "input"):
