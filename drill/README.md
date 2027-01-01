@@ -62,7 +62,8 @@ is readable. `parallel.sh` and `chain.sh` show the full `systemd-run` line in th
 
 Legs: `libs`, `framework`, `homes`, `p1b`, `rupaka`, `on`, `app1`, `stores`, `app2`, `ai`, `cluster`, `extras`, `events` (the events
 server, beside the framework leg), `modules` (the catalogue's kit and conformance on the proof home), `containment` (the containment suite in
-three browsers, after `on` and before `app1`), and the side legs `cleanroom` and `upgrade`. Every leg runs on one JDK: 25, or the one
+three browsers, after `on` and before `app1`; green only when every browser ran blocking cases and missed none, a run of no case is
+NOT RUN and red: `drill/containment_verdict.py` reads `results.json`, never the runner's exit code), and the side legs `cleanroom` and `upgrade`. Every leg runs on one JDK: 25, or the one
 `DRILL_JAVA_HOME` names.
 
 `DRILL_ROOT/DRILL-CLONES.txt` says that the folder holds the drill clones. A leg holds a shared lock on it while it runs. A release whose
