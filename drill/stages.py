@@ -42,6 +42,7 @@ ACCEPTED_HEADING = "Reds the owner ACCEPTED for this release (drill/accepted.tsv
 DOCS_HEADING = "Documents alone moved since the green line (--docs-ok): the doc-free key is green"
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
+REPEATS_HEADING = "Framework: green only on a repeat or after a page reload (its run's flakes.log): listed, not red"
 APP1_KNOWN_HEADING = "Known red, not green (owner, 2026-12-20): a known limitation, handled in i13"
 APP1_HEADING = "app1: red in its own run only for the known red below; every other part passed at its last build (its own journal, drill.env DRILL_APP1_STATE)"
 FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
@@ -307,6 +308,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         known.append(f"     lake-containers: {f'deferred ({why}); {said}' if why else said}")
     if settled:
         print("\n".join([FW_HEADING, *(f"     {x}" for x in settled)]))
+    if again := own_rows(last.get("framework"), "framework-repeats.txt"):
+        print("\n".join([REPEATS_HEADING, *(f"     framework: {' | '.join(r)}" for r in again)]))
     if app1 and not app1_left:
         print("\n".join([APP1_HEADING, *(f"     app1: {x}" for x in app1)]))
     if app1_known and not app1_left:

@@ -23,4 +23,9 @@ fi
 # the release's known reds of the gate's tools quick checks, with the figures it accepted (drishti tools/drillkit/known_checks.py)
 K="$(dirname "$(readlink -f "$0")")/../known-checks-$DRILL_RELEASE.txt"; [ -f "$K" ] && export DRILL_KNOWN_CHECKS="$K"
 read -ra MODE <<< "${DRILL_FW_MODE:---full}"
-exec tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer
+# what passed only on a repeat, or after a page reload, stays green but is kept for the judge (stages.py): the lines this run adds to the drill's flakes.log
+F=$DRILL_FW_DRILL_STATE/flakes.log; had=$(cat "$F" 2>/dev/null | wc -l)
+[[ "${DRILL_FW_MODE:---full}" != --full ]] || rm -f "$PL/framework-repeats.txt"      # a resumed run adds to what its first run kept
+tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer; rc=$?
+[ -f "$F" ] && tail -n "+$((had + 1))" "$F" >> "$PL/framework-repeats.txt"
+exit $rc

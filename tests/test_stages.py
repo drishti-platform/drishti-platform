@@ -295,6 +295,18 @@ def test_without_the_state_of_its_own_drill_the_framework_is_red(lab, capsys):
     assert judge(root, logs) == 1
 
 
+def test_a_repeat_in_the_framework_s_own_run_is_listed_and_stays_green(lab, capsys):
+    root, logs = lab
+    (logs / "proof-legs").mkdir(exist_ok=True)
+    (logs / "proof-legs/framework-repeats.txt").write_text("2027-01-01T05:49:16-0500 reloaded once after ERR_NETWORK_CHANGED: tests/test_x.py::test_y\n")
+    capsys.readouterr()
+    assert judge(root, logs) == 0
+    out = capsys.readouterr().out
+    assert out.index(stages.REPEATS_HEADING) < out.index("framework: 2027-01-01T05:49:16-0500 reloaded once")
+    leg = (Path(stages.__file__).parent / "legs" / "framework.sh").read_text(encoding="utf-8")
+    assert '"$PL/framework-repeats.txt"' in leg and "exec tools/drill.sh" not in leg      # the leg outlives its drill, to keep the lines
+
+
 def test_the_known_red_of_on_stands_under_its_own_heading(lab, capsys):
     root, logs = lab
     (logs / "proof-legs").mkdir()
