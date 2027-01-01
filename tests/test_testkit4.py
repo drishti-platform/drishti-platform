@@ -108,18 +108,22 @@ def test_clean_removes_a_read_only_tree_inside_the_roots_and_refuses_anything_el
 
 def test_clean_leg_deletes_what_the_leg_made_when_the_chain_environment_names_it(tmp_path):
     b = tmp_path / "scratch" / "bench"
-    for n in ("drill-t1-home-app1", "drill-t1-state/app1", "drill-t1-state/m2/app1", "drill-t1-home-proof", "drill-t1-state/envs-p1b", "lake-cache-app1/abc"):
+    for n in ("drill-t1-home-app1", "drill-t1-state/app1", "drill-t1-state/m2/app1", "drill-t1-home-proof", "drill-t1-state/envs-p1b", "lake-cache-app1/abc",
+              "../../lanes/d/drishti-banking/tests/it/target"):
         (b / n).mkdir(parents=True)
         (b / n / "f").write_text("x")
     (b / "drill-t1-state" / "app1" / "x.log").write_text("log")
     env = {**os.environ, "DRILL_BENCH_ROOT": str(b), "DRILL_LANES_ROOT": str(tmp_path / "lanes"), "DRILL_STATE": str(b / "drill-t1-state"), "DRILL_ROOT": str(tmp_path / "lanes" / "d"),
            "DRILL_FW_HOME_APP1": str(b / "drill-t1-home-app1"), "DRILL_APP1_STATE": str(b / "drill-t1-state" / "app1"), "DRILL_APP1_M2": str(b / "drill-t1-state" / "m2" / "app1"),
-           "DRILL_APP1_LAKE_CACHE": str(b / "lake-cache-app1"), "DRILL_FW_HOME_PROOF": str(b / "drill-t1-home-proof")}
+           "DRILL_APP1_LAKE_CACHE": str(b / "lake-cache-app1"), "DRILL_APP1_HOME": str(tmp_path / "lanes" / "d" / "drishti-banking"),
+           "DRILL_FW_HOME_PROOF": str(b / "drill-t1-home-proof")}
     r = subprocess.run([sys.executable, str(CLEAN), "leg", "app1"], capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stderr
     assert not (b / "drill-t1-home-app1").exists() and not (b / "drill-t1-state" / "m2" / "app1").exists() and not (b / "drill-t1-state" / "app1").exists()
     assert not (b / "lake-cache-app1").exists()                                # the home's lake cache goes with its home: no entry outlives it
     assert (b / "drill-t1-home-proof").exists() and (b / "drill-t1-state" / "envs-p1b").exists()      # another leg's, not this one's
+    it = tmp_path / "lanes" / "d" / "drishti-banking" / "tests" / "it"
+    assert it.is_dir() and not (it / "target").exists(), r.stdout             # what the build of tests/it left goes; its sources stay
     r = subprocess.run([sys.executable, str(CLEAN), "leg", "cluster"], capture_output=True, text=True, env={**env, "DRILL_CLEAN": "0"})
     assert "nothing deleted" in r.stdout and (b / "drill-t1-home-proof").exists()
 
