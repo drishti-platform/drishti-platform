@@ -68,6 +68,6 @@ step i-status run "$PY" "${S[@]}" status "${C[@]}"
 run env P="$P" E="$E" T0="$T0" OWNERS="$OWN:$ENVDIR:$APPDIR" "$PY" "$HERE/upgrade_checks.py" > "$E/checks.log" 2>&1; crc=$?
 run env PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" "$PY" "$HERE/upgrade_var_page.py" http://127.0.0.1:27480 drishti-dev-admin "$E/var-page.png" >> "$E/checks.log" 2>&1 || crc=1
 stop_copy; sleep 3; ss -ltnH | grep -qE ':(28480|28791|28792|27480) ' && echo "FAIL a port of the copy is still open" >> "$E/checks.log"
-grep -E '^(PASS|FAIL)' "$E/checks.log"; f=$(grep -c '^FAIL' "$E/checks.log")
-note "END upgrade proof start rc=$src, doctor rc=$drc, doors rc=$orc, checks rc=$crc: $(grep -c '^PASS' "$E/checks.log") passed, $f failed"
+grep -E '^(PASS|WARN|FAIL)' "$E/checks.log"; f=$(grep -c '^FAIL' "$E/checks.log")
+note "END upgrade proof start rc=$src, doctor rc=$drc, doors rc=$orc, checks rc=$crc: $(grep -c '^PASS' "$E/checks.log") passed, $f failed, $(grep -c '^WARN' "$E/checks.log") warned"
 [ "$src" = 0 ] && [ "$drc" = 0 ] && [ "$orc" = 0 ] && [ "$crc" = 0 ] && [ "$f" = 0 ]
