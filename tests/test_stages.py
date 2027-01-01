@@ -313,3 +313,14 @@ def test_a_known_red_record_of_another_run_is_never_read(lab, capsys):
     assert judge(root, logs) == 0                                      # the keys and the store of this run (ENV), as every judging
     out = capsys.readouterr().out
     assert "another run" not in out and stages.RED_HEADING not in out and stages.ON_HEADING not in out
+
+
+def test_a_leg_put_off_for_the_release_is_said_and_not_red(lab, capsys):
+    """drill/deferred.tsv names a leg for a release (the owner's decision): its red run is listed with the reason; any other release still owes it."""
+    root, logs = lab
+    run_leg(root, logs, "containment", rc=1)
+    assert verdict(lab, capsys) == (1, {"containment"})
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False, None, {**ENV, "DRILL_RELEASE": "s15roll", "DRILL_ROOM_RELEASE": "s15"}) == 0
+    out = capsys.readouterr().out
+    assert "     containment: deferred (the containment suite" in out and "RED  containment" not in out

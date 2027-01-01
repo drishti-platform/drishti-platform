@@ -265,6 +265,9 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             app1.insert(0, f"rc {line['rc']} {line['time']} key {k}")
             continue
         said = f"rc {line['rc']} {line['time']}" if line else "not run"
+        if why := deferred.reason(leg, env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", "")):     # a leg the owner put off for this release (drill/deferred.tsv): said, not red
+            known.append(f"     {leg}: deferred ({why}); {said}")
+            continue
         if legkeys.unstable(store, leg, k):
             said += "; UNSTABLE: green earlier on the same inputs, red since"
         print(f"RED  {leg}: key {k}: {said}")
