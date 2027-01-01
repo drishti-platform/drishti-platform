@@ -4,6 +4,7 @@
 import glob, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 P, E, T0 = (os.environ[k] for k in ("P", "E", "T0")); sys.path[:0] = [P + "/home/tools", P + "/home/tools/launch"]
 import clusterctl, devsecrets, doctor
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import page_judge
 C, S, bad = "http://127.0.0.1:27480", "http://127.0.0.1:28480", []
 def chk(name, ok, words=""):
     print(("PASS " if ok else "FAIL ") + name + (": " + str(words) if words != "" else ""), flush=True); ok or bad.append(name)
@@ -57,7 +58,8 @@ body = json.dumps({"scope": "BANK", "method": "addon", "candidates": [{"tradeId"
 c, b = get(S + "/api/v1/risk/exposure/what-if", None, body, **{**tok, "Content-Type": "application/json"}); d = js(b)
 chk("exposure what-if addon answers (sa_ccr_py on)", c == 200 and "incremental" in d, f"HTTP {c} method {d.get('method')} incremental {json.dumps(d.get('incremental'))[:160] if c == 200 else b[:240]}")
 for u in ("/", "/var", "/data", "/bi/catalogue", "/home/sa_cva_py", "/home/sa_ccr_py", "/home/large_exposures_py"):
-    c, b = get(C + u, o); chk(f"console {u}", c == 200 and not re.search(r"DRS-\d{4}|There is no page", b), f"HTTP {c}, {len(b)} characters" + ("; " + re.search(r"DRS-\d{4}|There is no page", b).group() if re.search(r"DRS-\d{4}|There is no page", b) else ""))
+    c, b = get(C + u, o); ok, errors, warnings = page_judge.read(c, b); chk(f"console {u}", ok, f"HTTP {c}, {len(b)} characters" + "".join("; " + x for x in errors))
+    for w in warnings: print(f"WARN console {u}: {w}", flush=True)
 for f in sorted(glob.glob(P + "/home/data/logs/server-drishti-*.log") + glob.glob(P + "/home/data/logs/console.log") + glob.glob(P + "/home/data/stack/nodes/*/data/logs/*.log")):
     new = [x for x in open(f, errors="replace") if x[:19] >= T0 and re.match(r"\d{4}-\d\d-\d\dT", x)]; e = [x for x in new if " ERROR " in x]
     chk(f"no error in {os.path.relpath(f, P)} since the start", not e, f"{len(new)} lines, {len(e)} errors {e[0][:220].strip() if e else ''}")
