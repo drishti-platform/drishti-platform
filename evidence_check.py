@@ -5,7 +5,7 @@
 
     evidence_check.py PATH...            each PATH: a folder (read whole), a .zip (its members; a zip inside a zip too) or a file. Exit 1 on any finding.
 
-Findings: a file named *.cmd.json (the launch record of a test server) or an environment file (.env, secrets.env, environ); a JSON or text file that holds a whole process
+Findings: data of a lookup cache table (never redistributed); a file named *.cmd.json (the launch record of a test server) or an environment file (.env, secrets.env, environ); a JSON or text file that holds a whole process
 environment (four or more of PATH, HOME, USER, SHELL, PWD, LANG, LOGNAME and XDG_RUNTIME_DIR as names with a value); a token or key by its own form (a Claude, GitHub or AWS key, a private key).
 make_bundle.py and bundle_everything.py call refuse() on every member they write. Standard library only."""
 from __future__ import annotations
@@ -22,6 +22,8 @@ SECRETS = (("a Claude key or token", re.compile(rb"sk-ant-[A-Za-z0-9_-]{20,}")),
            ("an AWS access key", re.compile(rb"\b(?:AKIA|ASIA)(?![A-Z0-9]*EXAMPLE)[A-Z0-9]{16}\b")),
            ("a private key", re.compile(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----\s+[A-Za-z0-9+/=]{40,}")),
            ("a session token variable", re.compile(rb"CLAUDE_CODE[A-Z_]*TOKEN[\"']?\s*[=:]\s*[\"']?[A-Za-z0-9_.-]{20,}")))
+#: data of the live lookup's cache tables (newslake news.lookup-news, news.lookup-quote): what a person looked up, never redistributed (the sources' terms)
+NEVER = re.compile(r"(^|/)lookup-(news|quote)(/.*\.(jsonl|json|gz|parquet|csv|zip)|[^/]*\.(jsonl|gz|parquet|csv|zip))$", re.I)
 BINARY = re.compile(r"\.(jar|whl|parquet|gz|tgz|pdf|pptx|png|jpe?g|svg|woff2?|so|dll|dylib|class|dmod|duckdb|db)$", re.I)
 TEXT_ENV_MAX = 2 * 2**20          # an environment is small; a larger file is searched for secrets only
 
@@ -30,6 +32,8 @@ def finding(name: str, data: bytes) -> str | None:
     """What is wrong with one file, or None."""
     if NAME.search(name):
         return "a launch record or environment file by its name"
+    if NEVER.search(name):
+        return "data of a lookup cache table, never redistributed"
     if BINARY.search(name):
         return None
     for what, pat in SECRETS:
