@@ -62,7 +62,7 @@ class Hub:
 
 def repo_name(repo: Path) -> str:
     url = git(repo, "config", "--get", "remote.origin.url")
-    name = url.rstrip("/").split("/")[-1].split(":")[-1] if url else repo.resolve().name
+    name = url.rstrip("/").removesuffix("/.git").split("/")[-1].split(":")[-1] if url else repo.resolve().name
     return name[:-4] if name.endswith(".git") else name
 
 

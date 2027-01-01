@@ -72,7 +72,7 @@ def test_work_only_in_a_lane_clone_is_listed_even_in_a_clone_of_a_clone(tmp_path
     git(lane, "checkout", "-q", "-b", "local-only")
     commit(lane, "unpushed")
     copy = tmp_path / "lanes" / "b" / "one"
-    subprocess.run(["git", "clone", "-q", str(lane), str(copy)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", "-q", str(lane / ".git"), str(copy)], check=True, capture_output=True)
     git(copy, "checkout", "-q", "-b", "second")
     commit(copy, "further")
     assert {(f.check, f.what) for f in run(tmp_path, parent)} == {("local", "local-only"), ("local", "second")}
