@@ -27,6 +27,7 @@ rm -rf "$P" "$E"; mkdir -p "$E" "$P/envs/stack/distributions" "$P/apps" "$P/dmod
 note "START upgrade proof: snapshot $(cat "$SNAPSHOT/ID"), new build $NEW"
 rsync -a --exclude .git --exclude /data --exclude /target --exclude /tmp "$NEW/" "$P/home/" && rsync -a "$SNAPSHOT/home/" "$P/home/" && rsync -a "$SNAPSHOT/app/" "$P/apps/banking/" &&
   rsync -a "$SNAPSHOT/envs/" "$P/envs/" || end "the copy failed"
+mkdir -p "$P/home/data/run"; for n in "$P"/home/data/stack/nodes/*/data; do [ -d "$n" ] && mkdir -p "$n/run"; done   # the snapshot leaves the run folders out (stack_snapshot.sh); a started stack has them, and a server refuses a data folder without one
 chmod -R u+w,go-rwx "$P"
 rm -rf "$P"/home/data/net/* "$P"/home/data/stack/nodes/*/data/net/*
 adapt() { local f; for f in "$P"/envs/*.ini "$P"/envs/stack/{stack.yaml,member.ini,stack.ini} $(find "$P/envs/stack/nodes" -type f -name '*.yaml'); do sed -i "s#$OWN#$P/home#g;s#$APPDIR#$P/apps/banking#g;s#$ENVDIR#$P/envs#g" "$f"; done; }; adapt
