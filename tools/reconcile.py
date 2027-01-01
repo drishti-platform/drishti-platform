@@ -12,12 +12,12 @@ of their origin repository. One table, five checks; exit 1 when any finds someth
 
   remote     an origin/<release>/* or origin/wip/<release>* branch holds patches the integration branch does not (git cherry)
   local      a local branch of a lane clone holds commits that are on no origin branch and not on the integration branch by patch
-  plan       a plan row in building, gated, merged or proven lacks its evidence: a branch on origin (building, gated) or a sha that is an ancestor of
-             an integration head (merged, proven). Rows are read from tables that have the columns "id" and "state"
+  plan       a plan row in building, gated, merged or proven lacks its evidence: a branch of its own on origin, not an integration branch (building,
+             gated), or a sha that is an ancestor of an integration head (merged, proven). Rows are read from tables that have the columns "id" and "state"
   forward    origin/develop holds commits not yet merged into the integration branch
   worktree   the worktree of a branch a merged or proven row names is still on disk
 
---prefix adds an older release whose branches count too. --known is a tab-separated file, one acknowledged finding per line:
+Without --fetch the answers are as of the clones' last fetch, and the output says so. --prefix adds an older release whose branches count too. --known is a tab-separated file, one acknowledged finding per line:
 repository, branch or tip sha, reason. --since leaves out branches whose tip is older. A repository that cannot be read is a finding, never a pass."""
 from __future__ import annotations
 
@@ -164,7 +164,7 @@ def check_plan(rows: list[tuple[str, str, str]], all_hubs: dict[str, Hub]) -> li
     remote = {b for h in all_hubs.values() for b in h.remote_branches()}
     for ident, state, line in rows:
         if state in BUILDING:
-            named = BRANCH.findall(line)
+            named = [b for b in BRANCH.findall(line) if not b.endswith("/develop")]      # the integration branch is no evidence of a row's work
             if not any(b in remote for b in named):
                 out.append(Finding("plan", "-", ident, f"{state}, but " + (f"no origin branch {', '.join(named)}" if named else "the row names no branch")))
         elif state in DONE:
@@ -267,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"reconcile: {e}", file=sys.stderr)
         return 2
     print(table(findings) if findings else "reconcile: clean")
+    if not a.fetch:
+        print("reconcile: answers are as of the last fetch of the integration clones (--fetch fetches first)")
     return 1 if findings else 0
 
 

@@ -52,6 +52,14 @@ def test_a_tidy_set_up_is_clean(tmp_path):
     assert rc.main(["--release", "s9", "--parent", str(parent)]) == 0
 
 
+def test_the_output_says_how_old_the_answers_are_unless_it_fetched(tmp_path, capsys):
+    parent = world(tmp_path)
+    assert rc.main(["--release", "s9", "--parent", str(parent)]) == 0
+    assert "as of the last fetch" in capsys.readouterr().out
+    assert rc.main(["--release", "s9", "--parent", str(parent), "--fetch"]) == 0
+    assert "as of the last fetch" not in capsys.readouterr().out
+
+
 def test_an_unmerged_remote_branch_is_listed_until_its_patches_are_integrated(tmp_path):
     parent = world(tmp_path)
     one = parent / "one"
@@ -98,14 +106,16 @@ def test_plan_rows_need_their_evidence_and_merged_rows_no_worktree(tmp_path):
     one = parent / "one"
     head = git(one, "rev-parse", "HEAD")
     git(one, "worktree", "add", "-q", "-b", "wip/s9-done", str(tmp_path / "lanes" / "done"), "s9/develop")
+    git(one, "push", "-q", "origin", "s9/develop:wip/s9-work")
     plan = tmp_path / "plan.md"
     plan.write_text("| id | what | state | evidence |\n|---|---|---|---|\n"
                     f"| A-1 | x | merged | wip/s9-done, {head[:10]} |\n"
                     "| A-2 | x | merged | deadbeef00 |\n"
                     "| A-3 | x | building | wip/s9-nowhere |\n"
-                    "| A-4 | x | gated | s9/develop |\n"
+                    "| A-4 | x | gated | wip/s9-work |\n"
+                    "| A-6 | x | building | s9/develop |\n"
                     "| A-5 | x | open | - |\n", encoding="utf-8")
-    assert [(f.check, f.what) for f in run(tmp_path, parent, plan=plan)] == [("plan", "A-2"), ("plan", "A-3"), ("worktree", "A-1")]
+    assert [(f.check, f.what) for f in run(tmp_path, parent, plan=plan)] == [("plan", "A-2"), ("plan", "A-3"), ("plan", "A-6"), ("worktree", "A-1")]
 
 
 def test_a_plan_without_state_and_a_parent_without_clones_are_not_passes(tmp_path):
