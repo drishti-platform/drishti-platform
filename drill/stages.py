@@ -30,6 +30,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import accepted as owner_accepted
 import deferred
 import legkeys
 from run_id import LEGS, SIDE_LEGS, commits
@@ -37,6 +38,7 @@ from run_id import LEGS, SIDE_LEGS, commits
 ALL = ("",)
 BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
 ON_HEADING = "Known red, not green (the lead, 2026-12-20; drill/on_reds.py): a known issue of the release notes"
+ACCEPTED_HEADING = "Reds the owner ACCEPTED for this release (drill/accepted.tsv): not green; each is on the release page as a known limitation"
 DOCS_HEADING = "Documents alone moved since the green line (--docs-ok): the doc-free key is green"
 RED_HEADING = "Known red, intraday, does not block (owner 2026-12-20), not green (drill/app1_reds.py): the rest of app1 ran on"
 FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outside it or a known red by name"
@@ -245,7 +247,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         if keys.get(row["leg"]) and row.get("key") == keys[row["leg"]][0]:
             last[row["leg"]] = row
     stores = by_store(base, [r for r in rows if r["leg"] == "stores" and keys.get("stores") and r.get("key") == keys["stores"][0]])
-    known, refused, docs = [], "", []
+    known, refused, docs, accepted_reds = [], "", [], []
     state = Path(env["DRILL_APP1_STATE"]) if env.get("DRILL_APP1_STATE") else None
     app1_line = legkeys.latest(store, "app1", keys["app1"][0]) if keys.get("app1") else None
     app1, app1_known, app1_left = app1_open(root, state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
@@ -265,6 +267,9 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             app1.insert(0, f"rc {line['rc']} {line['time']} key {k}")
             continue
         said = f"rc {line['rc']} {line['time']}" if line else "not run"
+        if line and (acc := owner_accepted.accepted(leg, k, env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", ""))):    # drill/accepted.tsv: listed, never green
+            accepted_reds.append(f"     {leg}: {said}: {owner_accepted.said(acc)}")
+            continue
         if why := deferred.reason(leg, env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", "")):     # a leg the owner put off for this release (drill/deferred.tsv): said, not red
             known.append(f"     {leg}: deferred ({why}); {said}")
             continue
@@ -312,6 +317,8 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print("\n".join([ON_HEADING, *(f"     on: RED {' | '.join(r)}" for r in on)]))
     if refused:
         print(f"{FILES_HEADING}\n{refused}")
+    if accepted_reds:
+        print("\n".join([ACCEPTED_HEADING, *accepted_reds]))
     if known:
         print("\n".join([HEADING, *known]))
     if reds:

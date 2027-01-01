@@ -22,7 +22,7 @@ DRISHTI_HOME="$H" "$DRISHTI_PYTHON" -m pytest -q -p no:cacheprovider > "$PL/modu
 [ $rc = 0 ] && ran_tests "$PL/modules-kit.log" && say OK "the Python module kit: $(tail -1 "$PL/modules-kit.log")" || { say FAIL "the module kit: rc $rc ($PL/modules-kit.log: $(tail -1 "$PL/modules-kit.log"))"; RED=1; }
 # the kit stack of --doors: conformance.py installs each module into MH and restarts the stack that $E/dev.ini names
 E=$ST/envs-modules; DD=$ST/data-modules; MH=$ST/modules-doors; P=18970; C=17970
-rm -rf "$E" "$DD" "$MH" "$PL/doors"; mkdir -p "$E" "$DD" "$MH" "$PL/doors"; cp -r "$H/modules/." "$MH/" || { say FAIL "the kit stack's modules folder could not be made"; exit 1; }
+rm -rf "$E" "$DD" "$MH" "$PL/doors"; mkdir -p "$E" "$DD" "$MH" "$PL/doors"; cp "$H"/modules/*.dmod "$H/modules/first-party.yaml" "$MH/" || { say FAIL "the kit stack's modules folder could not be made"; exit 1; }   # the packages and their list, as an operator's folder holds: a module's source folder copied out of the home names files by paths into the home
 ports_free $P $C || exit 1
 LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 ( cd "$H" && python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H" --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1 ) || { say FAIL "setup of the kit stack"; exit 1; }
