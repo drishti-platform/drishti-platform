@@ -827,3 +827,28 @@ def test_the_events_client_is_installed_before_the_framework_in_every_build_orde
     for leg in ("libs", "framework"):
         assert "java/events-client" in stages.READS[leg]["drishti-events"], leg
     assert stages.SIDE_READS["cleanroom"]["drishti-events"] == stages.ALL
+
+
+def test_no_green_leg_deletes_a_home_another_leg_reads(monkeypatch, tmp_path):
+    """The rolling proof runs legs side by side: a leg's clean-up never takes a home copy that a leg other than itself reads (the proof home was taken by a
+    green cluster while the modules leg waited for it)."""
+    import importlib
+    sys.path.insert(0, str(ROOT / "drill"))
+    clean, legkeys = importlib.import_module("clean"), importlib.import_module("legkeys")
+    homes = ("DRILL_FW_HOME_RUPAKA", "DRILL_FW_HOME_APP1", "DRILL_FW_HOME_APP2", "DRILL_FW_HOME_PROOF")
+    for n in (*homes, "DRILL_STATE", "DRILL_ROOT"):
+        monkeypatch.setenv(n, str(tmp_path / n))
+    readers = {h: {leg for leg in legkeys.ORDER if leg in legkeys.LEGS and h in legkeys.closure(leg)[3] and h not in legkeys.header(leg, "makes")} for h in homes}
+    def before(leg):                                           # the legs that have surely ended when this one ends: its producers, theirs, and so on
+        out, todo = set(), [leg]
+        while todo:
+            for q in legkeys.upstream(todo.pop()):
+                if q not in out:
+                    out.add(q)
+                    todo.append(q)
+        return out
+    for leg in legkeys.ORDER:
+        for h in homes:
+            if tmp_path / h in clean.leg_paths(leg):
+                others = readers[h] - {leg} - before(leg)
+                assert not others, f"{leg} deletes {h}, which {sorted(others)} read, side by side with it"

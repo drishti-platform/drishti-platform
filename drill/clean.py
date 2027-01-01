@@ -141,7 +141,7 @@ def leg_paths(leg: str) -> list[Path]:
         "stores": [st / "stores" if st else None],                                                  # the store stack's lakes and logs (summaries stay in the log folder: stores.tsv)
         "app2": [e("DRILL_FW_HOME_APP2"), e("DRILL_APP2_STATE"), e("DRILL_APP2_M2")],
         "ai": [st / "envs-ai" if st else None, st / "data-ai" if st else None],
-        "cluster": [st / "envs-cluster" if st else None, st / "stack-cluster" if st else None, e("DRILL_FW_HOME_PROOF")],
+        "cluster": [st / "envs-cluster" if st else None, st / "stack-cluster" if st else None],     # the proof home stays: p1b, modules and containment read it too
     }
     return [p for p in out.get(leg, []) if p]
 
