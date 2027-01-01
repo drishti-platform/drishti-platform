@@ -13,8 +13,11 @@ chk "harness verdicts on made-up observations" "$DRISHTI_PYTHON" -m pytest -q -p
 smoke && exit $RED
 start_one "$H" "$E" "$DD" $P $C || { say FAIL "no server from the proof home on $P"; exit 1; }
 cd "$EL" || exit 2
-"$DRISHTI_PYTHON" tests/containment/run_containment.py --target "sandbox:http://127.0.0.1:$P" --browsers chromium,chrome,firefox-release --mode https-ns \
+B3=chromium,chrome,firefox-release
+"$DRISHTI_PYTHON" tests/containment/run_containment.py --target "sandbox:http://127.0.0.1:$P" --browsers $B3 --mode https-ns \
   --out "$PL/containment" > "$PL/containment-run.log" 2>&1; rc=$?
-[ $rc = 0 ] && say OK "no blocking case failed in 3 browsers ($PL/containment/results.json)" || { say FAIL "containment rc $rc: a blocking case failed or did not run ($PL/containment-run.log)"; RED=1; }
+# the verdict is the results' (drill/containment_verdict.py), never the runner's exit code: a run of no case (a skeleton target) is NOT RUN, red
+WHY=$(python3 "$(dirname "$(readlink -f "$0")")/../containment_verdict.py" "$PL/containment/results.json" $B3); vr=$?
+[ $vr = 0 ] && say OK "containment: $WHY ($PL/containment/results.json)" || { say FAIL "containment (runner rc $rc): $WHY ($PL/containment-run.log)"; RED=1; }
 stop_one "$H" "$E" "$DD"
 exit $RED
