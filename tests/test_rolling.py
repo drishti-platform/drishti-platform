@@ -257,6 +257,48 @@ def test_the_legs_parallel_sh_keeps_apart_never_overlap_and_app1_may_run_beside_
     assert most_at_once(ev) == 2
 
 
+def most_weight_at_once(events, weight):
+    now = top = 0
+    for what, leg in events:
+        now += weight(leg) if what == "start" else -weight(leg)
+        top = max(top, now)
+    return top
+
+
+def test_framework_app1_and_the_clean_rooms_build_weigh_two_and_no_more_than_three_are_in_flight(tmp_path, monkeypatch):
+    room = tmp_path / "room"
+    room.mkdir()
+    assert [R.weight(x, {"DRILL_ROOM_DIR": str(room)}) for x in ("framework", "app1", "cleanroom", "stores", "events")] == [2, 2, 2, 1, 1]
+    legs = ["app1", "stores", "cleanroom", "events"]
+    _, ev = side_by_side(tmp_path, monkeypatch, legs, 3, seconds=0.3, DRILL_ROOM_DIR=str(room))
+    assert most_weight_at_once(ev, lambda x: R.weight(x, {"DRILL_ROOM_DIR": str(room)})) <= 3 and len(ev) == 8
+    at = {e: i for i, e in enumerate(ev)}
+    assert at["end", "app1"] < at["start", "cleanroom"], "app1 and the clean room's build never at once (2 + 2)"
+    _, ev = side_by_side(tmp_path, monkeypatch, ["stores", "events", "modules", "rupaka"], 3, seconds=0.3, ROLL_MAX_WEIGHT="2")
+    assert most_at_once(ev) == 2, "ROLL_MAX_WEIGHT sets the sum"
+
+
+def test_a_phase_file_left_by_an_earlier_run_never_lightens_the_clean_room(tmp_path, monkeypatch):
+    room = tmp_path / "room"
+    room.mkdir()
+    (room / "rehearse.phase").write_text("install\n")     # the last run's, before room.py empties the room
+    assert R.weight("cleanroom", {"DRILL_ROOM_DIR": str(room)}) == 2
+    _, ev = side_by_side(tmp_path, monkeypatch, ["app1", "cleanroom"], 3, seconds=0.3, DRILL_ROOM_DIR=str(room))
+    assert most_at_once(ev) == 1, "app1 and the clean room never at once (2 + 2)"
+
+
+def test_the_clean_room_weighs_two_through_after_publish_whose_fresh_start_builds_again(tmp_path, monkeypatch):
+    import types
+    from release import after_publish, rehearse, steps
+    seen = []
+    env = {"DRILL_ROOM_DIR": str(tmp_path)}
+    monkeypatch.setattr(steps, "dry_run", lambda *a, **k: seen.append(R.weight("cleanroom", env)) or 0)
+    monkeypatch.setattr(after_publish, "run", lambda *a, **k: seen.append(R.weight("cleanroom", env)) or 0)
+    monkeypatch.setattr(steps, "journal", lambda *a, **k: None)
+    assert rehearse.rehearse(types.SimpleNamespace(work_dir=tmp_path), "shas", None, "r", say=lambda *_: None) == 0
+    assert seen == [2, 2]
+
+
 def test_a_red_libs_stops_further_starts_and_the_leg_in_flight_is_waited_for(tmp_path, monkeypatch):
     (ran, red, left, _), ev = side_by_side(tmp_path, monkeypatch, ["libs", "cleanroom", "extras", "upgrade"], 2, red=("libs",), seconds=0.4)
     assert red == ["libs"] and ran == ["cleanroom"] and left == ["extras", "upgrade"] and ("end", "cleanroom") in ev and len(ev) == 4
