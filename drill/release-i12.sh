@@ -155,7 +155,10 @@ P
   echo "  . $d $t ${s:0:10}$([[ "$DONE" == *" $d "* ]] && echo ' (tagged already, on this commit)')"
 done
 # a release cut at sprint start: every dated line on the publish day before any tag (drill/cut.py dates --final; the release page prints the date)
-[ ! -f "$IDX_HOME/drill/cut-$IX_TAG.toml" ] || "$PY" "$IDX_HOME/drill/cut.py" dates --final --table "$IDX_HOME/drill/cut-$IX_TAG.toml" --parent "$SRC_ROOT" || stop "the release's dated lines are not all on one publish day (cut.py redate --date DAY --commit)"
+# (a rehearsal's dry run, RELEASE_DATES_REHEARSED=1 without --execute, proved them on redated scratch copies before this script: release/steps.py dry_run)
+if [ "${RELEASE_DATES_REHEARSED:-}" = 1 ] && [ "$MODE" != exec ]; then echo "  dates: proven on redated copies by the rehearsal (cut.py rehearse); checked for real at the publication"
+else [ ! -f "$IDX_HOME/drill/cut-$IX_TAG.toml" ] || "$PY" "$IDX_HOME/drill/cut.py" dates --final --table "$IDX_HOME/drill/cut-$IX_TAG.toml" --parent "$SRC_ROOT" || stop "the release's dated lines are not all on one publish day (cut.py redate --date DAY --commit)"
+fi
 
 # ---------------------------------------------------------------- 3. throwaway clones with the tags, the product documents
 step "3. throwaway clones with the release's tags (no remote: nothing can be pushed from them)"
