@@ -35,6 +35,7 @@ import make_release_page as page
 import platform_lib as pl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "drill"))
+import accepted
 import deferred
 
 ORG = "drishti-platform"
@@ -193,7 +194,7 @@ def plan(cfg: dict, release: str, assets: Path | None, known: Path | None = None
     names = list(files) + (["SHA256SUMS.txt"] if files else [])
     title = f"Drishti Platform {release}"
     body, source = compose_body(generated, known.read_text(encoding="utf-8") if known else None, (existing or {}).get("body"),
-                                tuple(r["limitation"] for r in deferred.rows(release)))
+                                tuple(r["limitation"] for r in (*deferred.rows(release), *accepted.rows(release))))
     kl = {"file": f"Known limitations from {known}", "kept from the page": "Known limitations kept from the page (no file)",
           "deferred": "Known limitations of the deferred parts (drill/deferred.tsv)",
           "none": "NO Known limitations block (no file, none on the page)"}[source]

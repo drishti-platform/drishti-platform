@@ -78,7 +78,7 @@ def test_leg_libs_says_deferred_for_the_releases_of_the_table_and_owed_for_any_o
 def test_the_verdict_takes_a_deferred_part_and_the_page_says_what_was_not_proven():
     assert "(counted|deferred): lake-containers" in PARALLEL
     line = "The PostgreSQL and Aerospike Lake stores were not re-proven in this release."
-    assert [r["limitation"] for r in deferred.rows("s15")] == [line] and not deferred.rows("s17")
+    assert line in [r["limitation"] for r in deferred.rows("s15")] and not deferred.rows("s17")
     body, source = pr.compose_body("# Page\n", None, None, (line,))
     assert source == "deferred" and body.endswith(f"## Known limitations\n\n- {line}\n")
     again, _ = pr.compose_body("# Page\n", None, body, (line,))

@@ -313,3 +313,55 @@ def test_a_known_red_record_of_another_run_is_never_read(lab, capsys):
     assert judge(root, logs) == 0                                      # the keys and the store of this run (ENV), as every judging
     out = capsys.readouterr().out
     assert "another run" not in out and stages.RED_HEADING not in out and stages.ON_HEADING not in out
+
+
+def test_a_leg_put_off_for_the_release_is_said_and_not_red(lab, capsys):
+    """drill/deferred.tsv names a leg for a release (the owner's decision): its red run is listed with the reason; any other release still owes it."""
+    root, logs = lab
+    run_leg(root, logs, "containment", rc=1)
+    assert verdict(lab, capsys) == (1, {"containment"})
+    capsys.readouterr()
+    assert stages.judge(logs.parent, root, stages.commits(root), False, None, {**ENV, "DRILL_RELEASE": "s15roll", "DRILL_ROOM_RELEASE": "s15"}) == 0
+    out = capsys.readouterr().out
+    assert "     containment: deferred (the containment suite" in out and "RED  containment" not in out
+
+
+def test_a_red_the_owner_accepted_is_listed_as_accepted_on_its_key_only(lab, capsys, tmp_path, monkeypatch):
+    """drill/accepted.tsv: the judge prints the red leg as ACCEPTED by the owner with the date, reason and evidence, never as green, and only on the key
+    it was accepted on."""
+    import accepted
+    root, logs = lab
+    run_leg(root, logs, "on", rc=1)
+    key = legkeys.key_of("on", ENV)[0]
+    table = tmp_path / "accepted.tsv"
+    table.write_text(f"on\tt1\t{key[:16]}\t2027-01-01\tthe picture shows the new card\tdiffs/x\tA picture check expects the old card.\n")
+    monkeypatch.setattr(accepted, "TABLE", table)
+    capsys.readouterr()
+    assert judge(root, logs) == 0
+    out = capsys.readouterr().out
+    assert stages.ACCEPTED_HEADING in out and "ACCEPTED by the owner (2027-01-01): the picture shows the new card; evidence diffs/x" in out
+    assert "OK   on" not in out and "RED  on" not in out
+    commit(root / "drishti-rupaka", "tools/app.py")              # what on reads moved: the acceptance no longer holds
+    run_leg(root, logs, "on", rc=1)
+    assert "on" in verdict(lab, capsys)[1]
+
+
+def test_an_acceptance_needs_sixteen_characters_of_the_key_and_the_release(tmp_path):
+    import accepted
+    table = tmp_path / "accepted.tsv"
+    table.write_text("on\ts15\tabc\t2027-01-01\tr\te\tl\n")
+    assert accepted.accepted("on", "abcdef0123456789", "s15", table=table) is None
+    table.write_text("on\ts15\tabcdef0123456789\t2027-01-01\tr\te\tl\n")
+    assert accepted.accepted("on", "abcdef0123456789ff", "s15", table=table)["reason"] == "r"
+    assert accepted.accepted("on", "abcdef0123456789ff", "s16", table=table) is None
+
+
+def test_the_release_page_carries_the_accepted_limitations():
+    import accepted
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import publish_release as pr
+    lines = tuple(r["limitation"] for r in accepted.rows("s15"))
+    assert lines and all(lines)
+    body, _ = pr.compose_body("# Page\n", None, None, lines)
+    assert all(f"- {x}" in body for x in lines)
