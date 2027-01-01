@@ -44,6 +44,13 @@ def ctx(at: Path, **more):
     return types.SimpleNamespace(**{"repo": None, "root": at, "since": None, **more})
 
 
+def test_one_checkout_is_judged_with_the_acknowledgements_elements_keeps(tmp_path):
+    repo(tmp_path, "drishti-elements", {"docs/api-breaks.tsv": "old\tbehaviour\told\\(\t1.0.0\tn\n", "docs/api-breaks-ack.tsv": "old\tdrishti/a.py\tchecked: ok\tread\n"})
+    repo(tmp_path, "drishti", {"a.py": "old()\n"})
+    (_, ok, detail), = gate0.api_breaks(ctx(tmp_path, repo=tmp_path / "drishti", env=None))
+    assert ok, detail
+
+
 def test_line_caps_count_sources_and_leave_vendor_and_bundles(tmp_path):
     repo(tmp_path, "drishti", {"tools/code_cap.py": "CODE_LINE_CAP = 3\n", "a.py": "1\n2\n3\n", "vendor/b.py": "1\n" * 9, "drishti-console/web/c.py": "1\n" * 9})
     assert gate0.line_caps(ctx(tmp_path))[0][1]

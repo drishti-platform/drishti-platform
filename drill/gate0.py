@@ -536,7 +536,8 @@ ELEMENTS_PACK = re.compile(r"(^|/)vendor/drishti-elements/")          # a copy o
 
 def acknowledged(c, bad: list) -> set[tuple[str, str]]:
     seen = set()
-    at = [repo / f for repo in [*checkouts(c), c.root / "drishti-platform"] for f in ACK_FILES if (repo / f).is_file()]
+    listed = [c.root / "drishti-elements", c.root / "drishti-platform"]         # where the rows are kept, also when one checkout is judged (--repo)
+    at = [repo / f for repo in [*checkouts(c), *listed] for f in ACK_FILES if (repo / f).is_file()]
     for table in dict.fromkeys([*at, HERE / "api-breaks-ack.tsv"]):
         for line in table.read_text(encoding="utf-8").splitlines() if table.is_file() else []:
             cols = [x.strip() for x in line.split("\t")]
