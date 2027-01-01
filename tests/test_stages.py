@@ -365,3 +365,12 @@ def test_the_release_page_carries_the_accepted_limitations():
     assert lines and all(lines)
     body, _ = pr.compose_body("# Page\n", None, None, lines)
     assert all(f"- {x}" in body for x in lines)
+
+
+def test_two_reds_of_one_leg_the_owner_accepted_are_said_together(tmp_path):
+    import accepted
+    table = tmp_path / "accepted.tsv"
+    table.write_text("on\ts15\tabcdef0123456789\t2027-01-01\tfirst\te1\tl1\non\ts15\tabcdef0123456789\t2027-01-01\tsecond\te2\tl2\n")
+    r = accepted.accepted("on", "abcdef0123456789ff", "s15", table=table)
+    assert r["reason"] == "first; and second" and r["evidence"] == "e1, e2"
+    assert [x["limitation"] for x in accepted.rows("s15", table=table)] == ["l1", "l2"]
