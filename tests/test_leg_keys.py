@@ -222,7 +222,7 @@ def test_settings_tools_and_relaxing_switches_move_the_key_place_names_do_not(wo
     base = keys(env)["framework"]
     for change in ({"DRILL_MVN_ARGS": "-fae -X"}, {"DRILL_TOOLS_PRINT": "tool java 26"}, {"DRILL_SKIPS": "off"}, {"MAVEN_OPTS": "-Xmx1g"}, {"PYTEST_ADDOPTS": "-x"}):
         assert keys({**env, **change})["framework"][0] != base[0], change
-    assert keys({**env, "DRILL_FW_MODE": "--resume"})["framework"][3] == base[3]                       # the state key: a resume keeps its own journal
+    assert keys({**env, "DRILL_SKIPS": "advisory"})["framework"][3] == base[3]                       # the state key leaves the relaxing switches out
     for change in ({"DRILL_LOG_DIR": "/elsewhere/logs"}, {"DRILL_KILL_MIN_framework": "999"}, {"DRILL_PART_N_JAVA_WORKERS": "9"}, {"HEAVY_DURING_DRILL": "1"},
                    {"DRILL_NO_INDEXER_MASK": "1"}, {"TMPDIR": "/x"}):
         assert keys({**env, **change})["framework"][0] == base[0], change
@@ -284,6 +284,23 @@ def test_green_is_the_latest_line_of_this_host_and_a_red_after_a_green_is_unstab
         f.write("\t".join(("2026-12-30 00:00:00", "another-host", "extras", k, "x", "0", "1", "log", "t1")) + "\n")
     assert not L.green(L.rows(env), "extras", k) and L.green(L.rows(env, "another-host"), "extras", k)
     assert socket.gethostname() in L.store(env).read_text() and (L.store(env).parent / "keys" / f"{k}.json").is_file()
+
+
+def test_the_framework_journal_basis_leaves_out_only_the_drishti_tree(world):
+    """legkeys.py basis: a drishti commit moves the framework key, not its journal's basis; a commit of another repository it reads, or a setting, moves both."""
+    root, env = world
+    k0, b0 = keys(env, "framework")["framework"][0], L.basis("framework", "drishti", env)
+    commit(root / "drishti", "fix.txt")
+    L.reset()
+    assert keys(env, "framework")["framework"][0] != k0 and L.basis("framework", "drishti", env) == b0
+    commit(root / "drishti-api", "api.txt")
+    L.reset()
+    assert L.basis("framework", "drishti", env) != b0
+    L.reset()
+    b1 = L.basis("framework", "drishti", env)
+    L.reset()
+    assert L.basis("framework", "drishti", {**env, "DRILL_MVN_ARGS": "-X"}) != b1
+    assert "DRILL_FW_MODE" not in L.RELAX                                         # no mode switch: the leg's key is the judge's key
 
 
 def test_the_store_reads_lines_of_9_and_of_10_fields_and_names_what_moved(world):
@@ -370,7 +387,7 @@ def test_a_state_folder_of_other_inputs_starts_empty_and_a_resume_on_the_same_in
     L.begin("framework", kf, env)
     (fw / "journal.jsonl").write_text("x")
     L.reset()
-    L.begin("framework", keys({**env, "DRILL_FW_MODE": "--resume"}, "framework")["framework"][0], {**env, "DRILL_FW_MODE": "--resume"})
+    L.begin("framework", keys({**env, "DRILL_SKIPS": "advisory"}, "framework")["framework"][0], {**env, "DRILL_SKIPS": "advisory"})
     assert (fw / "journal.jsonl").is_file()                                               # a resume of the framework drill on the same inputs keeps its state
 
 

@@ -10,7 +10,7 @@
 #
 # Legs, in order (each is drill/legs/<leg>.sh; its output goes to <DRILL_LOG_DIR>/leg-<leg>.log):
 #   libs       the libraries, clean install with tests                                 a red stops the chain (everything downstream builds on it)
-#   framework  the framework's own drill (tools/drill.sh --full, or DRILL_FW_MODE=--resume)
+#   framework  the framework's own drill (tools/drill.sh --resume on its journal of this release and inputs: drill/legs/framework.sh)
 #   homes      the home copies of the one install, every .dmod verified                  a red stops the chain
 #   p1b        the Rupaka-OFF proof          rupaka   Rupaka build, pack, hosted tests    on   the Rupaka-ON console and browser groups
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
@@ -27,7 +27,7 @@
 # --keep-going   a red leg does not stop the chain (the lead writes the diagnosis table after the last leg; nobody fixes mid-run); libs and homes still stop it
 # --smoke        every leg, ONE test per part (each leg's own DRILL_SMOKE branch; a part that ran no test is red): implies --keep-going and --with-extras; journal and logs go to <DRILL_LOG_DIR>/smoke
 #                (the release journal is not touched); a quick proof that the chain, its environment and every leg still work (the B2 batch, the rehearsal's first look)
-# Through parallel.sh a DRILL_FW_MODE is refused (gate0: no relaxing override); a run by hand of this script has no gate: run drill/gate0.py first.
+# Through parallel.sh a DRILL_FW_MODE (gone: the framework leg always resumes on its journal) is refused by gate0; a run by hand of this script has no gate: run drill/gate0.py first.
 # --resume       only the legs of drill/legkeys.py plan run: a leg whose KEY (a hash of exactly what it reads: drill/legkeys.py) has a green line in the evidence store, from any run,
 #                is skipped, unless a leg to run needs what it makes and that is gone (a producer's artefact carries its key: <folder>/leg-keys/<leg>.key). After a fix only the legs
 #                whose key moved run. Every leg (not --smoke) is keyed at its start: a key that cannot be computed (a changed or untracked file under a read path) refuses the leg (rc 3),
@@ -37,7 +37,7 @@
 # process tree, by PID; rc 28) when free space falls under DRILL_STOP_FREE_GB (default 40); `df` is logged per leg in <DRILL_LOG_DIR>/disk.log; each leg starts only with the room it needs (need_gb; DRILL_LEG_FREE_GB_<leg> overrides), else rc 28; after a leg's rc is recorded,
 # drill/clean.py deletes what a GREEN leg made and no later leg reads (home copies, state, Maven copies, SDK copies; text logs stay; a red leg keeps its state while the disk has room); the chain's Maven
 # repository goes when the run reaches the last enabled leg and every enabled leg is green in the evidence store (also when the legs ran in separate invocations, --only; a leg checks only ITS home copy);
-# the framework leg (not a resume) starts from a repository without the framework group of an earlier build (clean.py fw-installs); at the start the home copies and repositories of OTHER releases go (keep the latest only). DRILL_CLEAN=0 deletes nothing (diagnosis), DRILL_DISK_PATH names the disk.
+# the framework leg starts from a repository without the framework group of an earlier build (clean.py fw-installs); at the start the home copies and repositories of OTHER releases go (keep the latest only). DRILL_CLEAN=0 deletes nothing (diagnosis), DRILL_DISK_PATH names the disk.
 # The verdict after a leg (the skip judge) is drill/leg_verdict.sh: a keyed file of every leg's closure, so this file decides no verdict.
 # Journal: <DRILL_LOG_DIR>/chain.journal.tsv, one tab-separated line per leg run: time, leg, the leg's key, rc, seconds; the same line goes to the evidence store
 # (DRILL_EVIDENCE, one per machine; drill/legkeys.py record; never in a smoke run). Every run also appends a tier 3 line to the
@@ -159,8 +159,9 @@ for i in "${!LEGS[@]}"; do
   mask_idx
   # its own stamps go before its first write (a producer stopped half way proves nothing); a state folder of other inputs starts empty
   [ "$SMOKE" = 1 ] || python3 "$HERE/legkeys.py" begin "$leg" "$KEY" || { refused "$leg" 3 "$KEY"; continue; }
-  # the framework leg starts from a Maven repository without the framework group of an earlier build (a stale same-version jar would mask the checkout's); a resume keeps it
-  if [ "$leg" = framework ] && [ "${DRILL_FW_MODE:---full}" != --resume ] && [ "$SMOKE" = 0 ]; then python3 "$HERE/clean.py" fw-installs | tail -2 >> "$DRILL_LOG_DIR/clean.log" 2>&1; fi
+  # the framework leg starts from a Maven repository without the framework group of an earlier build (a stale same-version jar would mask the checkout's): only its tests resume,
+  # its build and what it installs are made every run
+  if [ "$leg" = framework ] && [ "$SMOKE" = 0 ]; then python3 "$HERE/clean.py" fw-installs | tail -2 >> "$DRILL_LOG_DIR/clean.log" 2>&1; fi
   echo "== leg $leg start $(date '+%F %T')"; t0=$(date +%s)
   echo "$(date '+%F %T') leg $leg start free=$(free_gb)GB" >> "$DRILL_LOG_DIR/disk.log"
   stopf="$DRILL_LOG_DIR/disk-stop-$leg.flag"; rm -f "$stopf"; : > "$DRILL_LOG_DIR/leg-start-$leg.mark"
