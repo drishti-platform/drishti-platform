@@ -52,6 +52,17 @@ def test_a_red_that_passes_alone_in_its_file_is_a_logged_flake_and_one_red_again
     assert on_reds.main([str(tmp_path / "known.tsv"), str(tmp_path / "0.xml")]) == 1          # without a re-run nothing is a flake
 
 
+def test_the_red_list_holds_every_red_test_and_is_not_written_when_a_red_is_no_test(tmp_path):
+    (tmp_path / "0.xml").write_text(f"<testsuites><testsuite>{OK}{red(name='test_another', words='old picture')}</testsuite></testsuites>")
+    (tmp_path / "1.xml").write_text(f"<testsuites><testsuite>{OK}</testsuite></testsuites>")
+    out = tmp_path / "red.tsv"
+    assert on_reds.main(["reds", str(out), f"1:{tmp_path}/0.xml", f"0:{tmp_path}/1.xml", f"5:{tmp_path}/none.xml"]) == 0
+    assert "test_another\t" in out.read_text() and "old picture" in out.read_text() and out.read_text().count("\n") == 1
+    out.unlink()
+    for bad in (f"2:{tmp_path}/0.xml", f"1:{tmp_path}/1.xml", f"1:{tmp_path}/none.xml"):
+        assert on_reds.main(["reds", str(out), bad]) == 1 and not out.exists(), bad
+
+
 def test_again_runs_the_red_tests_of_each_file_alone_in_its_own_process(tmp_path):
     home = tmp_path / "home"
     (home / "suite" / "tests").mkdir(parents=True)

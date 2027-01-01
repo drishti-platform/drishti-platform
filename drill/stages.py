@@ -267,7 +267,10 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
             app1.insert(0, f"rc {line['rc']} {line['time']} key {k}")
             continue
         said = f"rc {line['rc']} {line['time']}" if line else "not run"
-        if line and (acc := owner_accepted.accepted(leg, k, env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", ""))):    # drill/accepted.tsv: listed, never green
+        names = (env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", ""))
+        ran = last.get(leg) or {}
+        test_reds = own_rows(ran, f"{leg}-red.tsv") if ran.get("key") == k else []             # the red tests of the run on this very key, as its leg wrote them
+        if line and (acc := owner_accepted.accepted(leg, k, *names) or owner_accepted.named(leg, test_reds, *names)):    # drill/accepted.tsv: listed, never green
             accepted_reds.append(f"     {leg}: {said}: {owner_accepted.said(acc)}")
             continue
         if why := deferred.reason(leg, env.get("DRILL_RELEASE", ""), env.get("DRILL_ROOM_RELEASE", "")):     # a leg the owner put off for this release (drill/deferred.tsv): said, not red
