@@ -62,6 +62,13 @@ def test_a_missing_results_file_is_red(tmp_path):
     assert not ok and "results.json" in why
 
 
-def test_the_leg_reads_the_verdict_not_the_runner_exit_code():
+def test_the_leg_needs_both_the_runner_exit_code_and_the_verdict():
     leg = (Path(__file__).resolve().parents[1] / "drill" / "legs" / "containment.sh").read_text(encoding="utf-8")
     assert "containment_verdict.py" in leg
+    assert "[ $rc = 0 ] && [ $vr = 0 ] && say OK" in leg, "a green verdict with a failed runner is red"
+
+
+def test_the_leg_removes_an_earlier_runs_results_before_it_runs():
+    leg = (Path(__file__).resolve().parents[1] / "drill" / "legs" / "containment.sh").read_text(encoding="utf-8")
+    removed, run = leg.find('rm -f "$PL/containment/results.json"'), leg.find("run_containment.py --target")
+    assert 0 <= removed < run, "the results folder is reused: a run that ends early would read the earlier green"
