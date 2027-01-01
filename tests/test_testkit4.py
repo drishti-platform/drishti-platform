@@ -364,5 +364,5 @@ def test_the_extras_smoke_runs_its_mvn_and_pytest_through_heavy_sh():
 
 def test_the_framework_leg_builds_the_api_javadoc_with_drill_readys_code_on_resume_only():
     leg = (ROOT / "drill" / "legs" / "framework.sh").read_text(encoding="utf-8")
-    assert "drill_ready.py" in leg and "--only-api-javadoc" in leg and leg.index("--only-api-javadoc") < leg.index("tools/drill.sh \"${MODE")
+    assert "drill_ready.py" in leg and "--only-api-javadoc" in leg and leg.index("--only-api-javadoc") < leg.index("tools/drill.sh \"${MODE[@]}\"")
     assert "--only-api-javadoc" in (ROOT / "drill" / "drill_ready.py").read_text(encoding="utf-8")     # the flag exists in the CLI

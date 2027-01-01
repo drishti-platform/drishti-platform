@@ -28,4 +28,6 @@ F=$DRILL_FW_DRILL_STATE/flakes.log; had=$(cat "$F" 2>/dev/null | wc -l)
 [[ "${DRILL_FW_MODE:---full}" != --full ]] || rm -f "$PL/framework-repeats.txt"      # a resumed run adds to what its first run kept
 tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer; rc=$?
 [ -f "$F" ] && tail -n "+$((had + 1))" "$F" >> "$PL/framework-repeats.txt"
+# the verdict is also the journal's (every test's last line at this commit), never the drill's exit code alone: a test that failed and a run of no test are red
+python3 "$(dirname "$(readlink -f "$0")")/../testlog.py" red --journal "$W/data/drill/journal.jsonl" --commit "$(git rev-parse HEAD)" || rc=1
 exit $rc

@@ -104,7 +104,12 @@ A leg's **key** is a hash of exactly what it reads: the repository trees, the ki
 legs whose artefacts it uses. A leg with a green line for its current key in the **evidence store** (`DRILL_EVIDENCE`, by default
 `<bench>/evidence/legs.tsv`; one per machine, for every release) is not repeated, whichever run proved it. So after a fix only the legs
 whose key moved run again. A changed or untracked file under a read path refuses the key; a red line after a green one on the same key is
-named as an unstable leg.
+named as an unstable leg. Each line of the store ends with what moved since that leg's previous line on the machine, the inputs by name and
+never their values (`env DRILL_MVN_ARGS,repo drishti`; `-` for a rerun on the same key, `first` for the leg's first line); lines written before
+that column (9 fields) are still read.
+
+A leg is never green on an exit code alone where its tests leave reports: the framework leg is red when any test's last line at the commit in
+the framework drill's journal failed, or when the journal holds no test of the commit (`drill/testlog.py red`), whatever `tools/drill.sh` ended with.
 
 | Command (with `DRILL_SITE_ENV` set) | What it prints |
 |---|---|

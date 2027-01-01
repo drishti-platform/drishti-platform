@@ -286,6 +286,27 @@ def test_green_is_the_latest_line_of_this_host_and_a_red_after_a_green_is_unstab
     assert socket.gethostname() in L.store(env).read_text() and (L.store(env).parent / "keys" / f"{k}.json").is_file()
 
 
+def test_the_store_reads_lines_of_9_and_of_10_fields_and_names_what_moved(world):
+    """The store gained a last column, what moved since the leg's previous line: a line written before it (9 fields) still counts, a new one too."""
+    root, env = world
+    k = keys(env, "extras")["extras"][0]
+    L.store(env).parent.mkdir(parents=True)
+    L.store(env).write_text("\t".join(("2026-12-30 00:00:00", socket.gethostname(), "extras", "old", "d", "0", "1", "log", "t0")) + "\n")
+    L.record("extras", k, "0", "5", "log", "t1", env)
+    rows = L.rows(env)
+    assert [r["key"] for r in rows] == ["old", k] and L.green(rows, "extras", "old") and L.green(rows, "extras", k)
+    assert rows[0]["moved"] == "" and rows[1]["moved"] == "?"                 # the old key's input lines were never kept
+    L.record("extras", k, "0", "5", "log", "t2", env)
+    assert L.rows(env)[-1]["moved"] == "-"                                    # the same key: nothing moved
+    repo = sorted(stages.READS["extras"])[0]
+    commit(root / repo, "more.txt")
+    env2 = {**env, "DRILL_MVN_ARGS": env["DRILL_MVN_ARGS"] + " -X"}
+    k2 = keys(env2, "extras")["extras"][0]
+    L.record("extras", k2, "1", "5", "log", "t3", env2)
+    assert {"env DRILL_MVN_ARGS", f"repo {repo}"} <= set(L.rows(env2)[-1]["moved"].split(",")) and "-X" not in L.rows(env2)[-1]["moved"]   # names, never values
+    assert L.rows(env2)[-1]["rc"] == "1" and not L.green(L.rows(env2), "extras", k2) and L.green(L.rows(env2), "extras", k)
+
+
 def test_a_stale_producer_joins_the_plan_and_wave0_is_named_when_its_repository_is_not_of_its_key(world):
     """Review 3: a Tools change moves wave0's key; libs must not run on the old jars."""
     root, env = world

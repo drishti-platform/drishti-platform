@@ -36,7 +36,6 @@ from run_id import LEGS, SIDE_LEGS
 
 SLOW_TEST_S = 60
 BUDGETS = Path(__file__).with_name("budgets.tsv")
-STORE_COLUMNS = legkeys.COLUMNS
 
 
 def read(path: Path, problems: list[str]) -> str:
@@ -214,7 +213,7 @@ def sec_slow(tests: list[testlog.Test], budget: dict, top: int) -> list[str]:
 def sec_store(store: Path | None, release: str, shas: list[dict], logs: Path, host: str, problems: list[str]) -> list[str]:
     if not store:
         return []
-    rows = [dict(zip(STORE_COLUMNS, x.split("\t"))) for x in read(store, problems).splitlines() if x.count("\t") == len(STORE_COLUMNS) - 1]
+    rows = legkeys.parse_rows(read(store, problems))
     rows = rows if host == "any" else [r for r in rows if r["host"] == host]
     keys = {s["leg"]: s["key"] for s in shas if s.get("leg") and s.get("key")}          # sorted by end: a leg's last run in this folder
     here = str(logs.resolve())
@@ -223,10 +222,10 @@ def sec_store(store: Path | None, release: str, shas: list[dict], logs: Path, ho
         k, line = keys[leg], legkeys.latest(rows, leg, keys[leg])
         said = "not in the store" if not line else "green" if line["rc"] == "0" else "UNSTABLE (green earlier, red since)" if legkeys.unstable(rows, leg, k) else "red"
         where = "-" if not line else ("this run" if line["run"].partition(" ")[2].startswith(here) else "run " + line["run"])
-        keyed.append([leg, k, said, line["rc"] if line else "-", line["seconds"] if line else "-", line["time"] if line else "-", where])
+        keyed.append([leg, k, said, line["rc"] if line else "-", line["seconds"] if line else "-", line["time"] if line else "-", where, (line["moved"] or "-") if line else "-"])
     out = []
     if keyed:
-        out += ["", "## Evidence store: each leg's key in this run, its latest line (any run)", ""] + table(["leg", "key", "verdict", "rc", "seconds", "time", "from"], keyed)
+        out += ["", "## Evidence store: each leg's key in this run, its latest line (any run)", ""] + table(["leg", "key", "verdict", "rc", "seconds", "time", "from", "moved"], keyed)
     last = {r["leg"]: r for r in rows if not release or r["run"].split(" ")[0] == release}
     return out + ["", "## Evidence store (latest line of each leg for this release)", ""] + table(
         ["leg", "rc", "seconds", "key", "time", "run"], [[x, r["rc"], r["seconds"], r["key"], r["time"], r["run"].split(" ")[0]] for x, r in sorted(last.items())])
