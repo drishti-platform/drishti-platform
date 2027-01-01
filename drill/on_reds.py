@@ -114,6 +114,31 @@ def judge(reports: list[Path], again_dir: Path | None = None) -> tuple[list[str]
     return bad, known, f"{passed} passed, {red} red in {len(reports)} report(s)", flaky
 
 
+def reds(out: Path, again_dir: Path | None, runs: list[str]) -> int:
+    """``reds OUT rc:report...``: the red tests of the leg (test id, what it said), for an acceptance by name (drill/accepted.py). Nothing is written when a red
+    of the leg is not one of these tests: a run that did not end with 0 or 1 (5: nothing selected), a report that does not read, a red run with no red test."""
+    got: list[str] = []
+    good_again = passed_again(again_dir)
+    for run_ in runs:
+        rc, _, f = run_.partition(":")
+        if rc == "5":
+            continue
+        try:
+            cases = list(ET.parse(f).getroot().iter("testcase"))
+        except (OSError, ET.ParseError):
+            return 1
+        red = [(f"{c.get('classname')}.{c.get('name')}", c, x) for c in cases for x in c if x.tag in ("failure", "error")]
+        if rc not in ("0", "1") or (rc == "1" and not red):
+            return 1
+        for name, c, x in red:
+            words = KNOWNS.get(((c.get("classname") or "").rpartition(".")[2], c.get("name")))
+            said = " ".join(((x.get("message") or "") + " " + (x.text or "")).split())
+            if name not in good_again and not (x.tag == "failure" and words and words in said):
+                got.append(f"{name}\t{said[:2000]}\n")
+    out.write_text("".join(got), encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if argv and argv[0] == "again":
         return again(Path(argv[1]), argv[2], [Path(x) for x in argv[3:]])
@@ -121,6 +146,8 @@ def main(argv: list[str]) -> int:
     if "--again" in argv:
         i = argv.index("--again")
         again_dir, argv = Path(argv[i + 1]), argv[:i] + argv[i + 2:]
+    if argv[0] == "reds":
+        return reds(Path(argv[1]), again_dir, argv[2:])
     out = Path(argv[0])
     out.write_text("", encoding="utf-8")
     bad, known, counts, flaky = judge([Path(x) for x in argv[1:]], again_dir)

@@ -138,6 +138,20 @@ def test_a_repository_without_gates_is_named(tmp_path):
     assert ok and "NOT GUARDED" in detail and "bare" in detail
 
 
+def test_a_commit_tier_keeps_its_whole_log_and_node_repositories_run_one_at_a_time_after(tmp_path, monkeypatch):
+    for name, cmd in (("a-node", "node test.mjs"), ("b-py", "pytest -q")):
+        repo(tmp_path, name, {"tools/gates.yaml": f"commit:\n  - {{name: x, run: {cmd}}}\n"})
+    ran = []
+    real = gate0.run
+    monkeypatch.setattr(gate0, "run", lambda cmd, **k: real(cmd, **k) if "--repo" not in cmd else
+                        ran.append(Path(cmd[cmd.index("--repo") + 1]).name) or (1, "first line\n" + "x\n" * 20 + "FAILED y"))
+    monkeypatch.setattr(gate0, "base_of", lambda c, r: None)
+    got = gate0.commit_tier(ctx(tmp_path, env={"TMPDIR": str(tmp_path / "tmp")}, parent=None, unjudged=[]))
+    assert ran == ["b-py", "a-node"]
+    log = tmp_path / "tmp" / "gate0" / "commit-b-py.log"
+    assert log.read_text().startswith("first line") and str(log) in got[0][2]
+
+
 def test_the_version_row_follows_the_cut(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(gate0, "run", lambda cmd, **k: seen.append(cmd) or (0, ""))

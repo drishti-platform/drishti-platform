@@ -359,6 +359,28 @@ def test_a_red_the_owner_accepted_is_listed_as_accepted_on_its_key_only(lab, cap
     assert "on" in verdict(lab, capsys)[1]
 
 
+def test_a_red_accepted_by_its_test_name_holds_when_the_key_moves_and_only_while_it_is_the_only_red(lab, capsys, tmp_path, monkeypatch):
+    import accepted
+    root, logs = lab
+    table = tmp_path / "accepted.tsv"
+    table.write_text("on\tt1\ttest:a.test_x|old picture\t2027-01-01\tthe picture shows the new card\tdiffs/x\tA picture check expects the old card.\n")
+    monkeypatch.setattr(accepted, "TABLE", table)
+    assert accepted.named("on", [["a.test_x", "the old picture differs"]], "t1", table=table)
+    for other in ([], [["a.test_x", "a timeout"]], [["a.test_y", "old picture"]], [["a.test_x", "old picture"], ["a.test_y", "x"]]):
+        assert not accepted.named("on", other, "t1", table=table), other
+    commit(root / "drishti-rupaka", "tools/app.py")              # the key moved; the named test did not
+    run_leg(root, logs, "on", rc=1)
+    (logs / "proof-legs").mkdir(exist_ok=True)
+    (logs / "proof-legs/on-red.tsv").write_text("a.test_x\tthe old picture differs\n")
+    capsys.readouterr()
+    judge(root, logs)                                            # legs that read what moved are red; on is not
+    out = capsys.readouterr().out
+    assert stages.ACCEPTED_HEADING in out and "RED  on:" not in out, out
+    (logs / "proof-legs/on-red.tsv").write_text("a.test_x\tthe old picture differs\na.test_y\tnew\n")
+    judge(root, logs)
+    assert "RED  on:" in capsys.readouterr().out
+
+
 def test_an_acceptance_needs_sixteen_characters_of_the_key_and_the_release(tmp_path):
     import accepted
     table = tmp_path / "accepted.tsv"

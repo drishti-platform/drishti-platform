@@ -333,7 +333,7 @@ def commit_tier(c) -> list[tuple[str, bool, str]]:
         import quick
         base = base_of(c, repo)      # never --jar: the checkouts hold no jar in lib/; drill/static_gate.py (the jar gate) judges those in a copy that does
         rc, out = run([py, str(INDEX / "quick.py"), "commit", "--repo", str(repo), "--parent", str(parent), *(["--base", base] if base else [])], env=env)
-        notes = []
+        notes, said = [], [out]
         left = out.count("quick: skipped ")
         c.unjudged += [name_of(repo)] * sum(1 for x in out.splitlines() if x.startswith("quick: skipped ") and "server jar" in x)
         why = "; ".join(x for x in out.splitlines() if "FAILED" in x)[:500] or tail(out)
@@ -349,6 +349,7 @@ def commit_tier(c) -> list[tuple[str, bool, str]]:
                     notes.append(f"static tests NOT run: no framework checkout at {fw}")
                     continue
                 rc, out = run(["bash", "-c", re.sub(r"\bpython3\b", shlex.quote(py), e["run"])], cwd=repo, env=env)
+                said.append(out)
                 why = "static-tests: " + tail(out)
                 rc = 0 if rc == 5 else rc
                 if rc and collection_jarless(out):
@@ -356,10 +357,16 @@ def commit_tier(c) -> list[tuple[str, bool, str]]:
                     c.unjudged.append(name_of(repo))
                     notes.append("static tests NOT judged here: their collection asks the server jar or a packed module")
         detail = "; ".join(["green", *([f"{left} check(s) left to a later tier"] if left else []), *notes])
-        return (f"commit tier {name_of(repo)}", rc == 0, detail if rc == 0 else why)
+        log = Path(env.get("TMPDIR") or tempfile.gettempdir()) / "gate0" / f"commit-{name_of(repo)}.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("\n".join([*said, ""]), encoding="utf-8")
+        return (f"commit tier {name_of(repo)}", rc == 0, detail if rc == 0 else f"{why} (whole log: {log})")
 
+    # a tier that runs node tests times out beside the pytest tiers of the others: those repositories go one at a time, after
+    node = [r for r in todo if re.search(r"\bnode\b|\bnpm\b", (r / "tools" / "gates.yaml").read_text(encoding="utf-8"))]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        got = list(pool.map(one, todo))
+        got = list(pool.map(one, [r for r in todo if r not in node]))
+    got += [one(r) for r in node]
     if bare:
         got.append(("no commit tier", True, f"NOT GUARDED by generators or guards (no tools/gates.yaml), only caps, manifests, skips and literals: {', '.join(bare)}"))
     return got
