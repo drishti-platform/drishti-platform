@@ -5,7 +5,8 @@
 # own tests, tools/ and every module's tests/, the server ones against the home) and the conformance of every catalogue module (tools/conformance.py: validate,
 # pack, C1 to C18, in its own staged copy) through the heavy gate, and every
 # door of each module (--doors) on one kit stack of this leg's own: a server and console from the proof home on ports 18970/17970 with the demo profile, its
-# own settings, data and modules folders under the drill's state. The doors tables are kept in the leg's log folder (doors/doors-<module>.json). Whether every shipped kit certificate names the host's engine API is gate0's row
+# own settings, data and modules folders under the drill's state; each module's doors are
+# opened with its test data loaded into that data folder. The doors tables are kept in the leg's log folder (doors/doors-<module>.json). Whether every shipped kit certificate names the host's engine API is gate0's row
 # module-certificates, before any leg. In S14 only the clean room found the module kit's faults: this leg reads them first.
 LEG=modules; . "$(dirname "$(readlink -f "$0")")/lib.sh"; : > "$PL/$LEG.transcript"; RED=0
 H=$DRILL_FW_HOME_PROOF; M=$DRILL_ROOT/drishti-modules
@@ -29,7 +30,7 @@ LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 sed -i "s#^drishti.modules.home=.*#drishti.modules.home=$MH#" "$E/dev.ini"
 { cat "$H/config/profiles/demo.ini"; printf '\n[kit]\nserver.port=%s\nconsole.server.port=%s\n' $P $C; } >> "$E/dev.ini"
 DRISHTI_ENVS=$E DRISHTI_MODULES_HOME=$MH DRISHTI_DELTA_ROOT=$LAKE HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=100m "${XDG_CACHE_HOME:-$HOME/.cache}/drishti-lanes/heavy.sh" "$DRISHTI_PYTHON" tools/conformance.py --home "$H" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" \
-  --doors --settings "$E/dev.ini" --modules-home "$MH" --server "http://127.0.0.1:$P" --console "http://127.0.0.1:$C" --keep > "$PL/modules-conformance.log" 2>&1; rc=$?
+  --doors --settings "$E/dev.ini" --modules-home "$MH" --data-dir "$DD" --server "http://127.0.0.1:$P" --console "http://127.0.0.1:$C" --keep > "$PL/modules-conformance.log" 2>&1; rc=$?
 ( cd "$H" && DRISHTI_ENVS=$E python3 tools/drishti.py --settings "$E/dev.ini" stop all >> "$PL/$LEG.transcript" 2>&1 )
 STAGE=$(sed -n 's/^staged copy: //p' "$PL/modules-conformance.log" | tail -1)
 if [ -n "$STAGE" ] && [ -d "$STAGE" ]; then cp "$STAGE"/doors-*.json "$PL/doors/" 2>/dev/null; rm -rf "$STAGE"; fi
