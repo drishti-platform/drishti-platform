@@ -593,7 +593,10 @@ def cmd_untrees(cut: Cut, source: Path) -> int:
         r = subprocess.run(["git", "-C", str(src), "branch", "-d", branch], capture_output=True, text=True)
         if r.returncode:
             ahead = git(src, "rev-list", "--count", f"HEAD..{branch}").strip()
-            print(f"{name}: {branch} has {ahead} commit(s) {src}'s HEAD lacks: kept (merge it, or git -C {src} branch -D {branch})", file=sys.stderr)
+            there = re.findall(r"(?m)^worktree (.+)\nHEAD \w+\nbranch refs/heads/" + re.escape(branch) + "$", git(src, "worktree", "list", "--porcelain"))
+            why = (f"is checked out in the worktree {there[0]}: kept (remove that worktree, then untrees again)" if there and ahead == "0" else
+                   f"has {ahead} commit(s) {src}'s HEAD lacks: kept (merge it, or git -C {src} branch -D {branch})")
+            print(f"{name}: {branch} {why}", file=sys.stderr)
             kept += 1
         else:
             print(f"{name}: {branch} deleted")

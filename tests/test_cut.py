@@ -271,6 +271,19 @@ def test_untrees_removes_the_cut_worktrees_and_deletes_the_merged_cut_branches_a
     assert trees(tmp_path) == 0, "a new cut starts with no left-over branch"
 
 
+def test_untrees_names_a_cut_branch_that_another_worktree_holds(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements"):
+        repo(tmp_path / "from" / r, {"f": r}, "develop")
+    lib = tmp_path / "from" / "drishti-lib"
+    git(lib, "worktree", "add", "-q", "-b", "t1/cut", str(tmp_path / "early"))      # flipped early in a worktree of its own
+    assert trees(tmp_path) == 0 and (tmp_path / "cut" / "drishti-lib").is_symlink()
+    capsys.readouterr()
+    assert cut.main(["untrees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "cut")]) == 1
+    err = capsys.readouterr().err
+    assert f"drishti-lib: t1/cut is checked out in the worktree {tmp_path / 'early'}" in err and "0 commit" not in err
+
+
 @pytest.mark.parametrize("table", ["cut-i12.toml", "cut-s13.toml", "cut-s14.toml", "cut-s15.toml"])
 def test_the_shipped_table_is_whole(table):
     t = tomllib.loads((ROOT / "drill" / table).read_text(encoding="utf-8"))
