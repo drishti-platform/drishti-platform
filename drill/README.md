@@ -168,7 +168,8 @@ and never tags. `--only repo,repo` limits it; its header lists every option.
 
 | Command | What it does |
 |---|---|
-| `python3 drill/cut.py trees --from <folder> --parent <parent> --table <table>` | a worktree per repository on the cut's branch |
+| `python3 drill/cut.py trees --from <folder> --parent <parent> --table <table>` | a worktree on the cut's branch for every repository the flip or the redate writes (the `[[date]]` ones too, never a link to a source clone); a left-over cut branch stops it, naming the command that removes or reuses it |
+| `python3 drill/cut.py untrees --from <folder> --parent <parent> --table <table>` | after the release: removes the cut's worktrees and deletes its branch wherever the source clone holds it; a branch with commits left, or a worktree with changes, is kept and named (exit 1) |
 | `python3 drill/cut.py flip --parent <parent> --table <table> --dry-run` / `--commit` | every version, pin and manifest, and the generators that need no JVM; stops before writing if a file holds a version the table does not know |
 | `... check` | no old version anywhere; every pending application row names the release key |
 | `... wheels` | both pinned wheels, built twice, their sha256 into the pins |

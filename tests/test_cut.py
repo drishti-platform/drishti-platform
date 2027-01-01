@@ -206,6 +206,84 @@ def test_trees_are_worktrees_on_the_cuts_branch(tmp_path, capsys):
     assert (tmp_path / "two" / "other-name").resolve() == tmp_path / "cut" / "other-name" and "on t1/cut already" in capsys.readouterr().out
 
 
+DATED = '[[date]]\nrepo = "drishti-elements"\nfile = "CHANGELOG.md"\nline = "## @elements@ (@DATE@)"\n' \
+        '[[date]]\nrepo = "drishti-ai"\nfile = "CHANGELOG.md"\nline = "## @ai@ (@DATE@)"\n'
+
+
+def trees(tmp_path, parent="cut"):
+    return cut.main(["trees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / parent)])
+
+
+def test_trees_give_every_repository_the_redate_dates_a_worktree_of_its_own_never_a_link_to_the_source(tmp_path):
+    (tmp_path / "t.toml").write_text(TABLE + DATED, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements", "drishti-ai"):
+        repo(tmp_path / "from" / r, {"f": r, "CHANGELOG.md": "## Unreleased\n"}, "develop")
+    assert trees(tmp_path) == 0
+    for r in ("drishti-elements", "drishti-ai"):
+        t = tmp_path / "cut" / r
+        assert not t.is_symlink() and (t / ".git").is_file(), r + ": a worktree, so redate --commit commits on the cut's branch, never in the source clone"
+        assert git(t, "branch", "--show-current").strip() == "t1/cut"
+        assert git(tmp_path / "from" / r, "branch", "--show-current").strip() == "develop"
+
+
+def test_trees_refuse_a_source_clone_that_is_on_the_cuts_branch_itself(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE + DATED, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements"):
+        repo(tmp_path / "from" / r, {"f": r}, "develop")
+    repo(tmp_path / "from" / "drishti-ai", {"f": "ai"}, "t1/cut")
+    assert trees(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "drishti-ai" in err and "source clone" in err and "git -C " + str(tmp_path / "from" / "drishti-ai") + " switch" in err
+    assert not (tmp_path / "cut" / "drishti-ai").exists()
+
+
+def test_a_left_over_cut_branch_is_refused_with_the_command_that_fixes_it(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements"):
+        repo(tmp_path / "from" / r, {"f": r}, "develop")
+    lib = tmp_path / "from" / "drishti-lib"
+    git(lib, "branch", "t1/cut")                       # merged: nothing on it that develop lacks
+    assert trees(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "left over" in err and f"git -C {lib} branch -d t1/cut" in err
+    git(lib, "switch", "-q", "t1/cut")
+    change(lib, "g", "more")
+    git(lib, "switch", "-q", "develop")                # not merged: one commit only it has
+    assert trees(tmp_path, "two") == 1
+    err = capsys.readouterr().err
+    assert "1 commit" in err and "worktree add" in err and "branch -D t1/cut" in err
+
+
+def test_untrees_removes_the_cut_worktrees_and_deletes_the_merged_cut_branches_and_names_the_rest(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE + DATED, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements", "drishti-ai"):
+        repo(tmp_path / "from" / r, {"f": r, "CHANGELOG.md": "## Unreleased\n"}, "develop")
+    assert trees(tmp_path) == 0
+    change(tmp_path / "cut" / "drishti-ai", "CHANGELOG.md", "## 0.1.0 (2026-01-09)\n")   # the redate's commit, not merged back
+    untrees = ["untrees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "cut")]
+    assert cut.main(untrees) == 1
+    err = capsys.readouterr().err
+    assert "drishti-ai: t1/cut has 1 commit(s)" in err and "drishti-lib" not in err
+    assert not (tmp_path / "cut" / "drishti-lib").exists() and not git(tmp_path / "from" / "drishti-lib", "branch", "--list", "t1/cut").strip()
+    ai = tmp_path / "from" / "drishti-ai"
+    git(ai, "merge", "-q", "t1/cut")                   # released: the branch is merged
+    assert cut.main(untrees) == 0 and not git(ai, "branch", "--list", "t1/cut").strip()
+    assert trees(tmp_path) == 0, "a new cut starts with no left-over branch"
+
+
+def test_untrees_names_a_cut_branch_that_another_worktree_holds(tmp_path, capsys):
+    (tmp_path / "t.toml").write_text(TABLE, encoding="utf-8")
+    for r in ("drishti-lib", "drishti-app", "drishti-elements"):
+        repo(tmp_path / "from" / r, {"f": r}, "develop")
+    lib = tmp_path / "from" / "drishti-lib"
+    git(lib, "worktree", "add", "-q", "-b", "t1/cut", str(tmp_path / "early"))      # flipped early in a worktree of its own
+    assert trees(tmp_path) == 0 and (tmp_path / "cut" / "drishti-lib").is_symlink()
+    capsys.readouterr()
+    assert cut.main(["untrees", "--table", str(tmp_path / "t.toml"), "--from", str(tmp_path / "from"), "--parent", str(tmp_path / "cut")]) == 1
+    err = capsys.readouterr().err
+    assert f"drishti-lib: t1/cut is checked out in the worktree {tmp_path / 'early'}" in err and "0 commit" not in err
+
+
 @pytest.mark.parametrize("table", ["cut-i12.toml", "cut-s13.toml", "cut-s14.toml", "cut-s15.toml"])
 def test_the_shipped_table_is_whole(table):
     t = tomllib.loads((ROOT / "drill" / table).read_text(encoding="utf-8"))

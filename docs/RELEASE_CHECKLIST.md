@@ -95,6 +95,7 @@ The everything zip holds **every live repository whole**, hidden files included,
 - [ ] Installation upgrade: the reference installation is upgraded to the tags, all modules on, acceptance figures equal to the recorded ones.
 - [ ] Jira workbook pushed to the index repository with the release (items Done, tags, dates).
 - [ ] Working copies, scratch folders and caches of the release removed (read-only folders made writable first: `platform_lib.remove_tree`, `drill/clean.py`; `after-publish` removes its own once green).
+- [ ] The cut's worktrees removed and its merged branch deleted in every repository (`cut.py untrees --from DIR --parent DIR`, exit 0), so the next cut's `trees` finds no left-over branch.
 
 ## 9. After the release
 

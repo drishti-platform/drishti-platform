@@ -3,7 +3,8 @@
 # Drishti platform. Proprietary: see LICENSE.
 """The version flip of a release cut: one table (cut-<release>.toml) applied to every repository. It never pushes and never tags.
 
-    cut.py trees  --from DIR --parent DIR            a worktree per repository on the cut's branch, at the commit DIR's checkout is on
+    cut.py trees  --from DIR --parent DIR            a worktree per repository it flips or dates ([[date]] too), on the cut's branch at DIR's commit; a left-over cut branch stops it with the fix
+    cut.py untrees --from DIR --parent DIR          after the release: the cut's worktrees removed and its branch deleted where DIR's HEAD holds it; the rest named
     cut.py flip   --parent DIR --dry-run             every edit in memory, all checks, the diff; writes nothing
     cut.py flip   --parent DIR [--commit]            the same, then the files, the generators that need no JVM (the generated files of each
                                                      repository, [[run]]; builtin app-rows: pending application rows on the release key) and (--commit) the commits
@@ -84,7 +85,7 @@ def olds(entry: list[str]) -> list[str]:
 
 class Cut:
     def __init__(self, table: dict, parent: Path, date: str, only: set[str] | None = None):
-        self.t, self.parent, self.date = table, parent, date
+        self.t, self.parent, self.date, self.only = table, parent, date, only or set()
         self.versions = table["versions"]
         self.repos = {n: r for n, r in table["repos"].items() if not only or n in only}
         self.problems: list[str] = []
@@ -561,28 +562,74 @@ def cmd_check(cut: Cut) -> int:
     return 1 if cut.problems else 0
 
 
-def cmd_trees(cut: Cut, source: Path) -> int:
-    branch = cut.t["branch"]
-    cut.parent.mkdir(parents=True, exist_ok=True)
-    for name, r in cut.repos.items():
+def tree_repos(cut: Cut, source: Path) -> list[tuple[str, Path, Path]]:
+    """(name, its checkout in source, its folder in the cut) for every repository the flip or the redate writes: [repos] and the [[date]] ones."""
+    dated = {d["repo"]: {"dirs": cut.t["repos"].get(d["repo"], {}).get("dirs", [d["repo"]])} for d in cut.t.get("date", [])
+             if d["repo"] not in cut.t["repos"] and (not cut.only or d["repo"] in cut.only)}
+    out = []
+    for name, r in {**cut.repos, **dated}.items():
         src = next((source / d for d in r["dirs"] if (source / d / ".git").exists()), None)
         if src is None:
             raise Stop(f"{name}: no checkout in {source}")
-        target = cut.parent / r["dirs"][0]
+        out.append((name, src, cut.parent / r["dirs"][0]))
+    return out
+
+
+def cmd_untrees(cut: Cut, source: Path) -> int:
+    """After the release: each cut worktree removed when it has no changed file, and the cut's branch deleted when the source clone's HEAD holds it
+    (git branch -d); a branch with commits HEAD lacks, or a worktree with changes, is kept and named. Exit 1 when anything is kept."""
+    branch, kept = cut.t["branch"], 0
+    for name, src, target in tree_repos(cut, source):
+        if target.is_symlink():
+            target.unlink()
+        elif (target / ".git").is_file():
+            if git(target, "status", "--porcelain").strip():
+                print(f"{name}: {target} has changed files: kept", file=sys.stderr)
+                kept += 1
+                continue
+            git(src, "worktree", "remove", str(target))
+        if not git(src, "branch", "--list", branch).strip():
+            continue
+        r = subprocess.run(["git", "-C", str(src), "branch", "-d", branch], capture_output=True, text=True)
+        if r.returncode:
+            ahead = git(src, "rev-list", "--count", f"HEAD..{branch}").strip()
+            there = re.findall(r"(?m)^worktree (.+)\nHEAD \w+\nbranch refs/heads/" + re.escape(branch) + "$", git(src, "worktree", "list", "--porcelain"))
+            why = (f"is checked out in the worktree {there[0]}: kept (remove that worktree, then untrees again)" if there and ahead == "0" else
+                   f"has {ahead} commit(s) {src}'s HEAD lacks: kept (merge it, or git -C {src} branch -D {branch})")
+            print(f"{name}: {branch} {why}", file=sys.stderr)
+            kept += 1
+        else:
+            print(f"{name}: {branch} deleted")
+    return 1 if kept else 0
+
+
+def cmd_trees(cut: Cut, source: Path) -> int:
+    """A worktree on the cut's branch for every repository the flip or the redate writes: those of [repos] and the [[date]] ones the flip
+    leaves alone (redate --commit commits in each, so none is a link to its source clone)."""
+    branch = cut.t["branch"]
+    cut.parent.mkdir(parents=True, exist_ok=True)
+    for name, src, target in tree_repos(cut, source):
         if target.exists():
             print(f"{name}: {target} is there already")
             continue
         there = re.findall(r"(?m)^worktree (.+)\nHEAD \w+\nbranch refs/heads/" + re.escape(branch) + "$", git(src, "worktree", "list", "--porcelain"))
-        if there:                                    # flipped early on its own: the same worktree serves, the branch cannot be checked out twice
+        if there and Path(there[0]).resolve() == src.resolve():
+            raise Stop(f"{name}: the source clone {src} is on {branch} itself, and a link to it would let redate --commit commit in the source clone: "
+                       f"put it back on its own branch (git -C {src} switch <its branch>), then run trees again")
+        if there:                                    # flipped early in a worktree of its own: the same worktree serves, the branch cannot be checked out twice
             target.symlink_to(there[0])
             print(f"{name}: {target} is a link to {there[0]}, which is on {branch} already")
             continue
         head = git(src, "rev-parse", "HEAD").strip()
         if git(src, "branch", "--list", branch).strip():
-            raise Stop(f"{name}: has a branch {branch} that no worktree is on: look at it, then remove it or check it out at {target}")
+            ahead = int(git(src, "rev-list", "--count", f"HEAD..{branch}").strip())
+            fix = (f"nothing on it is missing from {src}'s HEAD: remove it (git -C {src} branch -d {branch})" if ahead == 0 else
+                   f"{ahead} commit{'s' if ahead != 1 else ''} on it that {src}'s HEAD lacks: to go on with it, git -C {src} worktree add {target} {branch}; "
+                   f"to drop it, git -C {src} branch -D {branch}")
+            raise Stop(f"{name}: a left over branch {branch} (an earlier cut's) that no worktree is on: {fix}; then run trees again")
         git(src, "worktree", "add", "-q", "-b", branch, str(target), head)
         print(f"{name}: {target} on {branch} at {head[:10]}")
-    elements = cut.parent / "drishti-elements"     # frozen: read only, for its tag
+    elements = cut.parent / "drishti-elements"     # not dated by this cut: frozen, read only, for its tag
     if (source / "drishti-elements").exists() and not elements.exists():
         elements.symlink_to((source / "drishti-elements").resolve())
     link = cut.parent / "drishti-engines"          # drishti's tools and the guards look for this name
@@ -630,7 +677,7 @@ def cmd_wheels(cut: Cut) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["trees", "flip", "check", "wheels", "redate", "dates", "later", "rehearse"])
+    ap.add_argument("command", choices=["trees", "untrees", "flip", "check", "wheels", "redate", "dates", "later", "rehearse"])
     ap.add_argument("--table", required=True, help="the release's cut table (drill/cut-<release>.toml): never a default")
     ap.add_argument("--parent", help="the folder that holds the repositories")
     ap.add_argument("--from", dest="source", help="trees: the folder whose checkouts give the commits")
@@ -649,8 +696,8 @@ def main(argv: list[str] | None = None) -> int:
     a.date = a.date or (PENDING if table.get("cut_at_start") else datetime.date.today().isoformat())
     if a.command == "flip" and not (DAY.fullmatch(a.date) or a.date == PENDING):
         ap.error(f"--date {a.date}: YYYY-MM-DD or {PENDING}")
-    if not a.parent or (a.command == "trees" and not a.source):
-        ap.error("--parent is needed" + (", and --from" if a.command == "trees" else ""))
+    if not a.parent or (a.command in ("trees", "untrees") and not a.source):
+        ap.error("--parent is needed" + (", and --from" if a.command in ("trees", "untrees") else ""))
     try:
         if a.command == "rehearse":
             if not (a.out and DAY.fullmatch(a.date)):
@@ -659,7 +706,7 @@ def main(argv: list[str] | None = None) -> int:
         cut = Cut(table, Path(a.parent).resolve(), a.date, {x for x in a.only.split(",") if x} or None)
         if cut.unknown:
             raise Stop(f"--only: the table has no {', '.join(cut.unknown)}")
-        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a),
+        return {"trees": lambda: cmd_trees(cut, Path(a.source).resolve()), "untrees": lambda: cmd_untrees(cut, Path(a.source).resolve()), "flip": lambda: cmd_flip(cut, a), "check": lambda: cmd_check(cut), "wheels": lambda: cmd_wheels(cut), "redate": lambda: cmd_redate(cut, a),
                 "dates": lambda: cmd_dates(cut, a)}[a.command]()
     except Stop as e:
         print(f"STOP: {e}", file=sys.stderr)
