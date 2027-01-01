@@ -21,6 +21,9 @@ AS_PORT = re.compile(rf"(?i)(?::|port[\w.\-\"']*\s*[=:]?\s*[\"']?)({NUMBER})(?!\
 SETTINGS_SUFFIX = {".ini", ".yaml", ".yml", ".env", ".properties", ".conf", ".toml"}
 ROOTS = ("envs", "apps", "home/config", "home/data")
 SETTINGS_DIRS = ("envs", "home/config", "apps/banking/distribution")
+#: not read for a port (settings files there are still moved and checked): what a server re-makes from its packages at start (the modules' unpacked files), the audit history (its file names carry the writing node's
+#: port), and prose (.md: guides name example addresses); none of them is a setting a started copy reads to reach another node
+NOT_READ = re.compile(r"(^|/)data/cache/modules/|(^|/)data/console/module-parts/|(^|/)data/fstore/items/audit/|\.md$")
 
 
 def files(copy: Path):
@@ -45,6 +48,8 @@ def move(copy: Path) -> None:
 def naming(copy: Path) -> list[str]:
     out = []
     for f, rel, settings in files(copy):
+        if NOT_READ.search(rel) and not settings:               # a settings file is checked wherever it is; it was rewritten by move()
+            continue
         rx = BARE if settings else AS_PORT
         with f.open(encoding="utf-8", errors="replace") as h:
             if any(rx.search(line) for line in h):

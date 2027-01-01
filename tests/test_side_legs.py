@@ -278,3 +278,20 @@ def test_parallel_starts_the_clean_room_beside_libs_and_the_upgrade_proof_after_
     assert order.index("cleanroom-end") < order.index("upgrade-end") < order.index("stores"), order
     journal = (tmp_path / "b" / "logs" / "t1" / "drill" / "chain.journal.tsv").read_text()
     assert [x.split("\t")[3] for x in journal.splitlines() if x.split("\t")[1] in run_id.SIDE_LEGS] == ["0", "0"], journal
+
+
+def test_the_port_check_reads_no_module_cache_audit_history_or_prose(tmp_path):
+    """A copied stack's unpacked module files, audit history and guides name the old ports as text; a started copy reads none of them to reach a node."""
+    for rel in ("home/data/cache/modules/banking/1.7.0-x/guides/VAR_GUIDE.md", "home/data/cache/modules/banking/1.7.0-x/packs/s/pnl.jsonl",
+                "home/data/console/module-parts/banking/1.7.0-y/guides/G.md", "home/data/fstore/items/audit/2026-12-31/host-18480-0000.jsonl",
+                "home/data/testdata/README.md", "home/data/stack/nodes/b/data/cache/modules/m/1.0.0-z/README.md"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('see http://localhost:18480/ and "port": 18791\n')
+    assert upgrade_ports.naming(tmp_path) == []
+    y = tmp_path / "home/data/cache/modules/banking/1.7.0-x/module.yaml"       # a settings file there is still moved, and checked
+    y.write_text("server.port=18480\n")
+    upgrade_ports.move(tmp_path)
+    assert "28480" in y.read_text() and upgrade_ports.naming(tmp_path) == []
+    (tmp_path / "home/data/net.txt").write_text("peer http://host:18792/\n")
+    assert upgrade_ports.naming(tmp_path) == ["home/data/net.txt"]

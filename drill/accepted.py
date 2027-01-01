@@ -26,8 +26,11 @@ def rows(*releases: str, table: Path | None = None) -> list[dict[str, str]]:
 
 
 def accepted(leg: str, key: str, *releases: str, table: Path | None = None) -> dict[str, str] | None:
-    """The owner's acceptance of the leg's red on this key for one of these releases, or None (a key prefix under 16 characters accepts nothing)."""
-    return next((r for r in rows(*releases, table=table) if r["leg"] == leg and len(r["key"]) >= 16 and key and key.startswith(r["key"])), None)
+    """The owner's acceptance of the leg's red on this key (every row that matches, said together) for one of these releases, or None (a key prefix under 16 characters accepts nothing)."""
+    hits = [r for r in rows(*releases, table=table) if r["leg"] == leg and len(r["key"]) >= 16 and key and key.startswith(r["key"])]
+    if len(hits) < 2:
+        return hits[0] if hits else None
+    return {**hits[0], "reason": "; and ".join(r["reason"] for r in hits), "evidence": ", ".join(r["evidence"] for r in hits)}   # several reds of one leg: all said
 
 
 def said(r: dict[str, str]) -> str:
