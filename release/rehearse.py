@@ -66,13 +66,9 @@ def rehearse(s: Settings, shas: str, cut: str | None, release: str, say=print) -
     from . import after_publish
     from . import steps
     t0 = time.time()
-    phase = Path(s.work_dir) / "rehearse.phase"          # read by drill/rolling.py: the build weighs 2 on the machine, the rest 1
-    phase.parent.mkdir(parents=True, exist_ok=True)
-    phase.write_text("build\n", encoding="utf-8")
     rc = steps.dry_run(s, shas, cut, release, say, rehearsal=True)
     summary = "dry run red" if rc else ""
     if rc == 0:
-        phase.write_text("install\n", encoding="utf-8")
         out = s.work_dir / f"release-{release}-dry" / "bundles"
         failed = after_publish.run(s, release, out, local=True, sources=dry_sources(out.parent), say=say)
         rc = 1 if failed else 0

@@ -22,9 +22,9 @@ Nothing here is installed by any tool. `drill/rolling.py` says what one run does
    Optional: `ROLL_PARALLEL=2` runs up to that many legs at once (default 1, one after the other). A leg starts only when the legs whose artefacts it reads are
    green, and never beside one that `drill/parallel.sh` keeps it apart from; a red `libs` or `homes` stops further starts. `app1` may run beside `stores`, so the
    scratch disk must hold both peaks (`drill/run_id.py`, `PEAK`).
-   The legs in flight weigh at most `ROLL_MAX_WEIGHT` (default 3): `framework`, `app1` and the clean room while its rehearsal builds weigh 2
-   (1 once the rehearsal writes `install` to `<DRILL_ROOM_DIR>/rehearse.phase`), every other leg 1; so `app1` never runs beside `framework` or the
-   clean room's build, and three light legs or one heavy and one light leg run at once.
+   The legs in flight weigh at most `ROLL_MAX_WEIGHT` (default 3): `framework`, `app1` and the clean room weigh 2 for their whole run (the clean
+   room builds to its end: the dry run, then the fresh start's builds), every other leg 1; so no two of them run at once, and three light legs
+   or one heavy and one light leg do.
 
 5. Copy `drishti-rolling.service` and the timer to `~/.config/systemd/user/`. Where the machine has an installation that the proof must not read, name it in the
    site file (`DRILL_OWNER_DIR`, `gate0.py --write-site --owner-dir`; else `none`) and close it in `drishti-rolling.service.d/owner.conf` beside the unit:

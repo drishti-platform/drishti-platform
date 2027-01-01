@@ -278,25 +278,25 @@ def test_framework_app1_and_the_clean_rooms_build_weigh_two_and_no_more_than_thr
     assert most_at_once(ev) == 2, "ROLL_MAX_WEIGHT sets the sum"
 
 
-def test_the_clean_room_weighs_one_once_its_rehearsal_is_past_the_build(tmp_path, monkeypatch):
+def test_a_phase_file_left_by_an_earlier_run_never_lightens_the_clean_room(tmp_path, monkeypatch):
     room = tmp_path / "room"
     room.mkdir()
-    (room / "rehearse.phase").write_text("install\n")
-    assert R.weight("cleanroom", {"DRILL_ROOM_DIR": str(room)}) == 1
+    (room / "rehearse.phase").write_text("install\n")     # the last run's, before room.py empties the room
+    assert R.weight("cleanroom", {"DRILL_ROOM_DIR": str(room)}) == 2
     _, ev = side_by_side(tmp_path, monkeypatch, ["app1", "cleanroom"], 3, seconds=0.3, DRILL_ROOM_DIR=str(room))
-    assert most_at_once(ev) == 2
+    assert most_at_once(ev) == 1, "app1 and the clean room never at once (2 + 2)"
 
 
-def test_the_rehearsal_writes_its_phase_for_the_rolling_proofs_weights(tmp_path, monkeypatch):
+def test_the_clean_room_weighs_two_through_after_publish_whose_fresh_start_builds_again(tmp_path, monkeypatch):
     import types
     from release import after_publish, rehearse, steps
     seen = []
-    phase = tmp_path / "rehearse.phase"
-    monkeypatch.setattr(steps, "dry_run", lambda *a, **k: seen.append(phase.read_text().strip()) or 0)
-    monkeypatch.setattr(after_publish, "run", lambda *a, **k: seen.append(phase.read_text().strip()) or 0)
+    env = {"DRILL_ROOM_DIR": str(tmp_path)}
+    monkeypatch.setattr(steps, "dry_run", lambda *a, **k: seen.append(R.weight("cleanroom", env)) or 0)
+    monkeypatch.setattr(after_publish, "run", lambda *a, **k: seen.append(R.weight("cleanroom", env)) or 0)
     monkeypatch.setattr(steps, "journal", lambda *a, **k: None)
     assert rehearse.rehearse(types.SimpleNamespace(work_dir=tmp_path), "shas", None, "r", say=lambda *_: None) == 0
-    assert seen == ["build", "install"]
+    assert seen == [2, 2]
 
 
 def test_a_red_libs_stops_further_starts_and_the_leg_in_flight_is_waited_for(tmp_path, monkeypatch):

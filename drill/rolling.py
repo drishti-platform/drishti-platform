@@ -19,7 +19,7 @@ own (extras, cleanroom, upgrade) is not wrapped. It never sets HEAVY_DURING_DRIL
 It never touches a lane or another release: every clone of its root must be a clone of its own (no linked worktree) without changed files, and its bench scratch
 must hold no other release's copies (chain.sh deletes those). It starts at most ROLL_MAX_PER_DAY times a day; a run with nothing to do is not a start.
 
-Settings (environment): ROLL_PARALLEL 1 (legs in flight at most), ROLL_MAX_WEIGHT 3 (the legs in flight weigh at most this: framework, app1 and the clean room while it builds 2, every other leg 1), ROLL_MIN_MEM_GB 12 and ROLL_YOUNG_MIN 10 (a leg starts beside others only when MemAvailable covers its peak, the peaks of legs started in the last minutes and this much more), ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
+Settings (environment): ROLL_PARALLEL 1 (legs in flight at most), ROLL_MAX_WEIGHT 3 (the legs in flight weigh at most this: framework, app1 and the clean room 2, every other leg 1), ROLL_MIN_MEM_GB 12 and ROLL_YOUNG_MIN 10 (a leg starts beside others only when MemAvailable covers its peak, the peaks of legs started in the last minutes and this much more), ROLL_MAX_PER_DAY 2, ROLL_IDLE_MIN 10, ROLL_MAX_HELD 0, ROLL_MAX_LOAD (half the cores), ROLL_LOAD_WAIT_MIN 20, ROLL_NOT_BEFORE (YYYY-MM-DD), ROLL_BRANCHES ("folder=branch ...", else develop,
 else main), ROLL_M2_SEED (a third-party Maven folder: wave0 runs again when Tools or Rachana moved), ROLL_WHEELS. Files under <DRILL_BENCH_ROOT>/rolling: lock,
 starts, status.txt, heads.txt, gate0.txt, s15-rolling-<date>.md. rc 0 = nothing red (also: nothing to do, or not now). Standard library only."""
 from __future__ import annotations
@@ -70,21 +70,14 @@ UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"   
 SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}
 
 
-#: a leg's share of the machine's cores (24 threads): framework alone takes them all, app1 and the clean room's build nearly so; every other leg 1.
+#: a leg's share of the machine's cores (24 threads): framework alone takes them all, app1 nearly so, and the clean room builds from its first
+#: minute to its last (the dry run, then fresh_start's own builds of the zip, the module quickstart and each application); every other leg 1.
 #: At most ROLL_MAX_WEIGHT (default 3) in flight: on 01-01 three heavy legs side by side gave load 20 to 29 and six false reds.
 WEIGHT = {"framework": 2, "app1": 2, "cleanroom": 2}
-#: the clean room's rehearsal writes its phase here (release/rehearse.py): past the build ("install") the clean room weighs 1
-PHASE_FILE = "rehearse.phase"
 
 
 def weight(leg: str, env: dict) -> int:
-    """The leg's weight (WEIGHT, else 1); the clean room weighs 1 once its rehearsal says it is past the build."""
-    if leg == "cleanroom" and env.get("DRILL_ROOM_DIR"):
-        try:
-            if (Path(env["DRILL_ROOM_DIR"]) / PHASE_FILE).read_text(encoding="utf-8").strip() == "install":
-                return 1
-        except OSError:
-            pass
+    """The leg's weight (WEIGHT, else 1). Fixed for the whole leg: no phase of a leg is trusted to be light (the clean room builds to its end)."""
     return WEIGHT.get(leg, 1)
 
 
