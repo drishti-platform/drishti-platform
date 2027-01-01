@@ -45,6 +45,7 @@ export APP_TEST_RUPAKA=$DRILL_RUPAKA_HOME DRISHTI_FIGURES_OUT="$DRILL_APP1_STATE
 ( UI=$DRILL_APP1_STATE/ui; mkdir -p "$DRILL_APP1_STATE/out/ui" "$UI/app" "$UI/envs" "$UI/lake-cache"; clean_building "$UI/lake-cache"
   export DRISHTI_APP_HOME=$UI/app APP_TEST_APP_HOME=$UI/app DRISHTI_ENVS=$UI/envs DRISHTI_LAKE_CACHE=$UI/lake-cache
   python3 $DU --parts install || { echo "== app1-ui install FAILED"; exit 1; }
+  export DRISHTI_MODULES_HOME=$UI/app/modules   # the lake is built with the application's installed modules, not the clone of the domain modules (drill.env)
   lake || exit 1
   echo "== app1-console start $(date '+%F %T')"; timeout "$DRILL_APP1_CONSOLE_TIMEOUT" python3 $DU --parts console,browser || { echo "== app1-console FAILED (rc recorded)"; exit 1; } ) || RED=1
 wait "$PJ" || RED=1

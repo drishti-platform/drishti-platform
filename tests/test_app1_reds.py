@@ -100,14 +100,16 @@ def test_anything_else_stops(app, what):
     assert run(app) == (1, "")
 
 
-# R7: after pack and install, the Java side (start,goldens,it) and the UI side (its own install, then console,browser) run at once; the timing part last, alone
-@pytest.mark.parametrize("second, rc, parts", [("", 0, ["preflight,build", "pack,install", "start,goldens,it", "install", "console,browser", "timing"]), (ASSERT, 1, ["preflight,build"])])
-def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc, parts):
-    top = tmp_path_factory.mktemp("leg")
-    report(app, "OtherTest", {"b": second})
+#: the stand-in of tools/drill.py: which parts ran, with which MAVEN_ARGS; an install leaves the package where the leg looks
+STUB = ("import os, sys\nparts = sys.argv[sys.argv.index('--parts') + 1]\n"
+        "open(os.environ['RAN'], 'a').write(parts + ' ' + os.environ.get('MAVEN_ARGS', '-').strip() + '\\n')\n"
+        "open(os.environ['RAN'] + '.homes', 'a').write(parts + ' ' + os.environ.get('DRISHTI_MODULES_HOME', '-') + '\\n')\n"
+        "if 'install' in parts:\n    d = os.path.join(os.environ['DRISHTI_APP_HOME'], 'modules')\n    os.makedirs(d, exist_ok=True)\n    open(os.path.join(d, 'banking-1.dmod'), 'w').close()\n")
+
+
+def leg_world(app, top):
     (app / "tools").mkdir()
-    (app / "tools/drill.py").write_text("import os, sys\nopen(os.environ['RAN'], 'a').write(sys.argv[sys.argv.index('--parts') + 1] + ' ' + os.environ.get('MAVEN_ARGS', '-').strip() + '\\n')\n"
-                                       "if 'install' in sys.argv[sys.argv.index('--parts') + 1]:\n    d = os.path.join(os.environ['DRISHTI_APP_HOME'], 'modules')\n    os.makedirs(d)\n    open(os.path.join(d, 'banking-1.dmod'), 'w').close()\n")
+    (app / "tools/drill.py").write_text(STUB)
     (app / "tests/console").mkdir(parents=True)
     (app / "tests/console/conftest.py").write_text("")
     (app / "tests/console/var_stack.py").write_text("def shared_cache_folder():\n    return 'lake'\n")
@@ -120,6 +122,16 @@ def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc,
            "DRILL_APP1_STATE": str(top / "app1"), "DRILL_RUPAKA_HOME": str(top), "DRILL_RUPAKA_M2": str(top), "DRILL_FW_HOME_APP1": str(top), "DRILL_FW_M2": str(top / "m2"), "DRILL_LOADAVG": str(top / "load"),
            "DRISHTI_LAKE_CACHE": str(top / "lakes"), "DRILL_APP1_LAKE_CACHE": str(top / "lakes1"), "DRISHTI_PYTHON": sys.executable, "DRILL_APP1_CONSOLE_TIMEOUT": "1m", "DRILL_BENCH_ROOT": str(top), "W": str(fw)}
     env.pop("MAVEN_ARGS", None)
+    env["DRISHTI_MODULES_HOME"] = str(top / "domain-modules")
+    return env
+
+
+# R7: after pack and install, the Java side (start,goldens,it) and the UI side (its own install, then console,browser) run at once; the timing part last, alone
+@pytest.mark.parametrize("second, rc, parts", [("", 0, ["preflight,build", "pack,install", "start,goldens,it", "install", "console,browser", "timing"]), (ASSERT, 1, ["preflight,build"])])
+def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc, parts):
+    top = tmp_path_factory.mktemp("leg")
+    report(app, "OtherTest", {"b": second})
+    env = leg_world(app, top)
     r = subprocess.run(["bash", str(ROOT / "drill/legs/app1.sh")], env=env, capture_output=True, text=True, timeout=120)
     ran = [x.split(" ", 1) for x in (top / "ran").read_text().splitlines()]
     got = [x[0] for x in ran]
@@ -129,3 +141,6 @@ def test_the_leg_goes_on_only_after_the_check(app, tmp_path_factory, second, rc,
     assert ("app1 ENDS HERE" in r.stdout) == bool(second)                # without the installed package the lake, console and browser parts cannot run: it says so and stops
     assert [x[1] for x in ran] == ["-Dmaven.test.failure.ignore=true", *["-"] * (len(parts) - 1)]      # the goldens and the integration tests never run with it
     assert (top / "logs/proof-legs/app1-known-red.tsv").read_text().count("\n") == (0 if second else 1)
+    if not second:                                                       # the UI side's tests see the application's installed modules, the rest what the drill set
+        homes = dict(x.split(" ", 1) for x in (top / "ran.homes").read_text().splitlines())
+        assert homes["console,browser"] == str(top / "app1/ui/app/modules") and homes["pack,install"] == env["DRISHTI_MODULES_HOME"] != homes["console,browser"]
