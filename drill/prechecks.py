@@ -15,6 +15,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 INDEX = HERE.parent
 NO_JAR = "and there is none"                 # drishti's words for a missing server jar (tools/resolved.py): the jar gate judges what needs it
+#: drishti's words (tools/launch/modulesbuild.py) for module packages older than their folders: the framework leg packs them again, so the jar gate judges
+STALE_MODULES = "the modules are not current"
 #: the cap of hands-on tutorials (drishti-console/tests/test_docs_gates.py CAPS): raised only with the owner's word, and this number with it
 TUTORIAL_CAP = 24
 #: the fetch of a clone older than this is stale (hours; DRILL_REFS_MAX_AGE_H)
@@ -327,9 +329,9 @@ def docs_checks(c) -> list[tuple[str, bool, str]]:
             rows.append((name, False, f"no {next(a for a in args if a.endswith('.py'))} in {fw}"))
             continue
         rc, out = run([py, *args], cwd=fw, env=e, timeout=600)
-        if rc and NO_JAR in out:
+        if rc and (NO_JAR in out or STALE_MODULES in out):
             unjudged(c, "drishti")
-            rows.append((name, True, "NOT judged here: it needs the server jar (the jar gate judges it)"))
+            rows.append((name, True, "NOT judged here: it needs the server jar or module packages of these commits, which the framework leg makes (the jar gate judges it)"))
         else:
             rows.append((name, rc == 0, "green" if rc == 0 else tail(out)))
     gates = fw / "drishti-console" / "tests" / "test_docs_gates.py"

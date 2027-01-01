@@ -788,7 +788,11 @@ def test_drishti_events_is_a_product_of_the_train_and_its_leg_is_red_without_its
     assert (ev["repo"], ev["title"], ev["build_dir"], ev["install"], ev["since"], ev["develop_branch"]) == ("drishti-events", "Drishti Events", "java", True, "s15", "develop")
     assert "drishti-events" in cfg["mirror"] and "drishti-events" not in (cfg.get("archived") or {}) and "drishti-events" in preflight.CHECKOUTS
     # --mirror: main for a released repository, the develop branch for one no release row pins yet (it has no main)
-    assert clone_all.mirror_ref(cfg, "drishti-events") == "develop" and clone_all.mirror_ref(cfg, "drishti-math") == "main" and clone_all.mirror_ref(cfg, "drishti") == "main"
+    released = any("events" in row for row in cfg["releases"].values() if isinstance(row, dict) and row.get("status") == "released")
+    assert clone_all.mirror_ref(cfg, "drishti-events") == ("main" if released else "develop")       # develop until a released row pins it (the release index)
+    assert clone_all.mirror_ref(cfg, "drishti-math") == "main" and clone_all.mirror_ref(cfg, "drishti") == "main"
+    pending = {**cfg, "releases": {k: ({**v, "status": "pending"} if isinstance(v, dict) and "events" in v else v) for k, v in cfg["releases"].items()}}
+    assert clone_all.mirror_ref(pending, "drishti-events") == "develop"
     cfg["releases"]["s15"] = {"status": "pending", "events": "v0.1.0"}
     assert clone_all.mirror_ref(cfg, "drishti-events") == "develop"                # a pending row makes no main: the publication does
     cfg["releases"]["s15"]["status"] = "released"

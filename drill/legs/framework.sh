@@ -17,10 +17,9 @@ if smoke; then
     echo "== smoke framework $d $T"; "$DRISHTI_PYTHON" -m pytest -q -rs -p no:cacheprovider "$T" > "$PL/smoke-framework-$(basename "$(dirname "$d")").log" 2>&1 && ran_tests "$PL/smoke-framework-$(basename "$(dirname "$d")").log" || { echo "== smoke framework $d FAILED"; RED=1; }; done
   exit $RED
 fi
-# a resume skips the gate whose build (-P api-docs) makes the Javadoc the N-tools part checks (api_docs.py check-java): build it first, with the code of drill_ready.py (one way)
-if [ "${DRILL_FW_MODE:---full}" = --resume ]; then
-  "$DRISHTI_PYTHON" "$(dirname "$(readlink -f "$0")")/../drill_ready.py" --only-api-javadoc --src "$DRILL_ROOT" --out "$PL/api-javadoc" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" > "$PL/api-javadoc.log" 2>&1 || { echo "== api Javadoc build FAILED (see $PL/api-javadoc.log)"; exit 1; }
-fi
+# the N-tools part checks the API Javadoc (api_docs.py check-java): the framework's modules AND drishti-api's, whose Javadoc the gate's build (-P api-docs) does not make
+# (it builds the framework only) and a resume skips the gate: build both first, every mode, with the code of drill_ready.py (one way)
+"$DRISHTI_PYTHON" "$(dirname "$(readlink -f "$0")")/../drill_ready.py" --only-api-javadoc --src "$DRILL_ROOT" --out "$PL/api-javadoc" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" > "$PL/api-javadoc.log" 2>&1 || { echo "== api Javadoc build FAILED (see $PL/api-javadoc.log)"; exit 1; }
 # the release's known reds of the gate's tools quick checks, with the figures it accepted (drishti tools/drillkit/known_checks.py)
 K="$(dirname "$(readlink -f "$0")")/../known-checks-$DRILL_RELEASE.txt"; [ -f "$K" ] && export DRILL_KNOWN_CHECKS="$K"
 read -ra MODE <<< "${DRILL_FW_MODE:---full}"

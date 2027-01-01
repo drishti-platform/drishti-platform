@@ -108,7 +108,8 @@ for d in "${REPOS[@]}" "$INDEX"; do
   git -C "$c" cat-file -e "$s^{commit}" 2>/dev/null || stop "$d: no commit $s"
   own=""; [ "$d" != "$INDEX" ] || own=$IX_DONE      # the index of a release that goes on: its own index commit is on GitHub already
   h=$(remote_sha "$c" "refs/heads/${BR[$d]}"); [ "$h" = "$s" ] || { [ -n "$own" ] && [ "$h" = "$own" ]; } || stop "$d: $s is not the head of ${BR[$d]} on GitHub"
-  git -C "$c" merge-base --is-ancestor origin/main "${own:-$s}" || stop "$d: main does not fast-forward to ${s:0:10}"
+  # a repository with no main on GitHub yet (its first release) gets main created by the push of step 5: nothing to fast-forward
+  [ -z "$(remote_sha "$c" refs/heads/main)" ] || git -C "$c" merge-base --is-ancestor origin/main "${own:-$s}" || stop "$d: main does not fast-forward to ${s:0:10}"
   if [ -n "$CUT" ]; then k=${CUTSHA[$d]:-}; [ -n "$k" ] || stop "$CUT has no line for $d"
     if [ "$k" != "$s" ]; then git -C "$c" merge-base --is-ancestor "$k" "$s" || stop "$d: ${s:0:10} does not follow the drill's ${k:0:10}"
       other=$(git -C "$c" diff --name-only "$k" "$s" | grep -vE '\.(md|pdf|pptx|png|svg|jpg)$' || true)
@@ -154,7 +155,10 @@ P
   echo "  . $d $t ${s:0:10}$([[ "$DONE" == *" $d "* ]] && echo ' (tagged already, on this commit)')"
 done
 # a release cut at sprint start: every dated line on the publish day before any tag (drill/cut.py dates --final; the release page prints the date)
-[ ! -f "$IDX_HOME/drill/cut-$IX_TAG.toml" ] || "$PY" "$IDX_HOME/drill/cut.py" dates --final --table "$IDX_HOME/drill/cut-$IX_TAG.toml" --parent "$SRC_ROOT" || stop "the release's dated lines are not all on one publish day (cut.py redate --date DAY --commit)"
+# (a rehearsal's dry run, RELEASE_DATES_REHEARSED=1 without --execute, proved them on redated scratch copies before this script: release/steps.py dry_run)
+if [ "${RELEASE_DATES_REHEARSED:-}" = 1 ] && [ "$MODE" != exec ]; then echo "  dates: proven on redated copies by the rehearsal (cut.py rehearse); checked for real at the publication"
+else [ ! -f "$IDX_HOME/drill/cut-$IX_TAG.toml" ] || "$PY" "$IDX_HOME/drill/cut.py" dates --final --table "$IDX_HOME/drill/cut-$IX_TAG.toml" --parent "$SRC_ROOT" || stop "the release's dated lines are not all on one publish day (cut.py redate --date DAY --commit)"
+fi
 
 # ---------------------------------------------------------------- 3. throwaway clones with the tags, the product documents
 step "3. throwaway clones with the release's tags (no remote: nothing can be pushed from them)"

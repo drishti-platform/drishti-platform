@@ -91,7 +91,8 @@ def dry_run(s: Settings, shas: str, cut: str | None, release: str, say=print, re
         return 1
     out = s.work_dir / f"release-{release}-dry"
     log = s.work_dir / "logs" / f"release-{release}-dry.log"
-    rc = release_script(s, shas, cut, release, False, out, [], log)
+    # a rehearsal proved the final dates on scratch copies above (run_plan): the script's publish-day check is left to the publication
+    rc = release_script(s, shas, cut, release, False, out, [], log, {"RELEASE_DATES_REHEARSED": "1"} if rehearsal else None)
     n = len(list((out / "bundles").glob("*"))) if (out / "bundles").is_dir() else 0
     journal(s, "dry-run", release, rc, shas, f"{first_stop(log)} files: {n}")
     return rc

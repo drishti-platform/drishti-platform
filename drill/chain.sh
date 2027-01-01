@@ -113,8 +113,13 @@ need_gb() { local v="DRILL_LEG_FREE_GB_$1" floor=${DRILL_STOP_FREE_GB:-40}
 # the desktop indexer stays masked for the whole chain and is restored at the end
 # (DRILL_NO_INDEXER_MASK=1: leave the desktop alone, for tests of the chain itself; every systemctl call is time-limited)
 sc() { timeout 20 systemctl --user "$@" >/dev/null 2>&1; }
-mask_idx() { [ -n "${DRILL_NO_INDEXER_MASK:-}" ] || { sc mask --runtime localsearch-3; sc stop localsearch-3; }; }
-trap '[ -n "${DRILL_NO_INDEXER_MASK:-}" ] || { sc unmask --runtime localsearch-3; sc start localsearch-3; echo "indexer localsearch-3: $(timeout 20 systemctl --user is-active localsearch-3)"; }' EXIT
+# only what the chain changed is restored: an indexer already masked (or stopped) when the chain started stays so at its end
+IDX_WAS_MASKED=0; IDX_WAS_ACTIVE=0
+mask_idx() { [ -n "${DRILL_NO_INDEXER_MASK:-}" ] && return 0
+  [ "$(timeout 20 systemctl --user is-enabled localsearch-3 2>/dev/null)" = masked-runtime ] && IDX_WAS_MASKED=1
+  timeout 20 systemctl --user is-active --quiet localsearch-3 && IDX_WAS_ACTIVE=1
+  (( IDX_WAS_MASKED )) || sc mask --runtime localsearch-3; sc stop localsearch-3; }
+trap '[ -n "${DRILL_NO_INDEXER_MASK:-}" ] || { (( IDX_WAS_MASKED )) || sc unmask --runtime localsearch-3; (( IDX_WAS_ACTIVE )) && sc start localsearch-3; echo "indexer localsearch-3: $(timeout 20 systemctl --user is-active localsearch-3)"; }' EXIT
 mask_idx
 [ -e "$DRILL_LOG_DIR/chain-start" ] || touch "$DRILL_LOG_DIR/chain-start"
 FAIL=0; TODO=""
