@@ -4,7 +4,7 @@
 
 clean_room: the everything zip unpacked on a NEW user home, built and started by the documented commands (drill/fresh_start.py: a sandbox with its own
 home, no network, no variable of the caller) with a Maven folder that holds third-party files only: the seed is copied without com/ash, so no jar of
-ours and no mirror that holds them is anywhere. A failure is the first FAIL line of the run's log.
+ours and no mirror that holds them is anywhere. A failed part does not end the run: every fault of it is returned, one line each.
 
 rehearse: plan, then dry run, then after-publish on the dry run's local zip (against the dry run's own clones), then the clean room. One journal line. This is what the nightly timer runs."""
 from __future__ import annotations
@@ -42,8 +42,9 @@ def clean_room(s: Settings, zip_path: Path, assets: Path, release: str, patch_ba
     say(f"       clean room: {ok} steps ok, log {log}")
     if rc == 0:
         return []
-    fail = next((l.strip() for l in text.splitlines() if l.startswith("  FAIL")), (text.strip().splitlines() or ["no output"])[-1])
-    return [fail[:200]]
+    lines = text.splitlines()
+    faults = [l for l in lines if l.startswith("fault: ")] or [l.strip() for l in lines if l.startswith("  FAIL")] or [(text.strip().splitlines() or ["no output"])[-1]]
+    return [x[:200] for x in faults]
 
 
 def dry_sources(dry: Path) -> Path:

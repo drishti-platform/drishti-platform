@@ -124,6 +124,31 @@ def test_a_failed_step_is_told_and_what_runs_is_stopped(tmp_path, monkeypatch, c
         F.Run(1, 2).step("quiet", [sys.executable, "-c", "print('PASS kernel only')"], tmp_path, want="VaR 99%")
 
 
+def test_the_run_goes_on_past_a_red_part_and_lists_every_fault(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    (tmp_path / "logs").mkdir()
+    (tmp_path / F.UNPACKED / "drishti").mkdir(parents=True)
+    ran = []
+
+    def red(name):
+        def part(r, **_kw):
+            ran.append(name)
+            r.step(name, [sys.executable, "-c", "raise SystemExit(3)"], tmp_path)
+        return part
+
+    def missing(r, **_kw):
+        ran.append("python-module")
+        [][-1]
+
+    for name in ("framework", "module", "genomics", "rupaka", "banking"):
+        monkeypatch.setattr(F.Run, name, red(name) if name in ("module", "rupaka") else (lambda n: lambda r, **_kw: ran.append(n))(name))
+    monkeypatch.setattr(F.Run, "python_module", missing)
+    assert F.main(["--inside", "--server-port", "28480", "--console-port", "27480"]) == 1
+    assert ran == ["framework", "module", "python-module", "genomics", "rupaka", "banking"]
+    said = [x for x in capsys.readouterr().out.splitlines() if x.startswith("fault: ")]
+    assert [x.split(":")[1].strip() for x in said] == ["module", "python-module", "rupaka"], said
+
+
 def test_a_module_is_made_from_the_sdks_own_template_with_the_values_of_the_guides_command(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", classmethod(lambda c: tmp_path))
     r = F.Run(28480, 27480)

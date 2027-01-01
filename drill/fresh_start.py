@@ -212,6 +212,7 @@ class Run:
         self.more: list[int] = []                                  # the ports of a cluster's other nodes
         self.up: tuple[list[str], dict] | None = None             # how to stop what runs now
         self.tsv = self.logs / "fresh-start.tsv"
+        self.faults: list[tuple[str, str]] = []                    # (part, why) of every part that failed: the run goes on to the next
 
     def note(self, step: str, rc: int, seconds: float, text: str = "") -> None:
         with self.tsv.open("a", encoding="utf-8") as f:
@@ -231,6 +232,22 @@ class Run:
         if rc:
             raise Stop(f"{name} failed (rc {rc}), the end of {log.name}:\n" + "\n".join(text.splitlines()[-25:]))
         return text
+
+    def part(self, name: str, fn) -> None:
+        """One part of the clean room. A red step ends its part, not the run: it is kept, what the part started is stopped, and the next part runs, so one run lists
+        every fault. A part that needs what a failed one builds fails in its turn, after it in the list."""
+        try:
+            fn()
+        except Exception as e:                  # noqa: BLE001 - also a file an earlier, failed part never made
+            why = str(e) if isinstance(e, Stop) else f"{type(e).__name__}: {e}"
+            print(f"FAIL: {why}", flush=True)
+            self.faults.append((name, (why.splitlines() or ["no words"])[0]))
+            if self.up:
+                try:
+                    self.stop("stop-after-failure")
+                except Stop as x:
+                    print(f"FAIL: {x}", flush=True)
+                    self.faults.append((name, str(x).splitlines()[0]))
 
     def page(self, name: str, path: str, words: list[str], signed: bool = True) -> None:
         """A page as a person sees it: signed in through the console's form, 200, not the sign-in page, holding ``words`` (signed False: what a person sees before the sign-in)."""
@@ -440,19 +457,26 @@ class Run:
             run["DRISHTI_VAR_UNLISTED_ROLES"] = "all"                                 # the demo opens VaR to unlisted roles (Banking's guide, section 6)
         layered, before = [self.py, "tools/drishti.py", "--settings", f"{envs}/base.ini,{envs}/{name}.ini"], (self.server, self.console)
         self.server, self.console, self.more = 18480, 17480, [18791, 18792]
-        self.up = ([*layered, "stop", "cluster", "--cluster", stack], run)
-        self.step(f"{name}-cluster-start", [*layered, "start", "cluster", "--cluster", stack], self.fw, run)
-        self.step(f"{name}-cluster-status", [*layered, "status", "--cluster", stack], self.fw, run)
-        if skip:                                                                       # SKIPPED, not passed: the reason is printed and kept in the step list
-            with self.tsv.open("a", encoding="utf-8") as f:
-                f.write(f"{name}-cluster-acceptance\tskipped\t0\t{skip}\n")
-            print(f"  SKIP {name}-cluster-acceptance: {skip}", flush=True)
-        else:
-            self.step(f"{name}-cluster-acceptance", ["bash", "-c", f"set -a; . {stack.parent}/secrets.env; set +a; exec {self.py} tools/drishti.py --app {name} doctor --acceptance"], self.fw,
-                      {**run, "DRISHTI_PORT": "18480", "DRISHTI_CONSOLE_PORT": "17480"}, want=want)
-        self.page(f"{name}-cluster-home-page", "/", ["<title", "drishti"])
-        self.stop(f"{name}-cluster-stop")
-        (self.server, self.console), self.more = before, []
+        try:
+            self.up = ([*layered, "stop", "cluster", "--cluster", stack], run)
+            self.step(f"{name}-cluster-start", [*layered, "start", "cluster", "--cluster", stack], self.fw, run)
+            self.step(f"{name}-cluster-status", [*layered, "status", "--cluster", stack], self.fw, run)
+            if skip:                                                                       # SKIPPED, not passed: the reason is printed and kept in the step list
+                with self.tsv.open("a", encoding="utf-8") as f:
+                    f.write(f"{name}-cluster-acceptance\tskipped\t0\t{skip}\n")
+                print(f"  SKIP {name}-cluster-acceptance: {skip}", flush=True)
+            else:
+                self.step(f"{name}-cluster-acceptance", ["bash", "-c", f"set -a; . {stack.parent}/secrets.env; set +a; exec {self.py} tools/drishti.py --app {name} doctor --acceptance"], self.fw,
+                          {**run, "DRISHTI_PORT": "18480", "DRISHTI_CONSOLE_PORT": "17480"}, want=want)
+            self.page(f"{name}-cluster-home-page", "/", ["<title", "drishti"])
+            self.stop(f"{name}-cluster-stop")
+        finally:                                                     # also when a step fails: stop on these ports, then back to the run's own
+            if self.up:
+                try:
+                    self.stop(f"{name}-cluster-stop-after-failure")
+                except Stop as e:                                    # said here: the step that failed first is what the part reports
+                    print(f"FAIL: {e}", flush=True)
+            (self.server, self.console), self.more = before, []
 
     def settings(self, name: str) -> Path:
         """The guides: base.ini is a copy of the dev.ini that the framework's setup made."""
@@ -625,11 +649,11 @@ class Run:
             self.step(f"banking-{verb}", [*tool, verb], here, env)
         self.step("banking-install", [*tool, "--app-home", app_home, "--envs", envs, "install"], here, env)
         self.step("banking-demo-lake", [self.py, "tools/app.py", "--framework", self.fw, "--app-home", app_home, "--envs", envs, "demo-lake"], here, env)
-        self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
-                 secret=True, want="VaR 99%", more={"DRISHTI_VAR_UNLISTED_ROLES": "all"})       # Banking's own check; the demo opens VaR to unlisted roles (its guide, section 6)
+        self.part("banking-one-node", lambda: self.app("banking", app_home, envs, lambda: (self.page("banking-home-page", "/", ["<title", "banking"]), self.page("var-page", "/go?q=VAR%20BANK", ["<title", "var"])),
+                 secret=True, want="VaR 99%", more={"DRISHTI_VAR_UNLISTED_ROLES": "all"}))      # Banking's own check; the demo opens VaR to unlisted roles (its guide, section 6)
         if cluster:
-            self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%")                        # its three-node cluster, sections 6 and 7
-        self.production("banking", app_home, envs, here / "modules" / "banking" / "tests" / "banking.acceptance.yaml")
+            self.part("banking-cluster", lambda: self.cluster("banking", app_home, envs, here / "deploy" / "stack", "banking-stack.yaml", "VaR 99%"))   # its three-node cluster, sections 6 and 7
+        self.part("banking-production", lambda: self.production("banking", app_home, envs, here / "modules" / "banking" / "tests" / "banking.acceptance.yaml"))
 
 
     # ---- the production profile
@@ -767,30 +791,23 @@ class Run:
 
 def inside(a) -> int:
     r = Run(a.server_port, a.console_port)
-    try:
-        r.framework()
-        if a.batch_scope:                        # a sprint batch: the framework, the Python module from its .dmod (no JDK tools), Rupaka packed, Banking on one node + production
-            print("BATCH SCOPE: framework, sa_cva_py from its .dmod without JDK tools, Rupaka packed for Banking, Banking on one node, production", flush=True)
-            r.python_module()
-            r.rupaka_pack()
-            r.banking(cluster=False)
-        elif a.patch_banking:                      # PATCH SCOPE (i12.1): Banking on one node + production acceptance; Genomics, Rupaka's own app, clusters and the module quickstart are unchanged since i12
-            print("PATCH SCOPE: framework, Rupaka packed for Banking, Banking check/build/pack/install, one node, production acceptance", flush=True)
-            r.rupaka_pack()
-            r.banking(cluster=False)
-        elif not a.only_framework:
-            r.module()
-            r.python_module()
-            r.genomics()
-            r.rupaka()
-            r.banking()
-    except Stop as e:
-        print(f"FAIL: {e}", flush=True)
-        if r.up:
-            try:
-                r.stop("stop-after-failure")
-            except Stop as x:
-                print(f"FAIL: {x}", flush=True)
+    r.part("framework", r.framework)
+    if a.batch_scope:                        # a sprint batch: the framework, the Python module from its .dmod (no JDK tools), Rupaka packed, Banking on one node + production
+        print("BATCH SCOPE: framework, sa_cva_py from its .dmod without JDK tools, Rupaka packed for Banking, Banking on one node, production", flush=True)
+        parts = [("python-module", r.python_module), ("rupaka-pack", r.rupaka_pack), ("banking", lambda: r.banking(cluster=False))]
+    elif a.patch_banking:                      # PATCH SCOPE (i12.1): Banking on one node + production acceptance; Genomics, Rupaka's own app, clusters and the module quickstart are unchanged since i12
+        print("PATCH SCOPE: framework, Rupaka packed for Banking, Banking check/build/pack/install, one node, production acceptance", flush=True)
+        parts = [("rupaka-pack", r.rupaka_pack), ("banking", lambda: r.banking(cluster=False))]
+    elif not a.only_framework:
+        parts = [("module", r.module), ("python-module", r.python_module), ("genomics", r.genomics), ("rupaka", r.rupaka), ("banking", r.banking)]
+    else:
+        parts = []
+    for name, fn in parts:
+        r.part(name, fn)
+    if r.faults:
+        print(f"{len(r.faults)} fault(s), one line each; the words of each are above:", flush=True)
+        for name, why in r.faults:
+            print(f"fault: {name}: {why}", flush=True)
         return 1
     print("fresh start: all steps ok")
     return 0
