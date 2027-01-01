@@ -15,6 +15,7 @@ Beside it a DOC-FREE key: the same, with the read paths' documents (*.md, docs/)
   legkeys.py [--load RELEASE] COMMAND ...   --load: source the site file and drill.env first (the judge, parallel.sh's verdict); chain.sh has them loaded
   legkeys.py key LEG                print the leg's key (rc 3: it cannot be computed; the reason on stderr)
   legkeys.py keys [LEG...]          leg, key, doc-free key, upstream; one line each
+  legkeys.py env LEG                the env the leg gets (secrets hashed), then every line in which the leg itself or legs/lib.sh sets a variable
   legkeys.py why LEG                every input line of the leg's key, and what moved since its last green key on this host
   legkeys.py tools                  the tool fingerprint (chain.sh exports it once per run as DRILL_TOOLS_PRINT)
   legkeys.py plan [LEG...]          the legs to run, in order: no green line for the current key, and each producer whose artefact a leg to run lacks (rc 4: wave0 must run)
@@ -594,6 +595,18 @@ def load_env(release: str, environ: dict) -> dict:
     return dict(x.split("=", 1) for x in r.stdout.decode(errors="replace").split("\0") if "=" in x)
 
 
+#: a shell line that sets a variable: "export ...", or NAME=value at the start of a line or after ; && || {
+SETS = re.compile(r"(^|[;&|{]\s*)(export\s+[A-Za-z_]|[A-Z][A-Z0-9_]*=)")
+
+
+def env_of(leg: str, env: dict) -> list[str]:
+    """The recipe of one leg, to run its part by hand: what it gets, and what its own files set on top (file:line, as written)."""
+    out = [f"# {leg}: what it gets", *env_lines(leg, env), f"# {leg}: what it sets"]
+    for f in ([] if leg_file(leg).endswith(".py") else ["drill/legs/lib.sh"]) + [leg_file(leg)]:
+        out += [f"{f}:{n}: {x.strip()}" for n, x in enumerate((KIT / f).read_text(encoding="utf-8").splitlines(), 1) if not x.lstrip().startswith("#") and SETS.search(x)]
+    return out
+
+
 def main(a: list[str]) -> int:
     env = dict(os.environ)
     if a[:1] == ["--load"]:
@@ -613,6 +626,8 @@ def main(a: list[str]) -> int:
             for leg in rest or LEGS:
                 k, f, _, _ = key_of(leg, env)
                 print(f"{leg}\t{k}\t{f}\t{','.join(upstream(leg)) or '-'}")
+        elif cmd == "env":
+            print("\n".join(env_of(rest[0], env)))
         elif cmd == "why":
             return why(rest[0], env)
         elif cmd == "tools":

@@ -445,3 +445,11 @@ def test_a_leg_whose_inputs_move_while_it_runs_is_red(tmp_path):
     (d / "drill" / "legs" / "extras.sh").write_text(f'#!/usr/bin/env bash\necho more >> "{root}/drishti-genui-sample/f.txt"\n')
     r = run("--only", "extras")
     assert r.returncode == 1 and "inputs moved while it ran" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_leg_s_recipe_says_what_it_gets_and_what_its_files_set(monkeypatch):
+    L.reset()
+    env = {"DRILL_FW_HOME_PROOF": "/x/home-proof", "DRISHTI_TOKEN_SECRET": "do-not-print-me"}
+    out = "\n".join(L.env_of("ai", env))
+    assert "drill/legs/ai.sh:" in out and "H=$DRILL_FW_HOME_PROOF" in out and "drill/legs/lib.sh:" in out and "export DRISHTI_TOKEN_SECRET=" in out
+    assert "env DRISHTI_TOKEN_SECRET sha256:" in out and "do-not-print-me" not in out
