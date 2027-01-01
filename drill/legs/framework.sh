@@ -23,4 +23,7 @@ fi
 # the release's known reds of the gate's tools quick checks, with the figures it accepted (drishti tools/drillkit/known_checks.py)
 K="$(dirname "$(readlink -f "$0")")/../known-checks-$DRILL_RELEASE.txt"; [ -f "$K" ] && export DRILL_KNOWN_CHECKS="$K"
 read -ra MODE <<< "${DRILL_FW_MODE:---full}"
-exec tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer
+tools/drill.sh "${MODE[@]}" --no-push --keep-going --mask-indexer; rc=$?
+# the verdict is also the journal's (every test's last line at this commit), never the drill's exit code alone: a test that failed and a run of no test are red
+python3 "$(dirname "$(readlink -f "$0")")/../testlog.py" red --journal "$W/data/drill/journal.jsonl" --commit "$(git rev-parse HEAD)" || rc=1
+exit $rc

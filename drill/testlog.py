@@ -113,6 +113,45 @@ def maven_tests(clones: Path, windows: list[tuple[str, float, float]], skip_fram
     return out
 
 
+def journal_red(path: Path, commit: str) -> tuple[list[str], int]:
+    """(the tests whose last line at the commit failed, the tests with a line at the commit): the framework leg's verdict from its journal, never
+    from the drill's exit code. A class-level line ("pkg.Cls#", a fork that died) counts only until a test of that class has a later line."""
+    last: dict[tuple[str, str], str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return [], 0
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or "id" not in r or r.get("commit") != commit:
+            continue
+        lane, i = r.get("lane") or "gate", str(r["id"])
+        if not i.endswith("#") and "#" in i:
+            last.pop((lane, i.split("#", 1)[0] + "#"), None)
+        last[(lane, i)] = r.get("outcome", "?")
+    return sorted(f"{lane}: {i}" for (lane, i), o in last.items() if o == "failed"), len(last)
+
+
+def main(argv: list[str]) -> int:
+    """testlog.py red --journal FILE --commit SHA: rc 1 when a test's last line at the commit failed, or no test has a line at the commit."""
+    import argparse
+    ap = argparse.ArgumentParser(prog="testlog.py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("red")
+    r.add_argument("--journal", required=True, type=Path)
+    r.add_argument("--commit", required=True)
+    a = ap.parse_args(argv)
+    failed, n = journal_red(a.journal, a.commit)
+    for f in failed:
+        print(f"== FAILED in the journal: {f}")
+    if not n:
+        print(f"== no test of commit {a.commit[:10]} in the journal {a.journal}: no test ran")
+    return 1 if failed or not n else 0
+
+
 def stamp(text: str) -> float:
     """"2026-12-29 22:41:23" (the local time the kit writes) as seconds."""
     return time.mktime(time.strptime(text, "%Y-%m-%d %H:%M:%S"))
@@ -131,3 +170,8 @@ def last_of_each(tests: list[Test]) -> tuple[list[Test], list[Test]]:
             t = Test(t.leg, prev.part, t.name, t.seconds, t.outcome, t.at)
         last[k] = t
     return list(last.values()), [last[k] for k in sorted(red) if last[k].outcome == "passed"]
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

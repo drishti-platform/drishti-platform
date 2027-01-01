@@ -24,7 +24,8 @@ Beside it a DOC-FREE key: the same, with the read paths' documents (*.md, docs/)
   legkeys.py green LEG KEY          rc 0 when the LATEST line of (this host, leg, key) is green
   legkeys.py verdict [LEG...]       every leg has a green line for its current key (rc 1 lists those without; an unstable leg, red after green on the same key, is named)
 
-Store: DRILL_EVIDENCE (drill.env: <bench>/evidence/legs.tsv), one per machine, every release label; tab-separated: time, host, leg, key, doc-free key, rc, seconds, log, run.
+Store: DRILL_EVIDENCE (drill.env: <bench>/evidence/legs.tsv), one per machine, every release label; tab-separated: time, host, leg, key, doc-free key, rc, seconds, log, run,
+moved (the inputs, by name, that moved since the leg's previous line on this host; lines written before this column have 9 fields and are still read).
 Only chain.sh writes it. evidence/keys/<key>.json holds the input lines of every key it saw (secrets as a hash). Standard library only."""
 from __future__ import annotations
 
@@ -489,7 +490,42 @@ def begin(leg: str, key: str, env: dict) -> None:
 
 
 # ----------------------------------------------------------------------------------------------------------- the evidence store
-COLUMNS = ("time", "host", "leg", "key", "dockey", "rc", "seconds", "log", "run")
+COLUMNS = ("time", "host", "leg", "key", "dockey", "rc", "seconds", "log", "run", "moved")
+OLD_FIELDS = 9                       # a line written before the "moved" column: still read, its "moved" empty
+
+
+def parse_rows(text: str) -> list[dict]:
+    """The store's lines: every line of at least the first 9 fields (older lines have no "moved"); a new column only ever goes at the end."""
+    out = []
+    for x in text.splitlines():
+        f = x.split("\t")
+        if len(f) >= OLD_FIELDS:
+            out.append(dict(zip(COLUMNS, f + [""] * (len(COLUMNS) - len(f)))))
+    return out
+
+
+def input_name(line: str) -> str:
+    """What an input line is about, without its value: "env DRILL_X", "kit drill/legs/on.sh", "repo drishti", "tool java", "up libs"."""
+    w = line.split(" ")
+    if w[0] == "env":
+        return "env " + re.split(r"[= ]", line[4:], maxsplit=1)[0]
+    return " ".join(w[:2]) if len(w) > 1 else w[0]
+
+
+def moved(leg: str, lines: list[str], all_rows: list[dict], kdir: Path, key: str) -> str:
+    """What moved since the leg's last line on another key (the inputs by name, without values): "first" with no such line, "-" on the same key,
+    "?" when that key's input lines were not kept."""
+    last = next((r for r in reversed(all_rows) if r["leg"] == leg), None)
+    if last is None:
+        return "first"
+    if last["key"] == key:
+        return "-"
+    kf = kdir / f"{last['key']}.json"
+    if not kf.is_file():
+        return "?"
+    was = set(json.loads(kf.read_text(encoding="utf-8"))["lines"])
+    names = sorted({input_name(x) for x in was.symmetric_difference(lines)})
+    return ",".join(names[:12]) + (f",+{len(names) - 12} more" if len(names) > 12 else "") if names else "-"
 
 
 def store(env: dict) -> Path:
@@ -502,8 +538,7 @@ def rows(env: dict, host: str | None = None) -> list[dict]:
     f, host = store(env), host or socket.gethostname()
     if not f.is_file():
         return []
-    out = [dict(zip(COLUMNS, x.split("\t"))) for x in f.read_text(encoding="utf-8").splitlines() if x.count("\t") == len(COLUMNS) - 1]
-    return [r for r in out if r["host"] == host]
+    return [r for r in parse_rows(f.read_text(encoding="utf-8")) if r["host"] == host]
 
 
 def latest(all_rows: list[dict], leg: str, key: str, field: str = "key") -> dict | None:
@@ -529,7 +564,8 @@ def record(leg: str, key: str, rc: str, seconds: str, log: str, run: str, env: d
         k, dockey, lines = "", "", []
     if k != key:                                   # the inputs moved while the leg ran, or were never keyed: the line proves nothing
         dockey = "-"
-    line = "\t".join((time.strftime("%F %T"), socket.gethostname(), leg, key, dockey, str(rc), str(seconds), log, run)) + "\n"
+    what = moved(leg, lines, rows(env), f.parent / "keys", key) if lines and k == key else "?"
+    line = "\t".join((time.strftime("%F %T"), socket.gethostname(), leg, key, dockey, str(rc), str(seconds), log, run, what)) + "\n"
     with f.open("a", encoding="utf-8") as out:
         fcntl.flock(out, fcntl.LOCK_EX)
         out.write(line)
