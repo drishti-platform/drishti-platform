@@ -295,3 +295,12 @@ def test_the_port_check_reads_no_module_cache_audit_history_or_prose(tmp_path):
     assert "28480" in y.read_text() and upgrade_ports.naming(tmp_path) == []
     (tmp_path / "home/data/net.txt").write_text("peer http://host:18792/\n")
     assert upgrade_ports.naming(tmp_path) == ["home/data/net.txt"]
+
+
+def test_a_leg_never_changes_what_other_legs_read():
+    """The proof home and the shared lake cache have readers while legs run side by side: ai keeps its jar in a folder of its own, app1 clears its own cache only."""
+    ai = (ROOT / "drill" / "legs" / "ai.sh").read_text(encoding="utf-8")
+    assert "$H\"/lib" not in ai and "$H/lib" not in ai and "export DRISHTI_LIB_PATH=$ST/ai-ext" in ai
+    app1 = (ROOT / "drill" / "legs" / "app1.sh").read_text(encoding="utf-8")
+    calls = [x.split("#")[0] for x in app1.splitlines() if x.startswith("clean_building ")]
+    assert calls and not any("$DRISHTI_LAKE_CACHE" in x for x in calls)
