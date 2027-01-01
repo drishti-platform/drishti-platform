@@ -17,6 +17,7 @@ Beside it a DOC-FREE key: the same, with the read paths' documents (*.md, docs/)
   legkeys.py keys [LEG...]          leg, key, doc-free key, upstream; one line each
   legkeys.py env LEG                the env the leg gets (secrets hashed), then every line in which the leg itself or legs/lib.sh sets a variable
   legkeys.py why LEG                every input line of the leg's key, and what moved since its last green key on this host
+  legkeys.py basis LEG REPO         the leg's key without REPO's tree: the name of a journal that REPO's own resume rebases (the framework leg's)
   legkeys.py tools                  the tool fingerprint (chain.sh exports it once per run as DRILL_TOOLS_PRINT)
   legkeys.py plan [LEG...]          the legs to run, in order: no green line for the current key, and each producer whose artefact a leg to run lacks (rc 4: wave0 must run)
   legkeys.py ready LEG              rc 0 when every artefact the leg reads carries its producer's current key, else rc 3 naming the producer
@@ -62,7 +63,7 @@ PLACE = (
     "DRILL_COUNTED", "DRILL_NO_INDEXER_MASK", "DRILL_PREFLIGHT", "DRILL_CLEAN", "DRILL_UNITS", "DRILL_SIDE_*", "DRILL_LOADAVG", "DRILL_APP1_LOAD_WAITS",
     "DRILL_TOOLS_PRINT", "DRILL_FW_LIB", "DRILL_RUPAKA_DMOD", "DRISHTI_LANE_EVIDENCE_DIR", "HEAVY_*", "PATH", "PWD", "OLDPWD", "SHLVL", "_", "HOME", "XDG_*",
     "UV_CACHE_DIR", "UV_PROJECT_ENVIRONMENT", "PLAYWRIGHT_BROWSERS_PATH", "DRILL_MAX_THREADS", "DRILL_JVM_LIMIT", "DRILL_TOOLS_LIMIT", "DRILL_PORT_LOCK_WAIT", "TERM", "LANG", "LC_*",
-    "DRILL_ROOM_DIR", "DRILL_ROOM_RELEASE", "DRILL_RELEASE_INI", "DRILL_LIST_*", "DRILL_STACK_SNAPSHOT",   # the side legs: folders and branch names; the commits are keyed by their trees, the snapshot by its ID (# input:)
+    "DRILL_FW_JOURNALS", "DRILL_JOURNAL", "DRILL_ROOM_DIR", "DRILL_ROOM_RELEASE", "DRILL_RELEASE_INI", "DRILL_LIST_*", "DRILL_STACK_SNAPSHOT",   # the side legs: folders and branch names; the commits are keyed by their trees, the snapshot by its ID (# input:)
     "USER", "LOGNAME", "SHELL", "DISPLAY", "DBUS_*", "SSH_*", "INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_*", "MANAGERPID",
 )
 #: drill.env names that are keyed on purpose (reviewed with PLACE)
@@ -74,7 +75,7 @@ KEYED = (
     "DRILL_RUPAKA_HOME", "DRILL_APP1_CONSOLE_ARGS", "DRISHTI_RISK_RECORDED", "MAVEN_ARGS", "DRISHTI_MODULES_HOME", "DRISHTI_TEST_ACCESS_GRID",
 )
 #: a relaxing switch is keyed whatever PLACE says: a relaxed green never matches a strict key
-RELAX = ("DRILL_SKIPS", "DRILL_SMOKE", "DRILL_FW_MODE", "DRILL_STORES", "DRILL_LIBS_COMPILE")
+RELAX = ("DRILL_SKIPS", "DRILL_SMOKE", "DRILL_STORES", "DRILL_LIBS_COMPILE")
 SECRET = re.compile(r"SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|_KEY$")
 STAMPS = "leg-keys"                  # <folder>/leg-keys/<leg>.key: never an input (our own)
 #: an untracked file under a data/tmp folder is a build's own scratch (a JVM's temp folder, surefire's streams), never an input: a leg beside writes there
@@ -419,6 +420,13 @@ def key_of(leg: str, env: dict | None = None) -> tuple[str, str, list[str], str]
     return _KEYS[leg]
 
 
+def basis(leg: str, repo: str, env: dict) -> str:
+    """The leg's key without the tree of one repository, whose own journal decides what its changes reach (the framework drill's rebase): a
+    journal is kept only while every other input (the other repositories, the kit, the environment, the tools, the upstream keys) is the same."""
+    lines = [x for x in key_of(leg, env)[2] if not x.startswith(f"repo {repo} ")]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:20]
+
+
 def reset() -> None:
     """Forget what this process computed (a judge after a commit, a test)."""
     for c in (_CLOSURE, _KEYS, _REPO, _TOOLS):
@@ -666,6 +674,8 @@ def main(a: list[str]) -> int:
             print("\n".join(env_of(rest[0], env)))
         elif cmd == "why":
             return why(rest[0], env)
+        elif cmd == "basis":
+            print(basis(rest[0], rest[1], env))
         elif cmd == "tools":
             print("\n".join(tools(env)))
         elif cmd == "plan":

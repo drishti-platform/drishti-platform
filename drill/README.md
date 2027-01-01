@@ -111,6 +111,14 @@ that column (9 fields) are still read.
 A leg is never green on an exit code alone where its tests leave reports: the framework leg is red when any test's last line at the commit in
 the framework drill's journal failed, or when the journal holds no test of the commit (`drill/testlog.py red`), whatever `tools/drill.sh` ended with.
 
+**The framework leg always resumes** (`tools/drill.sh --resume`; there is no mode switch). Its journal is kept beside the evidence store, one
+per release and basis (`DRILL_FW_JOURNALS/<release>-<basis>.jsonl`; the basis, `legkeys.py basis framework drishti`, is the leg's key without
+the drishti tree), so it survives fresh clones and the state folder that starts empty at every commit. At a new drishti commit the drill's
+own rebase keeps a passed test only when every change is console code, tools, documents or a test source, and then only the tests the change
+does not reach; any change to Java main sources, the build or a module's files reruns every part. Any other input that moves (another
+repository, the kit, a setting, the tools, an upstream leg) names another basis, so a new journal and a full run. The framework's build,
+its gate and what it installs run every time: only tests resume.
+
 | Command (with `DRILL_SITE_ENV` set) | What it prints |
 |---|---|
 | `python3 drill/legkeys.py --load <name> plan` | the legs still to run, in order |
