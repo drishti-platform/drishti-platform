@@ -55,6 +55,7 @@ sys.path.insert(0, str(HERE))
 import clean  # noqa: E402
 import clones_lock  # noqa: E402
 import legkeys  # noqa: E402
+import modules_time  # noqa: E402
 import run_id  # noqa: E402
 
 SELF_SLOT = ("extras", "cleanroom", "upgrade")       # these take their own heavy slot
@@ -67,7 +68,14 @@ APART = frozenset(frozenset(p) for p in (("extras", "framework"), ("on", "contai
                                          *(("app1", x) for x in ("on", "containment", "p1b", "ai", "cluster", "app2"))))
 UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"       # as heavy.sh
 #: minutes a leg's slot lasts: above its kill time in chain.sh
-SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210, "modules": 210}
+SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}      # modules: slot_min
+
+
+def slot_min(leg: str, env: dict) -> int:
+    """The minutes of a leg's slot: SLOT_MIN, but for modules, whose limits follow the catalogue (modules_time.py)."""
+    if leg == "modules":
+        return modules_time.slot(Path(env["DRILL_ROOT"]) / "drishti-modules")
+    return SLOT_MIN.get(leg, 180)
 
 
 #: a leg's share of the machine's cores (24 threads): framework alone takes them all, app1 nearly so, and the clean room builds from its first
@@ -253,7 +261,7 @@ def leg_command(leg: str, release: str, env: dict, raw: dict) -> tuple[list[str]
     child = own_slot(raw)
     if leg in SELF_SLOT:
         return chain, child
-    return [str(heavy_home(env) / "heavy.sh"), *chain], {**child, "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": f"{SLOT_MIN.get(leg, 180)}m"}
+    return [str(heavy_home(env) / "heavy.sh"), *chain], {**child, "HEAVY_PRIORITY": "9", "HEAVY_TIMEOUT": f"{slot_min(leg, env)}m"}
 
 
 def wave0(env: dict, raw: dict, release: str, heads: Path) -> None:
