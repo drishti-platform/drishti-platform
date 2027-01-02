@@ -159,6 +159,8 @@ legs say DEFERRED, no verdict waits for the part, and the release page carries t
 - `stores` starts with wave 2 (it needs only the framework leg), beside `app2`, the Rupaka homes and the proof legs, and may overlap `app1`.
 - `app1` runs its Java side (start, goldens, integration tests) beside its lake, console and browser side, then the application's `timing`
   part alone. A load that stays at or above the core count for 30 minutes reds `app1` with its reason; it never starts anyway.
+- `app1` runs without the three Python risk samples (Banking works without them): the tests marked `sample` are left out and `tests/it` packs no sample.
+  `drill/samples.sh` is the nightly sample part (those tests, and the exposure integration tests with the SA-CCR sample packed); no release leg runs it.
 - The framework's Java tests are two parts, `N-java-1` and `N-java-2`; `--parts=N-java` selects both.
 - Slots: the clean room counts as one, so the chain runs on 2 until the side legs (the upgrade copy too) have ended, then on 3; `stores`
   starts only then. The chain's legs take no heavy slot themselves.

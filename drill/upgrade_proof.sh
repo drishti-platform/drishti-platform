@@ -39,14 +39,14 @@ plain() { env -i HOME="$HOME" USER="${USER:-drill}" PATH="$J/bin:$(dirname "$PY"
 run() { plain bash -c 'set -a; . "$0"; set +a; exec "$@"' "$P/envs/stack/secrets.env" "$@"; }
 step() { local n=$1; shift; "$@" > "$E/$n.log" 2>&1; local rc=$?; note "$n rc=$rc"; return $rc; }
 cd "$P/home" || exit 2
-# the upgrade's steps: the old packages out, the new application and the Python modules in
+# the upgrade's steps: the old packages out, the new application in, and the Python sample modules the installation already had
 mkdir -p "$P/old-modules/app" "$P/old-modules/data-stack"; mv "$P"/apps/banking/modules/*.dmod "$P/old-modules/app/" 2>/dev/null; mv "$P"/home/data/stack/modules/*.dmod "$P/old-modules/data-stack/" 2>/dev/null
 APPPY=("$PY" "$R/drishti-banking/tools/app.py" --framework "$P/home" --maven-repo "$M2" --risk-home "$R/drishti-risk" --app-home "$P/apps/banking" --envs "$P/envs")
 step d-pack plain "${APPPY[@]}" pack || end "Banking's pack against the copy's jar is red ($E/d-pack.log)"
 step d-install plain "${APPPY[@]}" install || end "Banking's install is red ($E/d-install.log)"
 adapt; rm -f "$P"/home/data/tmp/resolved/*.json
 JAR=$P/home/lib/drishti-server-exec.jar; MODS=(); D=$P/apps/banking/distribution/drishti.banking.yaml
-for m in sa_cva_py sa_ccr_py large_exposures_py; do [ -d "$R/drishti-modules/modules/$m" ] || continue; MODS+=("$m")
+for m in sa_cva_py sa_ccr_py large_exposures_py; do [ -d "$R/drishti-modules/modules/$m" ] && compgen -G "$P/old-modules/*/$m-*.dmod" > /dev/null || continue; MODS+=("$m")
   step "e-pack-$m" plain java -jar "$JAR" module pack "$R/drishti-modules/modules/$m" --out "$P/dmods" || end "module pack $m is red"
 done
 if [ ${#MODS[@]} -gt 0 ]; then step e-install-python-modules plain java -jar "$JAR" module install "$P/dmods" --into "$P/apps/banking/modules" || end "module install of the Python modules is red"; fi

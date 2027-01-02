@@ -387,7 +387,7 @@ def env_rows(env: dict, root: Path) -> list[tuple[str, bool, str]]:
     home("DRISHTI_RACHANA_HOME", "java/pom.xml", "the Rachana checkout (the shadow tests)")
     home("DRISHTI_ELEMENTS", "tools/run_tests.py", "the Elements checkout (Rachana's tests)")
     home("DRISHTI_ENGINES_HOME", "java/pom.xml", "the platform engines")
-    home("DRISHTI_MODULES_HOME", "modules/sa_ccr_py/module.yaml", "the drishti-modules checkout (Banking's test servers pack the SA-CCR module from it; drill/site.example.env)")
+    home("DRISHTI_MODULES_HOME", "modules/sa_ccr_py/module.yaml", "the drishti-modules checkout (the nightly sample part packs the SA-CCR sample from it, a release packs none; drill/site.example.env)")
     rec = in_root(env.get("DRISHTI_RISK_RECORDED", ""), env, root)
     if not rec.is_file():                        # drill.env finds it in DRILL_ROOT; before the clones exist the same search runs in ROOT
         rec = next(iter(sorted((root / "drishti-risk" / "tck" / "recorded").glob("*/recorder-2026-09-30.yaml"))), rec)

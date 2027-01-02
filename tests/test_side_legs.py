@@ -187,6 +187,7 @@ def proof_world(tmp_path):
     put(snap / "origin.env", "OWN=/nowhere/fw\nENVDIR=/nowhere/envs\nAPPDIR=/nowhere/app\n")
     put(snap / "home" / "data" / "t.txt", "x\n")
     put(snap / "app" / "distribution" / "drishti.banking.yaml", "lenses:\n")
+    put(snap / "app" / "modules" / "sa_cva_py-0.1.0.dmod", "PK")                # the installation has this sample: the upgrade keeps it
     for f in ("base.ini", "banking.ini", "stack-dist.ini", "stack/member.ini", "stack/stack.ini", "stack/nodes/n.yaml"):
         put(snap / "envs" / f, "a = 1\n")
     put(snap / "envs" / "stack" / "stack.yaml", "port: 18480\n")
@@ -200,6 +201,14 @@ def proof_world(tmp_path):
            "EVIDENCE": str(tmp_path / "ev"), "DRISHTI_PYTHON": str(tmp_path / "py" / "python"), "DRILL_JAVA_HOME": str(tmp_path / "jdk"), "UPGRADE_MEMINFO": str(mem)}
     run = lambda **more: subprocess.run(["bash", str(ROOT / "drill" / "upgrade_proof.sh")], env={**env, **more}, capture_output=True, text=True, timeout=120)
     return snap, seen, mem, run
+
+
+def test_the_proof_installs_no_sample_the_installation_did_not_have(tmp_path):
+    snap, seen, _, run = proof_world(tmp_path)
+    (snap / "app" / "modules" / "sa_cva_py-0.1.0.dmod").unlink()
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "module pack" not in seen.read_text()
 
 
 def test_the_proof_keeps_the_copy_closed_and_the_secrets_out_of_the_builds_steps_and_of_its_own_log(tmp_path):

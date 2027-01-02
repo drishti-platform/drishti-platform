@@ -56,8 +56,11 @@ c, b = get(f"{C}/quality?kind={kind}&date={day}", o); name = str(res[0].get("rul
 chk("console: the Data quality page shows the result", c == 200 and name in b and not re.search(r"DRS-\d{4}", b), f"HTTP {c}, rule {name}")
 body = json.dumps({"scope": "BANK", "method": "addon", "candidates": [{"tradeId": "C-RATES", "assetClass": "Rates", "notional": 1.0e8, "maturityDate": "2031-09-30", "mtm": 1500000.0}]}).encode()
 c, b = get(S + "/api/v1/risk/exposure/what-if", None, body, **{**tok, "Content-Type": "application/json"}); d = js(b)
-chk("exposure what-if addon answers (sa_ccr_py on)", c == 200 and "incremental" in d, f"HTTP {c} method {d.get('method')} incremental {json.dumps(d.get('incremental'))[:160] if c == 200 else b[:240]}")
-for u in ("/", "/var", "/data", "/bi/catalogue", "/home/sa_cva_py", "/home/sa_ccr_py", "/home/large_exposures_py"):
+if "sa_ccr_py" in packed:      # a sample: checked as the installation has it
+    chk("exposure what-if addon answers (sa_ccr_py installed)", c == 200 and "incremental" in d, f"HTTP {c} method {d.get('method')} incremental {json.dumps(d.get('incremental'))[:160] if c == 200 else b[:240]}")
+else:
+    chk("exposure what-if addon is refused with the command that adds sa_ccr_py", c == 503 and d.get("code") == "DRS-1022" and "python tools/drishti.py module add sa_ccr_py" in b, f"HTTP {c} {b[:240]}")
+for u in ("/", "/var", "/data", "/bi/catalogue", *(f"/home/{m}" for m in ("sa_cva_py", "sa_ccr_py", "large_exposures_py") if m in packed)):
     c, b = get(C + u, o); ok, errors, warnings = page_judge.read(c, b); chk(f"console {u}", ok, f"HTTP {c}, {len(b)} characters" + "".join("; " + x for x in errors))
     for w in warnings: print(f"WARN console {u}: {w}", flush=True)
 for f in sorted(glob.glob(P + "/home/data/logs/server-drishti-*.log") + glob.glob(P + "/home/data/logs/console.log") + glob.glob(P + "/home/data/stack/nodes/*/data/logs/*.log")):

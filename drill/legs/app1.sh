@@ -10,6 +10,9 @@
 clean_building() { local d f; for d in "$@"; do [ -d "$d" ] || continue; for f in "$d"/*.building; do [ -d "$f" ] && { echo "removing stale lake build $f"; rm -rf -- "$f"; }; done; done; return 0; }
 clean_building "$DRILL_APP1_LAKE_CACHE"      # its own cache only: the shared one has readers and builders (a builder removes a stale one itself, under its lock)
 cd "$DRILL_APP1_HOME" || exit 2
+# a release runs without the three Python risk samples (Banking works without them): their tests are left out and tests/it packs none; drill/samples.sh runs them nightly
+export PYTEST_ADDOPTS='-m "not sample"'
+export MAVEN_ARGS="${MAVEN_ARGS--o} -Ddrishti.samples=false"
 export DRISHTI_LAKE_HASH; DRISHTI_LAKE_HASH=$(cd "$W" && python3 tools/drillkit/lake_cache.py hash)
 export DRISHTI_RUPAKA_HOME=$DRILL_RUPAKA_HOME DRISHTI_FRAMEWORK=$DRILL_FW_HOME_APP1 DRISHTI_HOME=$DRILL_FW_HOME_APP1 DRISHTI_LOCAL_MAVEN_REPO=$DRILL_APP1_M2 DRISHTI_LAKE_CACHE=$DRILL_APP1_LAKE_CACHE
 export DRISHTI_APP_HOME=$DRILL_APP1_STATE/app DRISHTI_ENVS=$DRILL_APP1_STATE/envs APP_TEST_APP_HOME=$DRILL_APP1_STATE/app; mkdir -p "$DRISHTI_APP_HOME" "$DRISHTI_ENVS" "$DRILL_APP1_STATE/out" "$DRILL_APP1_M2"
