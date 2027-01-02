@@ -20,7 +20,7 @@ EL-GRID|Story|Compare view of two dates or two books|Changes highlighted in a gr
 OPS|Story|Reconcile two sources with tolerances|Keyed compare; breaks become issues|Later
 EXPL|Story|Explain the difference between two results|As-of compare and causes|Later
 DELTA|Story|Safe concurrent Delta writes on S3|Steps E1 to E6: no lost or half-visible commit|Later
-NET|Story|Risk measures on their own servers|VaR, FRTB and stress placed on different nodes behind one console|S16
+NET|Story|Risk measures on their own servers|VaR, FRTB and stress placed on different nodes behind one console|S17
 NET|Task|Three-node disjoint placement proof|VaR, FRTB and genomics each on one node, with failover|S17
 MODEL|Story|One searchable data catalogue with tags|Tags can later drive masks|Later
 VAR|Story|Smoothed rank rule for VaR|Optional; the official figure stays as it is|Later
