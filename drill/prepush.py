@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved.
 # Drishti platform. Proprietary: see LICENSE.
-"""The framework leg's gate on a drishti tree, before a merge, as one command (see README.md).
+"""The one command before a merge or push of a drishti tree: the framework leg's gate and the checks beside it (see README.md).
 
-    python3 drill/prepush.py --drishti <tree> [--repos <parent>] [--only java,static,checks,docs,tags] [--logs <folder>]
+    python3 drill/prepush.py --drishti <tree> --release <label> | --base <ref> [--repos <parent>] [--only <parts>] [--logs <folder>]
 
 Nothing here lists a check: `java` is the function gate_java of the tree's tools/drill.sh, run as the drill runs it (under heavy.sh);
-`static`, `checks` and `docs` are the tree's tools/drillkit/gate_static.py (the drill's three static jobs); `tags` is tools/test_test_tags.py.
+`static`, `checks` and `docs` are the tree's tools/drillkit/gate_static.py (the drill's three static jobs); `tags` is tools/test_test_tags.py;
+`repo` is the tree's tools/repo_checks.py; `gate0` is this kit's drill/gate0.py --tree.
 A gate job in drill.sh that this script does not run stops it (exit 2). Exit 0 when every part passed, 1 when one failed."""
 from __future__ import annotations
 
@@ -19,7 +20,8 @@ import time
 from pathlib import Path
 
 GATES = ("java", "static", "checks", "docs")     # the gate jobs of tools/drill.sh; java first: the others ask the jar it builds
-PARTS = (*GATES, "tags")
+PARTS = (*GATES, "tags", "repo", "gate0")
+KIT = Path(__file__).resolve().parents[1]
 
 # gate_java is taken out of the tree's own drill.sh and called under the shell options drill.sh has
 JAVA = r"""set -euo pipefail; shopt -s nullglob
@@ -44,6 +46,7 @@ def environment(repos: Path, logs: Path, env: dict) -> dict:
         if not out.get(var) and (repos / rel).is_dir():
             out[var] = str(repos / rel)
     out.setdefault("DRISHTI_PYTHON", sys.executable)
+    out.setdefault("DRISHTI_PLATFORM_HOME", str(KIT))
     out.setdefault("DRILL_JAVA_HOME", "/usr/lib/jvm/java-25-openjdk-amd64")
     out["JAVA_HOME"] = out["DRILL_JAVA_HOME"]
     out["PATH"] = f"{out['JAVA_HOME']}/bin{os.pathsep}{out.get('PATH', '')}"
@@ -72,9 +75,25 @@ def heavy(env: dict) -> str:
     return env.get("DRISHTI_HEAVY") or str(installed if installed.is_file() else Path(__file__).resolve().with_name("heavy.sh"))
 
 
-def command(part: str, tree: Path, logs: Path, env: dict) -> tuple[list[str] | None, dict, str]:
+def repo_command(tree: Path, env: dict, asked: list[str], base: list[str]) -> tuple[list[str] | None, dict, str]:
+    """The tree's own checks, less what another part already does: its test tags (`tags`), its kit rows (`gate0`) and,
+    when `java` runs, its format check (the gate's build has spotless:check)."""
+    script = tree / "tools" / "repo_checks.py"
+    if not script.is_file():
+        return None, env, "the tree has no tools/repo_checks.py"
+    skip = ["tags", "kit", *(["format"] if "java" in asked else [])]
+    why = "" if "java" in asked else maven_args(env)[1]
+    argv = [env["DRISHTI_PYTHON"], str(script), "--repo", str(tree), *base, *[a for s in skip for a in ("--skip", s)]]
+    return (None, env, why) if why else (argv, env, "")
+
+
+def command(part: str, tree: Path, logs: Path, env: dict, repos: Path, asked: list[str], base: list[str]) -> tuple[list[str] | None, dict, str]:
     """(argv, environment, "") or (None, environment, why it cannot run)."""
     py = env["DRISHTI_PYTHON"]
+    if part == "repo":
+        return repo_command(tree, env, asked, base)
+    if part == "gate0":
+        return [py, str(KIT / "drill" / "gate0.py"), "--tree", "--root", str(repos), "--repo", str(tree)], env, ""
     if part == "java":
         args, why = maven_args(env)
         return (None, env, why) if why else ([heavy(env), "bash", "-c", JAVA], {**env, "DRILL_MVN_ARGS": args}, "")
@@ -86,9 +105,9 @@ def command(part: str, tree: Path, logs: Path, env: dict) -> tuple[list[str] | N
     return (argv, env, "") if script.is_file() else (None, env, f"the tree has no {script.relative_to(tree)}")
 
 
-def run(part: str, tree: Path, logs: Path, env: dict) -> tuple[bool, float, Path]:
+def run(part: str, tree: Path, logs: Path, env: dict, repos: Path, asked: list[str], base: list[str]) -> tuple[bool, float, Path]:
     log = logs / f"{part}.log"
-    argv, e, why = command(part, tree, logs, env)
+    argv, e, why = command(part, tree, logs, env, repos, asked, base)
     began = time.time()
     with log.open("w", encoding="utf-8") as out:
         if argv is None:
@@ -107,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--drishti", type=Path, required=True, help="the drishti tree to check")
     ap.add_argument("--repos", type=Path, help="the folder of the other checkouts (default: the tree's parent)")
+    ap.add_argument("--release", help="part repo: the base is origin/<release>/develop")
+    ap.add_argument("--base", help="part repo: what the branch is judged against")
     ap.add_argument("--only", help=f"parts, comma separated: {','.join(PARTS)} (default: all)")
     ap.add_argument("--logs", type=Path, help="default: a new folder under $TMPDIR")
     a = ap.parse_args(argv)
@@ -117,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
     unknown = [p for p in asked if p not in PARTS]
     if unknown or not asked:
         ap.error(f"--only takes {','.join(PARTS)}")
+    base = ["--base", a.base] if a.base else ["--release", a.release] if a.release else []
+    if "repo" in asked and not base:
+        ap.error("part repo needs --release <label> or --base <ref>")
     theirs = drill_gates(tree)
     if theirs != sorted(GATES):
         print(f"prepush: STOP: the drill's gate is {', '.join(theirs) or 'not found'} and this script runs {', '.join(sorted(GATES))}: "
@@ -125,7 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     scratch = Path(os.environ.get("TMPDIR") or Path.home() / "drishti-bench-scratch" / "tmp")
     logs = (a.logs or scratch / f"prepush-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}").resolve()
     logs.mkdir(parents=True, exist_ok=True)
-    env = environment((a.repos or tree.parent).resolve(), logs, dict(os.environ))
+    repos = (a.repos or tree.parent).resolve()
+    env = environment(repos, logs, dict(os.environ))
     if "java" not in asked and {"static", "checks", "docs"} & set(asked):
         print("prepush: note: java is not run now, so the checks ask the server jar already in the tree's lib/")
     bad = []
@@ -133,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         if "java" in bad and part in GATES:
             ok, secs, log = False, 0.0, logs / "java.log"      # no jar of this tree: never judged on a stale one
         else:
-            ok, secs, log = run(part, tree, logs, env)
+            ok, secs, log = run(part, tree, logs, env, repos, asked, base)
         print(f"prepush: {'PASS' if ok else 'FAIL'} {part:<6} {secs:5.0f}s  {log}", flush=True)
         if not ok:
             bad.append(part)

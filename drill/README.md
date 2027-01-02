@@ -46,13 +46,24 @@ those of `contract-literals.tsv` are judged.
 The `api-breaks` check reads `docs/api-breaks.tsv` of Drishti Elements and looks for callers of each row in the other repositories: a
 caller of a removed name fails, callers of changed behaviour are listed for the consumers' tests. In a drill the list must be there.
 
-## Before a merge: the framework leg's gate as one command
+## Before a merge or a push: one command
 
-`python3 drill/prepush.py --drishti <tree>` (`--repos <parent>` if the other checkouts are elsewhere; `--only java,static,checks,docs,tags`) runs
-the tree's own gate: `gate_java` of `tools/drill.sh` under `heavy.sh`, the three static jobs of `tools/drillkit/gate_static.py`, and the test
-tags (tracked files only: `git add` a new test first). One PASS or FAIL line per part with seconds and log; exit 0 only when all pass.
+`python3 drill/prepush.py --drishti <tree> --release <label>` (`--base <ref>` for another base; `--repos <parent>` if the other checkouts are
+elsewhere; `--only` some of the parts). One PASS or FAIL line per part with seconds and log; exit 0 only when all pass.
+
+| Part | What runs |
+|---|---|
+| `java`, `static`, `checks`, `docs` | the framework leg's gate: `gate_java` of the tree's `tools/drill.sh` under `heavy.sh`, and its three static jobs (`tools/drillkit/gate_static.py`). A gate job added to `drill.sh` that this does not run stops the command (exit 2) |
+| `tags` | the tree's `tools/test_test_tags.py` |
+| `repo` | the tree's `tools/repo_checks.py`: settings catalogue, domain boundary, commit hygiene, and the Java format when `java` is left out |
+| `gate0` | `drill/gate0.py --tree` on the tree |
+
 It needs `DRISHTI_LOCAL_MAVEN_REPO` (never under `~/.m2`), the pinned wheels in `lib/wheels`, and a server jar in `lib/` when `java` is left out.
-A gate job added to `drill.sh` that it does not run stops it (exit 2).
+
+Limits:
+
+- `tags` sees tracked files only: `git add` a new test first.
+- It can be stricter than the drill: the release's known-checks file is not read, and a flaky console test is not run again.
 
 ## Running the drill
 
