@@ -25,7 +25,8 @@ NET|Task|Three-node disjoint placement proof|VaR, FRTB and genomics each on one 
 MODEL|Story|One searchable data catalogue with tags|Tags can later drive masks|Later
 VAR|Story|Smoothed rank rule for VaR|Optional; the official figure stays as it is|Later
 PENG|Story|"What changed since" says why|Connect the changes engine to Home|Later
-JAVA|Task|Spring Boot 4 and Jackson 3||S18 or later
+JAVA|Task|Spring Boot 4.2 trial with Jackson 2 kept|One day: compile, start and one browser lane; the move follows only if it is small enough|S17
+JAVA|Task|Jackson 3||Later
 QA|Task|JUnit 6 in the framework and applications||S18 or later
 CDB|Task|DuckDB 2|Two blockers known: last-digit drift in sums, lambda syntax|S18 or later
 MODEL|Story|Time-series operators|As-of join, buckets, fill, lag, rolling|S18 or later
@@ -42,6 +43,14 @@ SEC|Task|Security test campaign||S18 or later
 CALC|Task|Review of Python worker isolation||S18 or later
 THEME|Story|French and other languages|A language toggle per person; English and French first|Later
 AUTH|Story|Administration data on PostgreSQL|Users, roles, audit and saved views; copy tool and backup guide|Later
+ADMIN|Story|Admin screens generated from the contract registry, first wave|12 to 15 of the screens, the simplest first; the rest later|S17
+MOD|Story|Product modules in module format 2|The seven product modules converted; each fact once, a pack is a folder|S17
+MCAT|Story|Sample modules ship as their released packages|Not converted to module format 2; one samples download, labelled sample|S17
+CLI|Story|Upgrade tools from the 2026 releases|settings migrate and product convert; no tool for old module sources|S17
+DEPLOY|Task|Rolling upgrade proof|Proven at the first fix release|Later
+THEME|Story|One menu|The classic menu option is dropped|S17
+DEPLOY|Story|One example product folder||S17
+SEC|Task|Browser containment run for generated code|The suite ships with Elements; its run against the product in Chromium, Chrome and Firefox|S17
 EMB|Story|Drishti Events server, first version|One node: sign-in, topic rules, allowed origins, last value, short replay|S15
 EMB|Story|FDC3 support|Pick an instrument in one application and others follow|Later
 EMB|Story|Drishti Events across several nodes|Optional Kafka or Redis connector|Later
