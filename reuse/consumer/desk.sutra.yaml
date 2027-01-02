@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+# Synthetic demo content.
+rachana: 1.9
+sutra: desk-overview
+version: 1
+title: { id: "'Desk overview'" }
+data:
+  trades: { table: trades, key: [id] }
+panels:
+  - { id: notional, kind: metric, label: Notional, value: "sum($.trades, 'notional')", fmt: amount0, span: 4 }
+  - { id: count, kind: metric, label: Trades, value: "size($.trades)", fmt: amount0, span: 4 }
+  - { id: by-desk, kind: hbar, title: Notional by desk, rows: "group($.trades, 'desk', 'notional')", label: label, value: value, fmt: amount0, span: 4 }
+  - id: book
+    kind: table
+    title: Book
+    rows: "sort($.trades, @.notional, true)"
+    span: 12
+    columns:
+      - { label: Trade, bind: "@.id" }
+      - { label: Desk, bind: "@.desk" }
+      - { label: Notional, bind: "@.notional", fmt: amount0 }

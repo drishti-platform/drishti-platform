@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti platform. Proprietary: see LICENSE.
+# One row per new proof: first_green is the date of its first green NIGHTLY run (empty until then), greens the number of consecutive nightly greens.
+# A proof is a release leg only after 10 consecutive nightly greens before the feature freeze.
+proof	where	command	first_green	greens
+reuse-proof	extras leg	python3 reuse/run.py --from $DRILL_ROOT --browser		0

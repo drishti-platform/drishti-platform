@@ -1,0 +1,6 @@
+{
+  "comment": "The released versions the reuse proof consumes: one edit moves them. genui is the GenUI sample release that belongs to them.",
+  "elements": {"tag": "v5.1.0", "repo": "https://github.com/drishti-platform/drishti-elements"},
+  "rachana": {"tag": "v1.12.0", "repo": "https://github.com/drishti-platform/drishti-rachana"},
+  "genui": {"tag": "v1.7.0", "repo": "https://github.com/drishti-platform/drishti-genui-sample"}
+}

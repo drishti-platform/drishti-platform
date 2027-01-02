@@ -1,0 +1,5 @@
+[
+  {"id": "T-1", "desk": "Rates", "side": "Buy", "qty": 250000, "price": 100, "notional": 25000000},
+  {"id": "T-2", "desk": "Credit", "side": "Sell", "qty": 50000, "price": 100, "notional": 5000000},
+  {"id": "T-3", "desk": "FX", "side": "Buy", "qty": 120000, "price": 100, "notional": 12000000}
+]
