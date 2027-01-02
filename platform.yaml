@@ -176,6 +176,27 @@ archived:
 # that will exist at the release; make_bundle.py refuses a tag that does not exist yet.
 
 releases:
+  s16:
+    status: pending
+    date: unreleased
+    note: "Drishti s16 (pending: the numbers the cut table does not settle yet are proposals, changed here with the cut): Elements 5.3.0, Rachana 1.13.0 (language level 1.13), Lake 0.11.4; Drishti API 1.4.0, Platform engines 0.7.2, Risk 0.7.2, Rūpaka 0.16.0, Banking 1.9.0; Tools, Math, AI, Events and Genomics unchanged"
+    tools: v1.3.1
+    rachana: v1.13.0
+    lake: v0.11.4
+    elements: v5.3.0
+    math: v0.4.0
+    api: v1.4.0
+    ai: v0.10.3
+    engines: v0.7.2
+    drishti: v2.9.11.i_16
+    events: v0.1.0
+    genui: v1.8.0
+    risk: v0.7.2
+    banking: v1.9.0
+    genomics: v0.2.3
+    rupaka: v0.16.0
+    modules: s16
+    publication: s16
   s15:
     status: released
     date: 2027-01-01
@@ -606,6 +627,13 @@ applications:
     distributions: distribution/drishti.banking.yaml, distribution/drishti.risk.yaml
 
     releases:
+      1.9.0:
+        status: pending
+        note: "on framework s16: Elements 5.3.0 and Rachana 1.13.0; requires Drishti Risk 0.7.2 and the Rupaka module (0.16.0)"
+        framework: s16
+        module: v1.9.0
+        requires:
+          risk: v0.7.2
       1.8.0:
         status: released
         note: "on framework i15: every VaR, FRTB, exposure and FVA playground opens with PLAY <measure>, write-back drafts on every read route, the access grid compares whole answers; requires Drishti Risk 0.7.1 and the Rupaka module (0.15.0)"
@@ -697,6 +725,11 @@ applications:
     distribution: distribution/drishti.rupaka.yaml
 
     releases:
+      0.16.0:
+        status: pending
+        note: "on framework s16: Elements 5.3.0 and Rachana 1.13.0"
+        framework: s16
+        module: v0.16.0
       0.15.0:
         status: released
         note: "on framework i15: Elements 5.1.0, report pages read write-back drafts on the overlay read routes"
