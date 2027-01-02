@@ -266,17 +266,17 @@ packs:
     sites:
       - repo: drishti
         root: vendor/drishti-elements/*
-        tree_sha256: "55c243d63e40dd9e878a6b575b10a0f14fa97cf18fbc119f966f465f8684c535"
+        tree_sha256: "0fe477e7aadc7b7adefd76d6fa330a459663ca277a948ce2b80950bb00403c18"
         commit_file: drishti-console/web/static/vendor/VENDOR.md
         commit_pattern: "Drishti Elements\\*\\*.*?commit ([0-9a-f]{7,40})"
       - repo: drishti-rachana
         root: js/vendor/drishti-elements/*
-        tree_sha256: "a791cf427ff662ef42e6361c94a0f4f093a57c808b754b01bfe42423c05bc62e"
+        tree_sha256: "9ab2811c1a0f0fab78f85ca4f91b4539648bfccb1fcd96e0af1dd79ab3281cd3"
       - repo: drishti-rupaka
         root: standalone/vendor/drishti-elements/*
-        tree_sha256: "a6d61165a3edc660c6257f15a16c5b0d5cec9eeb6f429768faefb8b9ffc177c3"
+        tree_sha256: "b3fe92c3da848dad1a39fe8fb391324f8a34c4d3480ebe9a41d625e1063b4c94"
       - repo: drishti-genui-sample
         root: vendor/drishti-elements/*
-        tree_sha256: "a6d61165a3edc660c6257f15a16c5b0d5cec9eeb6f429768faefb8b9ffc177c3"
+        tree_sha256: "b3fe92c3da848dad1a39fe8fb391324f8a34c4d3480ebe9a41d625e1063b4c94"
         commit_file: vendor/VERSIONS.json
         commit_pattern: "\"elements\": \\{[^}]*\"commit\": \"([0-9a-f]{7,40})\""
