@@ -60,7 +60,7 @@ def pages(source: str):
             if not (isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and isinstance(d.func.value, ast.Name) and d.args):
                 continue
             how = d.func.attr
-            if how not in ("get", "post", "put", "patch", "delete", "api_route", "websocket"):
+            if not d.func.value.id.endswith(("router", "app")) or how not in ("get", "post", "put", "patch", "delete", "api_route", "websocket"):
                 continue
             path = d.args[0]
             text = path.value if isinstance(path, ast.Constant) else ast.unparse(path)
