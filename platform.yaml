@@ -193,7 +193,7 @@ releases:
     genui: v1.8.0
     risk: v0.7.2
     banking: v1.9.0
-    genomics: v0.2.3
+    genomics: v0.2.4
     rupaka: v0.16.0
     modules: s16
     publication: s16
