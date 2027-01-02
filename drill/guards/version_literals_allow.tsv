@@ -1,0 +1,13 @@
+# Files that may name a version or a release date. Read by drill/guards/version_literals.py. Tab-separated: repository, path glob, version pattern.
+# A line with a pattern is the repository's ONE version file (group 1 = its current version); "-" marks history, where old numbers belong.
+drishti	.mvn/maven.config	-Drevision=(\S+)
+drishti-elements	elements/drishti_elements.json	"elements"\s*:\s*"([^"]+)"
+drishti-rachana	java/pom.xml	<artifactId>rachana-parent</artifactId>\s*<version>([^<$]+)</version>
+drishti-lake	java/pom.xml	<artifactId>lake-parent</artifactId>\s*<version>([^<$]+)</version>
+*	CHANGELOG.md	-
+*	*/CHANGELOG.md	-
+*	RELEASE_NOTES.md	-
+*	*/RELEASE_NOTES.md	-
+*	docs/releases/*	-
+drishti-platform	platform.yaml	-
+drishti-platform	COMPATIBILITY.md	-
