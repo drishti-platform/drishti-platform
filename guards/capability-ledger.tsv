@@ -1,0 +1,129 @@
+# Drishti platform. Proprietary: see LICENSE.
+# The capability ledger: what the platform does, and the test that shows it still does. Checked by guards/capability_ledger.py.
+# Rows are only added. Tab-separated: id, capability, proofs (repository/path, space-separated) or "proof owed".
+data-lake-stores	Store data in Delta, Iceberg, PostgreSQL, Aerospike, files, memory or a row store	drishti-lake/java/lake-tck
+data-delta-standard	Delta tables that follow the Delta standard, with native and Hadoop readers	drishti/tools/test_writers_latest_level.py
+data-iceberg	Iceberg as a full alternative to Delta, including external Iceberg catalogues	drishti-lake/java/lake-tck drishti/tools/test_lake_tools_e2e.py drishti/tools/test_lake_tools_e2e_demo.py drishti/tools/test_lake_tools_e2e_load.py drishti/tools/test_lake_tools_e2e_server.py
+data-memory-lake	An in-memory lake for feeds described by contracts	proof owed
+data-loaders	Load data with Python or Java loaders that behave the same, from plain or archived files	drishti/tools/test_ingest_jsonl.py drishti/tools/test_store_load.py
+data-load-tracking	Announce loads, see what is due or late, drop files in the data inbox and upload	drishti/tools/test_cli_loads.py drishti/tools/test_dataloadcli.py
+data-connectors	Read-only connectors to databases, message brokers, object stores and lakes	drishti/tools/test_cli_connectors.py drishti/tools/test_readmes.py
+data-connector-designer	Create, test and change connectors in the console	proof owed
+data-bindings	Choose which connector or table serves each kind of record	proof owed
+data-kinds	Kinds of records, entity documents, deep JSON, promoted columns and hierarchies built from them	drishti-banking/modules/banking/java/banking-compute/src/test/java/com/ash/drishtiplatform/banking/compute/var/HierarchyEquivalenceTest.java drishti-risk/java/risk-market/src/test/java/com/ash/drishtiplatform/risk/market/calc/HierarchyEquivalenceTest.java
+data-contracts	A data contract for each kind, checked when data is published	drishti-banking/tools/test_contracts_parse.py drishti-genomics/tests/tools/test_contracts_parse.py drishti-lake/python/tests/test_contracts_parse.py drishti-modules/tools/test_contracts_parse.py drishti/tools/test_contracts_parse.py drishti/tools/test_contract_examples.py drishti/tools/test_contract_quality_rules.py
+data-virtual-tables	Virtual tables, your own tables over files in approved folders, and a table catalogue	drishti/tools/test_tablescli.py drishti/tools/test_table_catalogue.py
+data-history	View data as of an earlier time and see what changed	drishti/tools/test_historycmd.py drishti/tools/test_changecli.py
+data-quality	Data quality checks, holds and releases, and issues with an owner, a due date and a discussion	proof owed
+data-write-back	Governed record edits with two-person approval and an audit trail	drishti/tools/test_approvalscli.py
+data-live-tables	Live tables and blotters that update as data changes	drishti/capabilities/drishti-cap-live-tables
+data-feeds	Module and external data feeds, with Kafka optional	proof owed
+data-hot-memory	Recent data held in memory or mapped files, with warm-up and clean-up	proof owed
+data-lake-maintenance	Run lake maintenance now or on a schedule	proof owed
+data-export	Export data with chosen columns and filters, including JSONL	drishti/tools/test_exports_offer_jsonl.py
+data-map	A data map of every kind with its joins, volumes, lineage and impact	proof owed
+data-out	Read data from other tools over Arrow Flight, Flight SQL and SQL over HTTP	proof owed
+data-public-packs	Public data packs with refresh scripts, offline snapshots and an internal-only data switch	drishti/tools/test_gleif_pack.py drishti/tools/test_us_equities_pack.py
+data-demo	Demo lakes and test data generated from seeds	drishti/tools/test_empty_lakes.py drishti/tools/test_first_run.py
+analysis-pivot	Pivot any table, entity document or risk result, with nested groups and pivot functions	drishti/tools/test_pivotfncli.py
+analysis-models	Semantic models with tables, relationships and measures	drishti/tools/test_cli_bimodel.py
+analysis-datasets	Datasets that refresh and can be materialised	proof owed
+analysis-languages	Query languages and statements for analysis	drishti/tools/test_cli_bilang.py drishti/tools/test_cli_bistatement.py
+analysis-reports	Reports and boards with a catalogue and a record of runs	drishti/tools/test_cli_biitem.py drishti/tools/test_cli_biruns.py drishti/tools/test_cli_rupaka.py
+analysis-report-designer	Design reports by dragging fields onto a canvas	drishti/drishti-console/tests/test_access_grid_rupaka.py
+analysis-workspaces	Personal and shared analysis workspaces with members	proof owed
+analysis-promotion	Promote work from test to live	proof owed
+analysis-notebook	Ask questions of the models in Python in a notebook	proof owed
+analysis-data-prep	Prepare data in Python with ready snippets	drishti/tools/test_cli_bitransform.py
+analysis-schedules	Scheduled reports and subscriptions	proof owed
+analysis-powers	Analysis rights by role, including who may create workspaces	drishti/drishti-console/tests/test_access_grid_rupaka.py
+analysis-server-computes	Analysis is computed by the server, not in the browser	drishti/drishti-console/tests/test_rupaka_no_browser_compute.py drishti/drishti-console/tests/test_console_does_not_aggregate.py
+analysis-calc	Calc: Python calculations in the browser	proof owed
+analysis-explain	See how a number was made and what it affects	proof owed
+analysis-search	Search, pick lists and query by form	drishti/tools/test_pack_form.py
+compute-engine-host	Hosted engines with named requests, checked output and access control	drishti-api/java/engine-tck
+compute-engine-inputs	Engines read tables in place, without copying	drishti-api/java/engine-guards/src/test/java/com/ash/drishtiplatform/api/engine/guards/EngineTablesReadInPlaceGuardTest.java drishti/testing/drishti-it/src/test/java/com/ash/drishtiplatform/framework/it/EngineTablesReadInPlaceGuardTest.java
+compute-engine-languages	Engines written in Java or in Python	drishti/compute/drishti-compute/src/test/java/com/ash/drishtiplatform/framework/compute/functions/PythonFunctionsRunRulesTest.java
+compute-engine-switches	Switch each engine on or off on each server	drishti/tools/test_enginescli.py
+compute-python-workers	Python worker pools with their environments	drishti/tools/test_computecli.py
+compute-var	Value at Risk: historical and parametric, hierarchies, a playground and freshness	proof owed
+compute-risk-measures	Market and credit risk measures, exposure against limits, sensitivities and pre-deal checks	proof owed
+compute-official-figures	Every official figure is computed on the server	drishti/drishti-console/tests/test_console_runs_no_compute.py
+compute-math	Native maths with Java fallbacks	drishti/tools/test_hostlibs.py
+compute-analytics-engine	The analytics engine	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/AnalyticsEngineImportsGuardTest.java
+compute-capacity-engine	Capacity planning, on the Admin page, the command line and the sizing planner	drishti/tools/test_capacitycli.py drishti/tools/test_sizing_planner.py
+compute-indicators-engine	The indicators engine	proof owed
+compute-genomics-engine	The genomics workbench engine	proof owed
+compute-reactive	Measures recomputed as data changes, snapshots and alert evaluation	proof owed
+compute-scheduled-work	Scheduled jobs and timers	proof owed
+compute-inference	Model inference, including local models	proof owed
+modules-packaging	Install and verify modules, with conformance checks and safe loading	drishti/testing/drishti-it/src/test/java/com/ash/drishtiplatform/framework/it/ModuleSnapshotRestoreGuardTest.java drishti/testing/drishti-modules-it/src/test/java/com/ash/drishtiplatform/framework/it/ModuleArchitectureRulesTest.java
+modules-authoring	Write a module as a set of files	drishti-modules/tools/test_module_layout.py drishti/tools/test_module_layout.py
+modules-packs	Packs inside modules: deploy, bundle, compare and regenerate	drishti-banking/tests/console/test_pack_designer_source_browser.py drishti-modules/tools/test_pack_claims.py drishti/drishti-console/tests/test_pack_designer.py drishti/drishti-console/tests/test_pack_designer_browser.py drishti/drishti-console/tests/test_pack_designer_records_browser.py drishti/drishti-console/tests/test_pack_designer_routes.py drishti/tools/test_pack_authoring.py drishti/tools/test_pack_bundle.py
+modules-catalogue	A catalogue of modules	proof owed
+modules-data	Data modules for external, market, news and reference data	drishti/tools/test_guide_data_modules.py
+modules-products	Banking, trading systems, risk, reporting and genomics products	proof owed
+modules-entry-points	Every module opens from Home, View as, the menu, commands and playgrounds	drishti/drishti-console/tests/test_module_access.py
+modules-switches	Switch modules on and off at several levels	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/dataload/PackSwitchRulesTest.java drishti/testing/drishti-it/src/test/java/com/ash/drishtiplatform/framework/it/NoSwitchFileWriteGuardTest.java
+modules-word-switches	Switch command words on and off and limit them by role	proof owed
+modules-distributions	Ready distributions for different audiences	proof owed
+modules-editions	Shape a product with editions and lenses	proof owed
+modules-branding	Product name and branding set by configuration	drishti/drishti-console/tests/test_branding_guard.py drishti/drishti-console/tests/test_brand_assets_guard.py
+modules-themes	A choice of colour themes	drishti/drishti-console/tests/test_theme_list_guard.py drishti/drishti-console/tests/test_theme_consumers_guard.py
+modules-white-label	An Admin page comparing white-label distributions	proof owed
+modules-jobs	Modules declare their own scheduled jobs	proof owed
+modules-placement	Place modules on chosen server nodes	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/net/NetRowRulesClusterTest.java
+screens-grammar	One grammar for screens, with its compiler	drishti/testing/drishti-it/src/test/java/com/ash/drishtiplatform/framework/it/OneGrammarRulesTest.java
+screens-elements	Reusable browser libraries for grids, charts, maps, inputs and more	drishti-elements/tests/test_elements_guards.py drishti/drishti-console/tests/test_elements_guards.py
+screens-terminal	A command line with words and typed commands	drishti/tools/test_drishti_cli.py
+screens-functions	A list of functions and knowledge pages	drishti/tools/test_knowledge_pages.py
+screens-designer	Design screens on a grid, as an outline or by description	drishti/drishti-console/tests/test_designer_kit_guard.py
+screens-build	Build a new screen from JSON, a schema or stored records, with shared designs and comparisons	drishti/tools/test_schemapack.py drishti/tools/test_sutragen.py
+screens-pack-designer	Turn files into a module in the pack designer	drishti/tools/test_pack_new.py drishti/tools/test_packmake.py
+screens-table-editor	Edit tables and models	drishti/tools/test_tablescli.py
+screens-genui	Ask for a screen and get a generated board, within set rules	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/genui/GenUiGateRulesTest.java drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/genui/GenUiHostRulesTest.java drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/genui/GenUiLinkRulesTest.java
+screens-examples	Open an example as your own copy	proof owed
+screens-home	Landing, role and module home pages with cards	proof owed
+screens-live-workspaces	Live workspaces with several views, and watchlists	proof owed
+screens-alerts	Alert rules, with acknowledge, snooze and resolve	proof owed
+screens-layouts	Layouts, saved views and sharing	drishti/drishti-console/tests/test_layouts.py drishti/drishti-console/tests/test_layout_rules.py
+screens-phone	A view for phones	proof owed
+screens-embedding	Embed views in other applications, with sign-in	drishti/drishti-console/tests/test_base_path_guard.py
+screens-collaboration	Discussions with moderation, legal hold and mail	drishti/capabilities/drishti-cap-collab
+screens-help	Help: guides, tutorials, search, examples and release notes	drishti-rachana/python/tests/test_docs_generated.py drishti/tools/test_docs_generated.py
+screens-labs	A register of features still under construction	drishti/drishti-console/core/under_construction.py drishti/tools/under_construction.py
+screens-kalpana	The Kalpana kit, studio and starter	proof owed
+security-users	Users, roles, rights per role and packs per person	drishti/drishti-console/tests/test_access_grid_console.py
+security-tokens	API tokens with limited scopes	drishti-banking/modules/banking/java/banking-service/src/test/java/com/ash/drishtiplatform/banking/TokenScopeGuardTest.java drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/TokenScopeGuardTest.java
+security-sso	Single sign-on with OpenID Connect and group-to-role mapping	proof owed
+security-row-rules	Row, column and entitlement rules on data	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/security/RowRulesTest.java drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/NoPrincipalBelowQueryServiceGuardTest.java
+security-audit	An audit log of who looked at what	proof owed
+security-approvals	Two-person approval	drishti/tools/test_approvalscli.py
+security-session-isolation	Nothing personal is shared between sessions	drishti/drishti-console/tests/test_no_shared_user_state.py
+security-licence	Licence checks and an internal-only data switch	proof owed
+security-product-entitlement	Control which product a site may run	proof owed
+operations-configuration	A configuration page and one configuration document	drishti/tools/test_settings_layers.py drishti/tools/test_settingsfile.py drishti/tools/test_retired_settings_unset.py drishti/tools/test_config_readers_guard.py
+operations-settings-files	Layered settings files with a separate secrets file	drishti/tools/test_settingsfile.py
+operations-health	One health view for every engine, pack and connector	drishti-api/java/engine-guards/src/test/java/com/ash/drishtiplatform/api/engine/guards/OneHealthShapeGuardTest.java drishti/testing/drishti-it/src/test/java/com/ash/drishtiplatform/framework/it/OneHealthShapeGuardTest.java
+operations-caches	See and clear caches and hot memory	proof owed
+operations-lakes	Administer lake tables, files and maintenance	drishti/tools/test_clusterlakes.py
+operations-installed-items	See and uninstall installed items	proof owed
+operations-cluster	Run several servers as one cluster	drishti/tools/test_cli_net.py
+operations-start-stop	Start and stop scripts, launchers and system services	drishti-elements/tests/test_launchers.py drishti-lake/python/tests/test_launchers.py drishti-rachana/python/tests/test_launchers.py drishti/tools/test_launchers.py drishti/tools/test_systemd_units.py
+operations-doctor	A doctor command and acceptance checks	drishti/tools/test_doctor_acceptance.py
+operations-upgrade	Rolling upgrade, upgrade checks and a production profile	drishti-platform/tests/test_rolling.py drishti/tools/test_rolling.py drishti/tools/test_upgradecheck.py drishti/drishti-console/tests/test_production_profile.py drishti/tools/test_production_profile.py
+operations-deploy	Deploy to AWS and from release bundles	drishti/tools/test_deploy_aws.py
+operations-databases	SQLite by default or PostgreSQL, with no migrations	proof owed
+operations-benchmarks	Published benchmarks	proof owed
+developer-commands	One command-line tool for every operator task	drishti/tools/test_cli_help_all.py drishti/tools/test_drishti_cli.py
+developer-plugin-kit	Extension APIs, a plug-in kit and a module template	drishti/tools/test_api_surface.py drishti-api/java/drishti-kernel-api/src/test/resources/kernel-api-surface.txt
+developer-python	Python SDK and clients, including a Flight client	drishti/tools/test_sdk_harness.py drishti/tools/test_sdkwheel.py
+developer-rest	A REST API with generated documentation	drishti/tools/test_api_docs.py drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/HttpSurfaceGuardTest.java
+developer-ide	Run configurations for IntelliJ, PyCharm and VS Code	drishti/tools/test_ide_launch.py drishti/tools/test_run_configs.py
+developer-ai-providers	AI providers, off by default, including local models	proof owed
+developer-mcp-client	Connect to MCP servers and tools by role, with audit	drishti/kernel/drishti-server/src/test/java/com/ash/drishtiplatform/framework/server/live/mcp/McpKindsGuardTest.java
+developer-mcp-tools	Screen-building tools offered to AI clients as MCP plug-ins	proof owed
+developer-code-guards	Automatic checks on code boundaries, paths and licences	proof owed
+developer-generated-docs	Documents generated from the code	drishti-rachana/python/tests/test_docs_generated.py drishti/tools/test_docs_generated.py drishti/tools/test_readmes.py
+developer-release-kit	A release kit that proves a release before it is published	proof owed
+developer-events-server	A standalone events server	proof owed

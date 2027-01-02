@@ -40,3 +40,15 @@ def test_ledger_rows(tmp_path):
     assert ledger.problems(good, tmp_path) == []
     bad = "A1\ta\t\nA2\tb\tr/gone.py\nA2\tc\tr/OffTest.java\n"
     assert [x.split(":")[0] for x in ledger.problems(bad, tmp_path, good + "A9\td\tr\n")] == ["A1", "A2", "A2", "A2", "A9"]
+
+
+def test_an_owed_proof_is_reported_until_required(tmp_path):
+    f = tmp_path / "l.tsv"
+    f.write_text("a\tstores\tproof owed\n", encoding="utf-8")
+    assert ledger.main([str(f), "--parent", str(tmp_path)]) == 0
+    assert ledger.main([str(f), "--parent", str(tmp_path), "--require-proofs"]) == 1
+
+
+def test_the_shipped_ledger_is_well_formed():
+    rows = ledger.rows((Path(__file__).resolve().parents[1] / "guards" / "capability-ledger.tsv").read_text(encoding="utf-8"))
+    assert len(rows) >= 126 and len({r[0] for r in rows}) == len(rows) and all(r[1] and r[2] for r in rows)
