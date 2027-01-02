@@ -48,10 +48,11 @@ caller of a removed name fails, callers of changed behaviour are listed for the 
 
 ## Before a merge: the framework leg's gate as one command
 
-`python3 drill/prepush.py --drishti <tree>` (`--repos <parent>` when the other checkouts are elsewhere; `--only java,static,checks,docs,tags`)
-runs the tree's own gate: `gate_java` of `tools/drill.sh` under `heavy.sh`, the three static jobs of `tools/drillkit/gate_static.py`, and
-`tools/test_test_tags.py`. One PASS or FAIL line per part with its seconds and log; exit 0 only when all pass. It needs
-`DRISHTI_LOCAL_MAVEN_REPO` (never under `~/.m2`), and `lib/`'s server jar when `java` is left out; a gate job added to `drill.sh` stops it.
+`python3 drill/prepush.py --drishti <tree>` (`--repos <parent>` if the other checkouts are elsewhere; `--only java,static,checks,docs,tags`) runs
+the tree's own gate: `gate_java` of `tools/drill.sh` under `heavy.sh`, the three static jobs of `tools/drillkit/gate_static.py`, and the test
+tags (tracked files only: `git add` a new test first). One PASS or FAIL line per part with seconds and log; exit 0 only when all pass.
+It needs `DRISHTI_LOCAL_MAVEN_REPO` (never under `~/.m2`), the pinned wheels in `lib/wheels`, and a server jar in `lib/` when `java` is left out.
+A gate job added to `drill.sh` that it does not run stops it (exit 2).
 
 ## Running the drill
 
