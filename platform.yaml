@@ -179,14 +179,14 @@ releases:
   s16:
     status: pending
     date: unreleased
-    note: "Drishti s16: one scheduler for everything the server does on a clock, with Admin, Jobs to watch, run, pause and resume it; generated applications run long jobs with progress, take uploads, receive notices, save many rows at once and show a value once (Rachana language level 1.13); Banking's trade, VaR, exposure and limit tables are open to every desk; every module menu entry opens; Elements 5.3.0, Rachana 1.13.0 (language levels 1.10 to 1.13), Lake 0.11.4; Drishti API 1.4.0, Platform engines 0.7.2, Risk 0.7.2, Rūpaka 0.16.0, Banking 1.9.0, Genomics 0.2.4, GenUI sample 1.8.0; Tools, Math, AI and Events unchanged"
+    note: "Drishti s16: one scheduler for everything the server does on a clock, with Admin, Jobs to watch, run, pause and resume it; generated applications run long jobs with progress, take uploads, receive notices, save many rows at once and show a value once (Rachana language level 1.13); Banking's trade, VaR, exposure and limit tables are open to every desk; every module menu entry opens; Elements 5.3.0, Rachana 1.13.0 (language levels 1.10 to 1.13), Lake 0.11.4; Drishti API 1.4.0, Platform engines 0.7.2, Risk 0.7.2, Rūpaka 0.16.0, Banking 1.9.0, Genomics 0.2.4, GenUI sample 1.8.0, AI 0.10.4 (the API pin alone); Tools, Math and Events unchanged"
     tools: v1.3.1
     rachana: v1.13.0
     lake: v0.11.4
     elements: v5.3.0
     math: v0.4.0
     api: v1.4.0
-    ai: v0.10.3
+    ai: v0.10.4
     engines: v0.7.2
     drishti: v2.9.11.i_16
     events: v0.1.0
