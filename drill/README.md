@@ -46,6 +46,13 @@ those of `contract-literals.tsv` are judged.
 The `api-breaks` check reads `docs/api-breaks.tsv` of Drishti Elements and looks for callers of each row in the other repositories: a
 caller of a removed name fails, callers of changed behaviour are listed for the consumers' tests. In a drill the list must be there.
 
+## Before a merge: the framework leg's gate as one command
+
+`python3 drill/prepush.py --drishti <tree>` (`--repos <parent>` when the other checkouts are elsewhere; `--only java,static,checks,docs,tags`)
+runs the tree's own gate: `gate_java` of `tools/drill.sh` under `heavy.sh`, the three static jobs of `tools/drillkit/gate_static.py`, and
+`tools/test_test_tags.py`. One PASS or FAIL line per part with its seconds and log; exit 0 only when all pass. It needs
+`DRISHTI_LOCAL_MAVEN_REPO` (never under `~/.m2`), and `lib/`'s server jar when `java` is left out; a gate job added to `drill.sh` stops it.
+
 ## Running the drill
 
 Every command reads the site file named by `DRILL_SITE_ENV`, then `drill.env`. The site file is written by `gate0.py --write-site`, never
