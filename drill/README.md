@@ -9,6 +9,13 @@ What proves a release before it is tagged. In the commands, `<name>` is the rele
 header. The pre-release check `drill_ready.py` has its own page: [DRILL_READY.md](DRILL_READY.md). The release itself:
 [release checklist](../docs/RELEASE_CHECKLIST.md).
 
+## Drill-ease checks
+
+| Command | What it does |
+|---|---|
+| `python3 drill/guards/version_literals.py [--strict] [--counts] <checkout>...` | lists every version and release date written outside a repository's one version file, as `repository/path:line:literal`; report only unless `--strict`. The version file of each repository and the history files are named in `drill/guards/version_literals_allow.tsv` |
+| `python3 drill/ease.py <checkout>... [--nightly <run>]` | writes `<bench>/drill-ease.tsv`: ten yes/no lines on whether the next release proof will be short; `unknown` with the reason where it cannot be computed yet |
+
 ## Gate 0 and the pre-push hook
 
 | Command | What it does |
