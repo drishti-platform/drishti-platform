@@ -793,10 +793,10 @@ def test_drishti_events_is_a_product_of_the_train_and_its_leg_is_red_without_its
     assert clone_all.mirror_ref(cfg, "drishti-math") == "main" and clone_all.mirror_ref(cfg, "drishti") == "main"
     pending = {**cfg, "releases": {k: ({**v, "status": "pending"} if isinstance(v, dict) and "events" in v else v) for k, v in cfg["releases"].items()}}
     assert clone_all.mirror_ref(pending, "drishti-events") == "develop"
-    cfg["releases"]["s15"] = {"status": "pending", "events": "v0.1.0"}
-    assert clone_all.mirror_ref(cfg, "drishti-events") == "develop"                # a pending row makes no main: the publication does
-    cfg["releases"]["s15"]["status"] = "released"
-    assert clone_all.mirror_ref(cfg, "drishti-events") == "main"
+    pending["releases"]["s15"] = {"status": "pending", "events": "v0.1.0"}         # on the copy where no row that pins it is released (true after its first release too)
+    assert clone_all.mirror_ref(pending, "drishti-events") == "develop"            # a pending row makes no main: the publication does
+    pending["releases"]["s15"]["status"] = "released"
+    assert clone_all.mirror_ref(pending, "drishti-events") == "main"
 
 
 def test_k20_fix_needs_the_host_folder_named(tmp_path):
