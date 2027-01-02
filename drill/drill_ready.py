@@ -149,12 +149,12 @@ def disk_row(c: Ctx) -> tuple[str, str]:
     return ("FAIL", f"{detail}: under 100 GB free (heavy.sh and the chain refuse to start): run drill/clean.py batch-logs and remove merged lanes' m2 folders") if free < 100 else ("PASS", detail)
 
 
-STORE_LAKES = 5          # the stores leg's lakes at 10K trades (delta, iceberg, files, postgres, aerospike), each about this many GB (measured in the T5 runs)
+STORE_LAKES = 4          # the stores leg's lakes at 10K trades (delta, iceberg, postgres, aerospike), each about this many GB (measured in the T5 runs)
 STORE_LAKE_GB = 6
 
 
 def docker_row(c: Ctx) -> tuple[str, str]:
-    """The stores leg (i12 T6b) and the libs leg's containers part need a usable Docker; free disk for the leg's five lakes beside the 100 GB the chain keeps."""
+    """The stores leg (i12 T6b) and the libs leg's containers part need a usable Docker; free disk for the leg's four lakes beside the 100 GB the chain keeps."""
     r = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=60) if shutil.which("docker") else None
     if r is None or r.returncode != 0:
         return "FAIL", "Docker is not usable (docker info failed): the stores leg and the libs leg's containers part are red without it"

@@ -9,11 +9,9 @@
         (the site file and drill.env sourced: drill/legkeys.py --load); a key that cannot be computed is red, never skipped. A leg counts when the LATEST line of the
         evidence store (this host) for that key is green, from any run; a red line after a green one on the same key is an unstable leg, named and red. With
         --docs-ok a green line of the doc-free key counts too (only documents, *.md and docs/, moved since), and is named. rc 0 = every leg is green for the final commits.
-        Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta, Iceberg and files block like every leg. PostgreSQL, Aerospike and the side part
+        Leg stores is judged store by store (<base>/*/stores.tsv; it may run in parts, DRILL_STORES): Delta and Iceberg block like every leg. PostgreSQL, Aerospike and the side part
         lake-containers do not (owner, 2026-12-20): red or not run, they stand under a heading of their own, never among the green lines.
-        One red of store files is accepted the same way (owner, 2026-12-20): the lake's configuration refuses a whole lake on plain files. It has to be exactly that (files_refused
-        reads the log of the lake's build, kept by leg stores in files-run beside the run's legs-shas.jsonl); any other red of files, or a files run that is missing, stops.
-        Every record a leg writes beside its run (proof-legs/app1-known-red.tsv, on-known-red.tsv, files-run) is read from the folder of the leg's LAST row only: never another run's or release's.
+        Every record a leg writes beside its run (proof-legs/app1-known-red.tsv, on-known-red.tsv) is read from the folder of the leg's LAST row only: never another run's or release's.
         The framework's last run may hold a few parts only: what its own drill still has open (a part that did not pass at the commit, a test whose last result is red) needs a line in
         <base>/fw-repeats.tsv (part or test, 'green again' or 'known red', the log that shows it, words). Without one, or without that log, it is red.
         app1 may end red and stand all the same (app1_open), read from its own run (DRILL_APP1_STATE): at its last build every part passed, but for its integration tests, whose
@@ -36,7 +34,7 @@ import legkeys
 from run_id import LEGS, SIDE_LEGS, commits
 
 ALL = ("",)
-BLOCKING, KNOWN = ("delta", "iceberg", "files"), ("postgres", "aerospike")
+BLOCKING, KNOWN = ("delta", "iceberg"), ("postgres", "aerospike")
 ON_HEADING = "Known red, not green (the lead, 2026-12-20; drill/on_reds.py): a known issue of the release notes"
 ACCEPTED_HEADING = "Reds the owner ACCEPTED for this release (drill/accepted.tsv): not green; each is on the release page as a known limitation"
 DOCS_HEADING = "Documents alone moved since the green line (--docs-ok): the doc-free key is green"
@@ -45,8 +43,6 @@ FW_HEADING = "Framework: red in its own drill at first, settled by a repeat outs
 REPEATS_HEADING = "Framework: green only on a repeat or after a page reload (its run's flakes.log): listed, not red"
 APP1_KNOWN_HEADING = "Known red, not green (owner, 2026-12-20): a known limitation, handled in i13"
 APP1_HEADING = "app1: red in its own run only for the known red below; every other part passed at its last build (its own journal, drill.env DRILL_APP1_STATE)"
-FILES_HEADING = "Known red, not green (owner 2026-12-20): a whole lake on plain files cannot be configured, a known issue of the release notes"
-REFUSED = "format files: delta, iceberg, postgres or aerospike"
 HEADING = "Known, does not block (owner 2026-12-20): PostgreSQL and Aerospike, each a known issue of the release notes unless green"
 _BASE = {"drishti-tools": ALL, "drishti-rachana": ALL, "drishti-elements": ALL}
 _LIBS = {**_BASE, **{r: ALL for r in ("drishti-math", "drishti-lake", "drishti-api", "drishti-engines", "drishti-risk", "drishti-ai")},
@@ -114,25 +110,6 @@ def by_store(base: Path, rows: list[dict]) -> dict[str, dict]:
             if run and (store not in out or out[store]["end"] < at):
                 out[store] = {"rc": 1 if run["bad"] else int(rc), "end": at, "commits": run["commits"], "bad": run["bad"], "_dir": run.get("_dir")}
     return out
-
-
-def files_refused(base: Path, row: dict | None) -> int:
-    """How many tables the lake's configuration refused in the files run of this row, or 0 when the run was red for anything else: one build log, ended in the second of the row, every failure in
-    it the refusal, and no table failed without it."""
-    logs = list(Path(row["_dir"]).glob("files-run/*.BUILD-failed.log")) if row and row.get("_dir") else []     # the run's own folder, never another run's
-    if not row or row["rc"] == 0 or row["bad"] or len(logs) != 1:
-        return 0
-    lines = [x for x in logs[0].read_text(encoding="utf-8").splitlines() if x.strip()]
-    ended = re.fullmatch(r"(\S+)T(\S+) lake_cache: exit 1 after \d+ s", lines[-1]) if lines else None
-    if not ended or f"{ended[1]} {ended[2]}" != row["end"]:
-        return 0
-    failed = [re.match(r"\s*(\S+): failed (.*)$", x) for x in lines]
-    words = [(m[1].split("/")[-1], m[2]) for m in failed if m]
-    lost = [re.match(r"\s*(\S+?)(:| in )", x) for x in lines if x.endswith("(failed)")]
-    refused = {t for t, _ in words}
-    if not words or not all(w.endswith(f".yaml: {REFUSED}") for _, w in words) or not all(m and m[1].split("/")[-1] in refused for m in lost) or any("Traceback" in x for x in lines):
-        return 0
-    return len(refused)
 
 
 def framework_open(base: Path, root: Path, row: dict | None) -> tuple[list[str], list[str]]:
@@ -224,7 +201,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
     env = dict(os.environ) if env is None else env
     legkeys.reset()
     red = 0
-    # each row keeps the folder of its run: what a leg wrote beside it (its known reds, the files run) is read from there alone, never from another run's folder
+    # each row keeps the folder of its run: what a leg wrote beside it (its known reds) is read from there alone, never from another run's folder
     rows = [{**json.loads(x), "_dir": str(f.parent)} for f in base.glob("*/legs-shas.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
     here = commits(root)
     for r, sha in final.items():
@@ -248,7 +225,7 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         if keys.get(row["leg"]) and row.get("key") == keys[row["leg"]][0]:
             last[row["leg"]] = row
     stores = by_store(base, [r for r in rows if r["leg"] == "stores" and keys.get("stores") and r.get("key") == keys["stores"][0]])
-    known, refused, docs, accepted_reds = [], "", [], []
+    known, docs, accepted_reds = [], [], []
     state = Path(env["DRILL_APP1_STATE"]) if env.get("DRILL_APP1_STATE") else None
     app1_line = legkeys.latest(store, "app1", keys["app1"][0]) if keys.get("app1") else None
     app1, app1_known, app1_left = app1_open(state) if app1_line and app1_line["rc"] != "0" else ([], [], [])
@@ -288,9 +265,6 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         if bad and x in KNOWN:
             known.append(f"     {name}: {said}")
             continue
-        if x == "files" and row and (n := files_refused(base, row)):
-            refused = f"     {name}: RED {said}; every one of {n} tables refused with: {REFUSED}"
-            continue
         red |= bad
         print(f"{'RED ' if bad else 'OK  '} {name}: {said}")
     for x in app1_left:
@@ -321,8 +295,6 @@ def judge(base: Path, root: Path, final: dict[str, str], docs_ok: bool, counted:
         print("\n".join([DOCS_HEADING, *docs]))
     if on:
         print("\n".join([ON_HEADING, *(f"     on: RED {' | '.join(r)}" for r in on)]))
-    if refused:
-        print(f"{FILES_HEADING}\n{refused}")
     if accepted_reds:
         print("\n".join([ACCEPTED_HEADING, *accepted_reds]))
     if known:

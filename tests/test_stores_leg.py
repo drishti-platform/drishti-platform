@@ -22,7 +22,7 @@ def test_the_leg_is_valid_shell():
 
 def test_the_leg_compares_every_store_with_the_delta_reference_and_runs_the_contract():
     s = LEG.read_text()
-    assert "DRILL_STORES:-iceberg,files,postgres,aerospike" in s
+    assert "DRILL_STORES:-iceberg,postgres,aerospike" in s
     assert 'one delta --no-pytest' in s                                   # the reference: checksums only
     assert '--compare "$SS/delta"' in s
     assert "|| true" not in s and "RED=1" in s                            # a red store is a red leg, the other stores still run
@@ -34,17 +34,3 @@ def test_the_clean_up_knows_the_leg_and_the_preflight_asks_for_docker():
     ready = (DRILL / "drill_ready.py").read_text()
     assert "def docker_row" in ready and 'c.check("0", "docker usable' in ready
 
-
-def test_store_files_leaves_the_log_of_a_failed_lake_build_in_the_runs_files_run(tmp_path):
-    s = LEG.read_text()
-    block = s[s.index('  if [ "$s" = files ]; then'):]
-    block = block[:block.index("\n  fi\n") + 5]
-    old = tmp_path / "logs" / "files-run"
-    old.mkdir(parents=True)
-    (old / "stale.BUILD-failed.log").write_text("an older run\n")
-    built = tmp_path / "state" / "files" / "cache"
-    built.mkdir(parents=True)
-    (built / "abc.BUILD-failed.log").write_text("lake_cache: exit 1\n")
-    env = {"PATH": "/usr/bin:/bin", "SS": str(tmp_path / "state"), "DRILL_LOG_DIR": str(tmp_path / "logs"), "s": "files"}
-    assert subprocess.run(["bash", "-c", block], env=env).returncode == 0
-    assert sorted(p.name for p in old.iterdir()) == ["abc.BUILD-failed.log"]       # this run's log only

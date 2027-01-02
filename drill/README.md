@@ -169,7 +169,6 @@ legs say DEFERRED, no verdict waits for the part, and the release page carries t
 
 - `legs/homes.sh` copies each checkout to its home with a git folder at the same commit (objects borrowed, nothing copied), so every check
   that asks git works there. The application's lake cache is removed with its home.
-- The stores leg writes the build logs of the files the stores refused to `<log folder>/files-run`.
 - The `on` leg packs the module again when the framework's jar is newer than the packed module. A red test file is run again alone, once;
   green on that rerun is flaky (logged in `on-again/flakes.log`) and does not fail the leg; red twice does.
 - The judge reads each leg's known reds and refused files only from that leg's own run folder.

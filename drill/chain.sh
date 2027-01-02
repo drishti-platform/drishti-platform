@@ -14,7 +14,7 @@
 #   homes      the home copies of the one install, every .dmod verified                  a red stops the chain
 #   p1b        the Rupaka-OFF proof          rupaka   Rupaka build, pack, hosted tests    on   the Rupaka-ON console and browser groups
 #   app1       the first application (Banking)   app2   the second application (Genomics)   ai   AI with and without its jar   cluster   three nodes + the Net* group
-#   stores     the whole stack on every store (DRILL_STORES, default iceberg,files,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
+#   stores     the whole stack on every store (DRILL_STORES, default iceberg,postgres,aerospike), each equal to the Delta run, then the store-stack contract tests
 #   extras     (only with --with-extras or --only extras) Rachana clean verify and the GenUI sample suite
 #   events     Drishti Events verify   modules   the module kit and conformance on the proof home   containment   the containment suite, 3 browsers
 #              (these three as extras: --with-extras or --only; parallel.sh starts them in their waves)

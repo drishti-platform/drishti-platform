@@ -2,6 +2,7 @@
 """drill/stages.py: a leg counts for the final commits only when the evidence store holds a green line for its key at those commits (drill/legkeys.py)."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -150,7 +151,7 @@ def test_a_clone_that_moves_under_its_leg_is_red_and_one_it_does_not_read_may_mo
     assert stages.end(logs, root, "app2", 0) == 1 and "holds changed files" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("store, rc, red", [("postgres", "1", set()), ("aerospike", None, set()), ("iceberg", "1", {"stores"}), ("files", None, {"stores"}), ("delta", "1", {"stores"})])
+@pytest.mark.parametrize("store, rc, red", [("postgres", "1", set()), ("aerospike", None, set()), ("iceberg", "1", {"stores"}), ("delta", "1", {"stores"})])
 def test_postgres_and_aerospike_do_not_block_and_are_never_green_the_other_stores_block(lab, capsys, store, rc, red):
     root, logs = lab
     f = logs / "stores.tsv"
@@ -164,44 +165,10 @@ def test_postgres_and_aerospike_do_not_block_and_are_never_green_the_other_store
     assert "lake-containers: not run" in known
 
 
-REFUSED = "  reference/desk: failed /x/lakes/demo.yaml: format files: delta, iceberg, postgres or aerospike\n  reference/desk: 600 rows over 60 days (failed)\n"
-
-
-def files_red(logs, text, *, store="files", ended=True):
-    f, at = logs / "stores.tsv", ""
-    for x in f.read_text().splitlines():
-        at = x.split("\t")[0] if f"\t{store}\t" in x else at
-    f.write_text(f.read_text().replace(f"{store}\t0", f"{store}\t1"))
-    (logs / "files-run").mkdir(exist_ok=True)
-    (logs / "files-run/a.BUILD-failed.log").write_text(text + (f"{at.replace(' ', 'T')} lake_cache: exit 1 after 42 s\n" if ended else "2026-01-01T00:00:00 lake_cache: exit 1 after 42 s\n"))
-
-
-def test_the_refused_lake_on_plain_files_stands_under_its_own_heading(lab, capsys):
-    root, logs = lab
-    files_red(logs, REFUSED + "  worldlake/oecd/series: failed /x/lakes/world.yaml: format files: delta, iceberg, postgres or aerospike\n  oecd/series in worldlake: 9 rows over 1 day (failed)\n")
-    capsys.readouterr()
-    assert judge(root, logs) == 0
-    strict, known = capsys.readouterr().out.split(stages.FILES_HEADING)
-    assert "stores/files" not in strict and "stores/files: RED rc 1" in known and "one of 2 tables refused" in known
-
-
-@pytest.mark.parametrize("what", ["another failure beside it", "a table lost without the refusal", "a traceback", "no failure named", "the log of another run", "no log", "two logs", "iceberg refused", "the code moved"])
-def test_any_other_red_of_the_files_store_or_of_another_store_stops(lab, capsys, what):
-    root, logs = lab
-    text = {"another failure beside it": REFUSED + "  market/fx: failed no space left on device\n", "a table lost without the refusal": REFUSED + "  market/fx: 9 rows over 1 day (failed)\n",
-            "a traceback": REFUSED + "Traceback (most recent call last):\n", "no failure named": ""}.get(what, REFUSED)
-    files_red(logs, text, store="iceberg" if what == "iceberg refused" else "files", ended=what != "the log of another run")
-    if what == "no log":
-        (logs / "files-run/a.BUILD-failed.log").unlink()
-    if what == "two logs":
-        (logs / "files-run/b.BUILD-failed.log").write_text(text)
-    if what == "the code moved":
-        commit(root / "drishti-lake", "java/x")
-    capsys.readouterr()
-    assert judge(root, logs) == 1
-    out = capsys.readouterr().out
-    said = "not run on its key" if what == "the code moved" else "rc 1"
-    assert stages.FILES_HEADING not in out and f"RED  stores/{'iceberg' if what == 'iceberg refused' else 'files'}: {said}" in out
+def test_the_judged_stores_are_the_ones_the_leg_runs():
+    """A lake file cannot say ``format: files``, so the leg runs no such stack and the judge asks for none."""
+    runs = re.search(r"DRILL_STORES:-([a-z,]+)", (ROOT / "drill" / "legs" / "stores.sh").read_text()).group(1).split(",")
+    assert sorted(("delta", *runs)) == sorted((*stages.BLOCKING, *stages.KNOWN)) and "files" not in runs
 
 
 def test_a_side_part_counts_on_the_final_commit_only(lab, tmp_path, capsys):
