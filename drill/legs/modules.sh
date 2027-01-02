@@ -29,7 +29,11 @@ LAKE=$(shared_lake) || { say FAIL "the shared lake is not built"; exit 1; }
 ( cd "$H" && python3 tools/drishti.py setup drishti --envs-dir "$E" --home "$H" --data-dir "$DD" >> "$PL/$LEG.transcript" 2>&1 ) || { say FAIL "setup of the kit stack"; exit 1; }
 sed -i "s#^drishti.modules.home=.*#drishti.modules.home=$MH#" "$E/dev.ini"
 { cat "$H/config/profiles/demo.ini"; printf '\n[kit]\nserver.port=%s\nconsole.server.port=%s\n' $P $C; } >> "$E/dev.ini"
-DRISHTI_ENVS=$E DRISHTI_MODULES_HOME=$MH DRISHTI_DELTA_ROOT=$LAKE HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=100m "${XDG_CACHE_HOME:-$HOME/.cache}/drishti-lanes/heavy.sh" "$DRISHTI_PYTHON" tools/conformance.py --home "$H" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" \
+# its limit follows the catalogue: 5 minutes a module (the modules/*/module.yaml it installs one by one), never under 100 minutes; -u writes each row as it
+# comes, so a run stopped at its limit still shows every module it reached
+N=$(ls "$M"/modules/*/module.yaml 2>/dev/null | wc -l); LIMIT=$(( N * 5 > 100 ? N * 5 : 100 ))
+say INFO "conformance and doors of $N modules, limit ${LIMIT} min"
+DRISHTI_ENVS=$E DRISHTI_MODULES_HOME=$MH DRISHTI_DELTA_ROOT=$LAKE HEAVY_DURING_DRILL=1 HEAVY_TIMEOUT=${LIMIT}m "${XDG_CACHE_HOME:-$HOME/.cache}/drishti-lanes/heavy.sh" "$DRISHTI_PYTHON" -u tools/conformance.py --home "$H" --m2 "$DRISHTI_LOCAL_MAVEN_REPO" \
   --doors --settings "$E/dev.ini" --modules-home "$MH" --data-dir "$DD" --server "http://127.0.0.1:$P" --console "http://127.0.0.1:$C" --keep > "$PL/modules-conformance.log" 2>&1; rc=$?
 ( cd "$H" && DRISHTI_ENVS=$E python3 tools/drishti.py --settings "$E/dev.ini" stop all >> "$PL/$LEG.transcript" 2>&1 )
 STAGE=$(sed -n 's/^staged copy: //p' "$PL/modules-conformance.log" | tail -1)

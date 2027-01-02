@@ -67,7 +67,7 @@ APART = frozenset(frozenset(p) for p in (("extras", "framework"), ("on", "contai
                                          *(("app1", x) for x in ("on", "containment", "p1b", "ai", "cluster", "app2"))))
 UNITS = "drishti-drill* drishti-rehearsal* i[0-9]*-drill* i[0-9]*-rehearsal*"       # as heavy.sh
 #: minutes a leg's slot lasts: above its kill time in chain.sh
-SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210}
+SLOT_MIN = {"libs": 80, "framework": 160, "homes": 45, "rupaka": 50, "app2": 60, "on": 75, "p1b": 40, "ai": 40, "cluster": 60, "app1": 180, "stores": 210, "modules": 210}
 
 
 #: a leg's share of the machine's cores (24 threads): framework alone takes them all, app1 nearly so, and the clean room builds from its first
